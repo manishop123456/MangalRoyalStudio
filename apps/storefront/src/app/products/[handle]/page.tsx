@@ -966,7 +966,7 @@ export default function ProductDetailPage() {
               margin: '0 0 4px 0',
             }}
           >
-            visit our store !
+            Visit our store
           </p>
           <h2
             style={{

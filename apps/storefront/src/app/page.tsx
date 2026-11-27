@@ -243,7 +243,7 @@ export default function HomePage() {
         <div className="mrs-split-grid">
           <div>
             <h2 className="mrs-brand-title">ROOTED IN LEGACY</h2>
-            <p className="mrs-brand-script">Build for today.</p>
+            <p className="mrs-brand-script">Built for today.</p>
             <p
               style={{
                 fontSize: '16px',
