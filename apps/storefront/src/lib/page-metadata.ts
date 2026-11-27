@@ -27,19 +27,44 @@ export function absoluteUrl(pathOrUrl: string): string {
   return `${getSiteUrl()}${pathOrUrl.startsWith('/') ? '' : '/'}${pathOrUrl}`;
 }
 
-/** Public (ACTIVE-only) product by handle or SKU, or null. Never throws. */
-export async function fetchPublicProduct(handleOrSku: string): Promise<JewelleryProductSpec | null> {
-  if (!handleOrSku) return null;
+export type PublicProductLookup =
+  | { state: 'found'; product: JewelleryProductSpec }
+  | { state: 'not_found' }
+  | { state: 'error' };
+
+/**
+ * Public product by handle or SKU. The public API only serves ACTIVE products, so DRAFT/ARCHIVED/unknown
+ * handles come back as 404 -> 'not_found'. Network/5xx problems are 'error' (never treated as not-found, so
+ * an API outage cannot turn every product page into a 404). Never throws.
+ */
+export async function lookupPublicProduct(handleOrSku: string): Promise<PublicProductLookup> {
+  if (!handleOrSku) return { state: 'not_found' };
   try {
     const res = await fetch(`${internalApiOrigin()}/api/products/${encodeURIComponent(handleOrSku)}`, {
-      next: { revalidate: 300 },
+      next: { revalidate: 60 },
       signal: AbortSignal.timeout(4000),
     });
-    if (!res.ok) return null;
+    if (res.status === 404) return { state: 'not_found' };
+    if (!res.ok) return { state: 'error' };
     const data = (await res.json()) as { product?: JewelleryProductSpec };
-    return data.product ?? null;
+    return data.product ? { state: 'found', product: data.product } : { state: 'not_found' };
   } catch {
-    return null;
+    return { state: 'error' };
+  }
+}
+
+/** Public (ACTIVE-only) product by handle or SKU, or null. Never throws. */
+export async function fetchPublicProduct(handleOrSku: string): Promise<JewelleryProductSpec | null> {
+  const result = await lookupPublicProduct(handleOrSku);
+  return result.state === 'found' ? result.product : null;
+}
+
+/** Decoded route param, lower-cased (matches how the product pages resolve handles). */
+export function normaliseHandleParam(raw: string): string {
+  try {
+    return decodeURIComponent(raw || '').toLowerCase();
+  } catch {
+    return (raw || '').toLowerCase();
   }
 }
 
