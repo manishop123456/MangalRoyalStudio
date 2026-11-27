@@ -1062,13 +1062,34 @@ describe('Phase 3 Admin Business Operations & Hardening Suite', () => {
       });
       expect(bad.status).toBe(400);
 
+      const future = new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10);
+      const past = new Date(Date.now() - 3 * 86_400_000).toISOString().slice(0, 10);
+
+      const badPhone = await invokeApp(app, {
+        method: 'POST',
+        url: '/api/public/appointment-requests',
+        body: { name: 'Test Visitor', phone: '12345678', preferredDate: future },
+      });
+      expect(badPhone.status).toBe(400);
+      expect(badPhone.body.field).toBe('phone');
+      expect(badPhone.body.message).toMatch(/10-digit Indian mobile/);
+
+      const pastDate = await invokeApp(app, {
+        method: 'POST',
+        url: '/api/public/appointment-requests',
+        body: { name: 'Test Visitor', phone: '9867898400', preferredDate: past },
+      });
+      expect(pastDate.status).toBe(400);
+      expect(pastDate.body.field).toBe('preferredDate');
+      expect(pastDate.body.message).toMatch(/past/);
+
       const ok = await invokeApp(app, {
         method: 'POST',
         url: '/api/public/appointment-requests',
         body: {
           name: 'Test Visitor',
           phone: '+91 90000 00000',
-          preferredDate: '2026-12-05',
+          preferredDate: future,
           preferredTime: 'Afternoon',
           productOfInterest: 'MRS-RNG-1001',
         },

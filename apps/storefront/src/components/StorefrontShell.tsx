@@ -21,7 +21,8 @@ import {
 import { SafeImage } from './SafeImage';
 import { hasCustomerSessionHint, setCustomerSessionHint } from '../lib/customer-messages';
 import { CHECKOUT_ENABLED } from '../lib/commerce-mode';
-import { CUSTOMIZE_HREF } from '../lib/site-links';
+import { CUSTOMIZE_HREF, productWhatsappMessage, whatsappHref } from '../lib/site-links';
+import { BUSINESS_INFO } from '../lib/business-info';
 import {
   addItemToCart,
   getAvailableDiamondShapes,
@@ -314,6 +315,17 @@ export function StorefrontShell({ children }: { children: React.ReactNode }) {
     { label: 'BOOK A VIEWING', href: '/pages/contact#appointment' },
     { label: 'ABOUT US', href: '/pages/about-us' },
   ];
+
+  // Floating WhatsApp button: on a product page the message names the piece and its SKU.
+  const productPageHandle = pathname?.startsWith('/products/')
+    ? decodeURIComponent(pathname.slice('/products/'.length).split('/')[0] || '').toLowerCase()
+    : '';
+  const whatsappProduct = productPageHandle
+    ? products.find((p) => p.handle.toLowerCase() === productPageHandle || p.sku.toLowerCase() === productPageHandle)
+    : undefined;
+  const whatsappLink = whatsappHref(
+    whatsappProduct ? productWhatsappMessage(whatsappProduct.title, whatsappProduct.sku) : undefined
+  );
 
   const confirmedEngagementOfferPercent =
     process.env.NEXT_PUBLIC_ENGAGEMENT_OFFER_PERCENT?.trim() || '';
@@ -837,6 +849,20 @@ export function StorefrontShell({ children }: { children: React.ReactNode }) {
       {/* MAIN PAGE CONTENT */}
       <main id="MainContent">{children}</main>
 
+      {/* FLOATING WHATSAPP BUTTON — sits above the mobile sticky CTA on product pages (see globals.css) */}
+      <a
+        href={whatsappLink}
+        target="_blank"
+        rel="noopener noreferrer"
+        className={`mrs-whatsapp-fab ${productPageHandle ? 'mrs-whatsapp-fab--above-sticky' : ''}`}
+        aria-label="Chat with Mangal Royal Studio on WhatsApp"
+        title="Chat on WhatsApp"
+      >
+        <svg width="28" height="28" viewBox="0 0 32 32" fill="currentColor" aria-hidden="true">
+          <path d="M16.04 3C8.86 3 3.02 8.83 3.02 16c0 2.29.6 4.53 1.74 6.5L3 29l6.68-1.75A13 13 0 0 0 16.04 29C23.2 29 29 23.17 29 16S23.2 3 16.04 3Zm0 23.62c-1.98 0-3.92-.53-5.61-1.53l-.4-.24-3.96 1.04 1.06-3.86-.26-.4A10.6 10.6 0 0 1 5.4 16c0-5.86 4.77-10.63 10.64-10.63 5.86 0 10.6 4.77 10.6 10.63 0 5.87-4.76 10.62-10.6 10.62Zm5.83-7.95c-.32-.16-1.89-.93-2.18-1.04-.3-.1-.5-.16-.72.16-.21.32-.82 1.04-1 1.25-.19.21-.37.24-.69.08-.32-.16-1.35-.5-2.57-1.59-.95-.85-1.59-1.9-1.78-2.22-.18-.32-.02-.49.14-.65.15-.14.32-.37.48-.56.16-.18.21-.32.32-.53.1-.21.05-.4-.03-.56-.08-.16-.71-1.71-.98-2.35-.26-.62-.52-.53-.71-.54h-.61c-.21 0-.56.08-.85.4-.29.32-1.12 1.09-1.12 2.66 0 1.57 1.14 3.08 1.3 3.3.16.2 2.25 3.43 5.44 4.81.76.33 1.35.52 1.82.67.76.24 1.46.2 2 .12.61-.09 1.89-.77 2.15-1.52.27-.74.27-1.38.19-1.52-.08-.13-.29-.21-.61-.37Z" />
+        </svg>
+      </a>
+
       {/* 13. CUSTOM FOOTER (#MRSFooter — matching ABOUT US.pdf source of truth) */}
       <footer id="MRSFooter" className="mrs-footer">
         <div className="mrs-footer__inner">
@@ -951,6 +977,25 @@ export function StorefrontShell({ children }: { children: React.ReactNode }) {
             </div>
 
             {/* Social links (Instagram, LinkedIn) removed until the owner supplies the real profile URLs. */}
+            <div>
+              <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'grid', gap: '10px', fontSize: '13px', letterSpacing: '0.8px' }}>
+                <li style={{ textTransform: 'uppercase' }}>Customer Support</li>
+                <li>
+                  <a href={`tel:+91${BUSINESS_INFO.supportPhone}`}>
+                    Call {BUSINESS_INFO.supportPhone.replace(/^(\d{5})(\d{5})$/, '$1 $2')}
+                  </a>
+                </li>
+                <li>
+                  <a href={whatsappHref()} target="_blank" rel="noopener noreferrer">
+                    WhatsApp us
+                  </a>
+                </li>
+                <li>
+                  <a href={`mailto:${BUSINESS_INFO.supportEmail}`}>{BUSINESS_INFO.supportEmail}</a>
+                </li>
+                <li style={{ fontSize: '12px', opacity: 0.8 }}>{BUSINESS_INFO.supportHours}</li>
+              </ul>
+            </div>
           </div>
 
           <div

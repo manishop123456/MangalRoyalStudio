@@ -15,6 +15,7 @@ import {
 import { useStorefront } from './StorefrontShell';
 import { SafeImage } from './SafeImage';
 import { CHECKOUT_ENABLED } from '../lib/commerce-mode';
+import { enquiryHref } from '../lib/site-links';
 
 export function ProductCard({
   product,
@@ -154,7 +155,7 @@ export function ProductCard({
           className="pc-buy"
           onClick={() => {
             if (!canBuyOnline) {
-              router.push(`/products/${product.handle}`);
+              router.push(enquiryHref(product.sku));
               return;
             }
             addToCart(product, { openDrawer: false });

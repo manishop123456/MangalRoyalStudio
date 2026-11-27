@@ -32,6 +32,7 @@ import { useStorefront } from '../../../components/StorefrontShell';
 import { ProductCard } from '../../../components/ProductCard';
 import { CHECKOUT_ENABLED } from '../../../lib/commerce-mode';
 import { BUSINESS_INFO } from '../../../lib/business-info';
+import { enquiryHref, STORE_MAPS_HREF } from '../../../lib/site-links';
 import ProductCustomizer from '../../../components/ProductCustomizer';
 
 const Product3DViewer = dynamic(
@@ -631,7 +632,7 @@ export default function ProductDetailPage() {
             <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '12px', marginBottom: '12px' }}>
               {!canBuyOnline ? (
                 <Link
-                  href="/pages/contact"
+                  href={enquiryHref(product.sku)}
                   style={{
                     padding: '15px 24px',
                     background: '#8E1230',
@@ -827,7 +828,7 @@ export default function ProductDetailPage() {
                 <p style={{ fontSize: '13px', color: '#5A4B4B', margin: '0 0 14px', lineHeight: 1.6 }}>
                   {PRICE_ON_REQUEST_NOTE} Our team will confirm the price, specifications and availability for you.
                 </p>
-                <Link href="/pages/contact" style={{ display: 'inline-block', padding: '10px 22px', background: '#7D132A', color: '#FFFFFF', fontSize: '12px', letterSpacing: '1.2px', textTransform: 'uppercase' }}>
+                <Link href={enquiryHref(product.sku)} style={{ display: 'inline-block', padding: '10px 22px', background: '#7D132A', color: '#FFFFFF', fontSize: '12px', letterSpacing: '1.2px', textTransform: 'uppercase' }}>
                   Contact the Studio
                 </Link>
               </div>
@@ -978,8 +979,10 @@ export default function ProductDetailPage() {
             Loved it online? Experience it in person at our Mumbai Studio.
           </h2>
         </div>
-        <Link
-          href="/pages/contact"
+        <a
+          href={STORE_MAPS_HREF}
+          target="_blank"
+          rel="noopener noreferrer"
           style={{
             padding: '13px 28px',
             background: '#8E1230',
@@ -990,7 +993,7 @@ export default function ProductDetailPage() {
           }}
         >
           Get Store Location
-        </Link>
+        </a>
       </section>
 
       {/* FOREVER PIECE CTA (sections/mangal-forever-cta.liquid) */}
@@ -1011,7 +1014,7 @@ export default function ProductDetailPage() {
           Speak with our IGI diamond gemologists for custom solitaire sizing, bespoke engraving, or private video viewing.
         </p>
         <Link
-          href="/pages/contact"
+          href={enquiryHref(product.sku)}
           style={{
             display: 'inline-block',
             padding: '13px 32px',
@@ -1062,7 +1065,7 @@ export default function ProductDetailPage() {
           </div>
         </div>
         {!canBuyOnline ? (
-          <Link href="/pages/contact#appointment" className="mrs-sticky-cta-btn">
+          <Link href={enquiryHref(product.sku)} className="mrs-sticky-cta-btn">
             {isPriceOnRequest ? 'Book Consultation' : 'Enquire'}
           </Link>
         ) : (

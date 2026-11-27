@@ -57,6 +57,9 @@ import {
   type PricingRunStatus,
   type TopSellerItem,
   type TrendBucketItem,
+  INDIAN_MOBILE_ERROR,
+  normalizeIndianMobile,
+  validatePreferredDate,
 } from '@mrs/shared';
 import type { PrismaClient } from '@prisma/client';
 import {
@@ -629,9 +632,23 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
   // so the studio can review them in the admin API; the customer never sees internal details.
   const AppointmentRequestSchema = z.object({
     name: z.string().trim().min(2).max(120),
-    phone: z.string().trim().regex(/^[+0-9()\-\s]{8,20}$/, 'Enter a valid phone number'),
+    // Indian mobile only (10 digits, optional +91 / 0 prefix); stored normalised to the 10 digits.
+    phone: z
+      .string()
+      .trim()
+      .max(20)
+      .refine((v) => normalizeIndianMobile(v) !== null, INDIAN_MOBILE_ERROR)
+      .transform((v) => normalizeIndianMobile(v) as string),
     email: z.string().trim().email().max(200).optional().or(z.literal('')),
-    preferredDate: z.string().trim().min(1).max(40),
+    // YYYY-MM-DD, today or later in IST.
+    preferredDate: z
+      .string()
+      .trim()
+      .max(40)
+      .superRefine((v, ctx) => {
+        const problem = validatePreferredDate(v);
+        if (problem) ctx.addIssue({ code: z.ZodIssueCode.custom, message: problem });
+      }),
     preferredTime: z.string().trim().max(40).optional().default(''),
     productOfInterest: z.string().trim().max(200).optional().default(''),
     notes: z.string().trim().max(1000).optional().default(''),
@@ -649,9 +666,14 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
     asyncHandler(async (req: Request, res: Response) => {
       const parsed = AppointmentRequestSchema.safeParse(req.body);
       if (!parsed.success) {
+        // Surface the specific phone / date problem; fall back to the generic message for anything else.
+        const specific = parsed.error.issues.find(
+          (i) => i.code === 'custom' && (i.path[0] === 'phone' || i.path[0] === 'preferredDate')
+        );
         res.status(400).json({
           error: 'VALIDATION_ERROR',
-          message: 'Please check your name, phone number and preferred date, then try again.',
+          message: specific?.message || 'Please check your name, phone number and preferred date, then try again.',
+          field: specific ? String(specific.path[0]) : undefined,
         });
         return;
       }
