@@ -31,6 +31,7 @@ import {
 import { useStorefront } from '../../../components/StorefrontShell';
 import { ProductCard } from '../../../components/ProductCard';
 import { CHECKOUT_ENABLED } from '../../../lib/commerce-mode';
+import { BUSINESS_INFO } from '../../../lib/business-info';
 import ProductCustomizer from '../../../components/ProductCustomizer';
 
 const Product3DViewer = dynamic(
@@ -70,9 +71,9 @@ export default function ProductDetailPage() {
   const [activeImageIdx, setActiveImageIdx] = useState<number>(0);
   const [isZoomOpen, setIsZoomOpen] = useState<boolean>(false);
   const [pincode, setPincode] = useState<string>('400050');
-  const [pincodeMessage, setPincodeMessage] = useState<string>(
-    'Insured BlueDart & Sequel Vault delivery available in 2–4 business days.'
-  );
+  // No courier serviceability API is wired up, so the checker validates format only and never names a courier
+  // or promises a timeline.
+  const [pincodeMessage, setPincodeMessage] = useState<string>('Secure, tracked delivery across India.');
   const [mediaMode, setMediaMode] = useState<'GALLERY' | '3D'>('GALLERY');
   const [customConfig, setCustomConfig] = useState<{
     eligible: boolean;
@@ -175,22 +176,18 @@ export default function ProductDetailPage() {
       : Number(breakup.finalProposedPriceInr || product.currentShopifyPriceInr);
 
   const isWished = product ? wishlistHandles.includes(product.handle) : false;
-  // "Complete the Look": other categories first (so a ring suggests matching earrings/pendants), same metal
-  // colour preferred, in-stock only; padded with same-category pieces if the catalogue is thin.
+  // "Complete the Look": up to 4 other ACTIVE pieces from the same category. (The previous in-stock filter
+  // emptied the section, because catalogue pieces are made to order and carry inventoryQuantity 0.)
   const relatedProducts = useMemo(() => {
     if (!product) return [];
-    const others = products.filter((p) => p.sku !== product.sku && p.inventoryQuantity > 0);
-    const rank = (p: (typeof others)[number]) =>
-      (p.category !== product.category ? 0 : 2) + (p.metalColor === product.metalColor ? 0 : 1);
-    const picked: typeof others = [];
-    const seenCategories = new Set<string>();
-    for (const p of [...others].sort((a, b) => rank(a) - rank(b))) {
-      if (picked.length >= 4) break;
-      if (p.category !== product.category && seenCategories.has(p.category) && picked.length < 3) continue;
-      seenCategories.add(p.category);
-      picked.push(p);
-    }
-    return picked;
+    return products
+      .filter(
+        (p) =>
+          p.sku !== product.sku &&
+          p.category === product.category &&
+          (p.status === undefined || p.status === 'ACTIVE')
+      )
+      .slice(0, 4);
   }, [product, products]);
 
   return !matchedProduct || !product || !breakup ? (
@@ -736,9 +733,9 @@ export default function ProductDetailPage() {
               {[
                 ['◆', 'IGI-certified lab-grown diamonds'],
                 ['✓', 'BIS-hallmarked gold'],
-                ['↺', '15-day returns'],
+                ['↺', `${BUSINESS_INFO.returnWindowDays}-day returns`],
                 ['⇄', 'Lifetime exchange'],
-                ['🚚', 'Insured delivery'],
+                ['🚚', 'Tracked delivery'],
                 ...(CHECKOUT_ENABLED ? [['🔒', 'Secure checkout']] : []),
               ].map(([icon, text]) => (
                 <li key={text} style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -768,7 +765,7 @@ export default function ProductDetailPage() {
               }}
             >
               <div style={{ fontSize: '11px', fontWeight: 600, textTransform: 'uppercase', marginBottom: '8px' }}>
-                Check Insured Vault Delivery
+                Check Delivery
               </div>
               <div style={{ display: 'flex', gap: '8px' }}>
                 <input
@@ -790,7 +787,7 @@ export default function ProductDetailPage() {
                     const trimmedPin = pincode.trim();
                     if (/^[1-8]\d{5}$/.test(trimmedPin)) {
                       setPincodeMessage(
-                        `✓ PIN ${trimmedPin} is serviceable via BlueDart Insured Jewellery Air (Estimated 2–4 Days).`
+                        `We deliver across India. Our team will confirm the delivery timeline for PIN ${trimmedPin} when you enquire.`
                       );
                     } else {
                       setPincodeMessage('Please enter a valid 6-digit Indian PIN code (starting with 1–8).');
@@ -1022,7 +1019,8 @@ export default function ProductDetailPage() {
         </Link>
       </section>
 
-      {/* RELATED PRODUCTS (sections/mangal-related-products.liquid) */}
+      {/* RELATED PRODUCTS (sections/mangal-related-products.liquid) — hidden when there is nothing to show */}
+      {relatedProducts.length > 0 && (
       <section style={{ maxWidth: '1280px', margin: '0 auto', padding: '64px 36px' }}>
         <div style={{ textAlign: 'center', marginBottom: '36px' }}>
           <p className="mrs-section-eyebrow-script" style={{ fontSize: '46px' }}>
@@ -1044,6 +1042,7 @@ export default function ProductDetailPage() {
           ))}
         </div>
       </section>
+      )}
 
       {/* STICKY MOBILE CTA: keeps the primary action reachable while reading details */}
       <div className="mrs-sticky-cta" role="region" aria-label="Purchase actions">

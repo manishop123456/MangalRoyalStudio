@@ -21,6 +21,7 @@ import {
 import { SafeImage } from './SafeImage';
 import { hasCustomerSessionHint, setCustomerSessionHint } from '../lib/customer-messages';
 import { CHECKOUT_ENABLED } from '../lib/commerce-mode';
+import { CUSTOMIZE_HREF } from '../lib/site-links';
 import {
   addItemToCart,
   parseStoredCart,
@@ -305,7 +306,7 @@ export function StorefrontShell({ children }: { children: React.ReactNode }) {
     { label: 'ALL JEWELLERY', href: '/collections/all' },
     { label: 'CATEGORIES', href: '/collections' },
     { label: 'SHAPES', href: '/collections/all?shape=ROUND' },
-    { label: 'CUSTOMIZE', href: '/customize/MRS-RNG-1001' },
+    { label: 'CUSTOMIZE', href: CUSTOMIZE_HREF },
     { label: 'BOOK A VIEWING', href: '/pages/contact#appointment' },
     { label: 'ABOUT US', href: '/pages/about-us' },
   ];
@@ -945,20 +946,7 @@ export function StorefrontShell({ children }: { children: React.ReactNode }) {
               </ul>
             </div>
 
-            <div>
-              <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'grid', gap: '10px', fontSize: '13px', textTransform: 'uppercase', letterSpacing: '0.8px' }}>
-                <li>
-                  <a href="https://www.instagram.com" target="_blank" rel="noopener noreferrer">
-                    Instagram
-                  </a>
-                </li>
-                <li>
-                  <a href="https://www.linkedin.com" target="_blank" rel="noopener noreferrer">
-                    LinkedIn
-                  </a>
-                </li>
-              </ul>
-            </div>
+            {/* Social links (Instagram, LinkedIn) removed until the owner supplies the real profile URLs. */}
           </div>
 
           <div

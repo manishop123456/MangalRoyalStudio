@@ -6,6 +6,7 @@ import type { CustomerDesignRecord } from '@mrs/shared';
 import { API_BASE_URL, formatInr, storefrontFetch } from '../../../lib/storefront-data';
 import { useStorefront } from '../../../components/StorefrontShell';
 import { CustomerFacingError, friendlyApiError, friendlyThrown } from '../../../lib/customer-messages';
+import { CUSTOMIZE_HREF } from '../../../lib/site-links';
 
 export default function AccountDesignsPage() {
   const { customer, products, addToCart } = useStorefront();
@@ -145,7 +146,7 @@ export default function AccountDesignsPage() {
             Order History
           </Link>
           <Link
-            href="/customize/MRS-RNG-1001"
+            href={CUSTOMIZE_HREF}
             style={{
               padding: '10px 18px',
               background: '#7D132A',
@@ -226,10 +227,10 @@ export default function AccountDesignsPage() {
                 No saved bespoke designs yet
               </h2>
               <p style={{ color: '#6B5B5B', fontSize: '14px', marginBottom: '20px' }}>
-                Open our Bespoke Customizer to configure metal purity, diamond quality, and engraving.
+                Book a studio consultation to design a bespoke piece — metal purity, diamond quality, and engraving.
               </p>
               <Link
-                href="/customize/MRS-RNG-1001"
+                href={CUSTOMIZE_HREF}
                 style={{
                   display: 'inline-block',
                   padding: '12px 28px',

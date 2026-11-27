@@ -118,21 +118,9 @@ function renderBlock(block: PolicyBlock, idx: number) {
         </div>
       );
     case 'ownerConfirm':
-      return (
-        <div
-          key={idx}
-          style={{
-            background: '#FEF7E6',
-            border: '1px solid #F0D28C',
-            padding: '12px 16px',
-            fontSize: '13px',
-            lineHeight: 1.6,
-            color: '#6E4B0A',
-          }}
-        >
-          {block.text}
-        </div>
-      );
+      // Internal "[Owner to confirm]" notes are kept in policies-data.ts for the owner to answer, but are
+      // never shown to customers. Once answered, replace the block with a 'paragraph' carrying the real policy.
+      return null;
   }
 }
 
