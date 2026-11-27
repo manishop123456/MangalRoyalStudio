@@ -30,6 +30,7 @@ import {
 } from '../../../lib/customer-messages';
 import { useStorefront } from '../../../components/StorefrontShell';
 import { ProductCard } from '../../../components/ProductCard';
+import { CHECKOUT_ENABLED } from '../../../lib/commerce-mode';
 import ProductCustomizer from '../../../components/ProductCustomizer';
 
 const Product3DViewer = dynamic(
@@ -166,6 +167,8 @@ export default function ProductDetailPage() {
   );
 
   const isPriceOnRequest = Boolean(breakup?.priceOnRequest);
+  // Add-to-bag / Buy-now only when online checkout is live AND the piece has an approved price.
+  const canBuyOnline = CHECKOUT_ENABLED && !isPriceOnRequest;
   const effectivePrice =
     !product || !breakup || isPriceOnRequest
       ? 0
@@ -622,7 +625,7 @@ export default function ProductDetailPage() {
 
             {/* ADD TO CART / BUY NOW / WISHLIST */}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '12px', marginBottom: '12px' }}>
-              {isPriceOnRequest ? (
+              {!canBuyOnline ? (
                 <Link
                   href="/pages/contact"
                   style={{
@@ -637,7 +640,7 @@ export default function ProductDetailPage() {
                     textAlign: 'center',
                   }}
                 >
-                  Price on Request — Book Consultation
+                  {isPriceOnRequest ? 'Price on Request — Book Consultation' : 'Enquire With Studio Concierge'}
                 </Link>
               ) : (
                 <button
@@ -685,8 +688,7 @@ export default function ProductDetailPage() {
               </>
             ) : null}
 
-            {!isPriceOnRequest && (
-              process.env.NEXT_PUBLIC_ONLINE_CHECKOUT_ENABLED === 'true' ? (
+            {canBuyOnline && (
                 <button
                   type="button"
                   onClick={() => {
@@ -715,27 +717,6 @@ export default function ProductDetailPage() {
                 >
                   Buy It Now
                 </button>
-              ) : (
-                <Link
-                  href="/contact"
-                  style={{
-                    display: 'block',
-                    width: '100%',
-                    padding: '14px 24px',
-                    background: '#FFFFFF',
-                    color: '#8E1230',
-                    border: '1px solid #8E1230',
-                    fontSize: '12px',
-                    fontWeight: 500,
-                    letterSpacing: '1.2px',
-                    textTransform: 'uppercase',
-                    textAlign: 'center',
-                    marginBottom: '24px',
-                  }}
-                >
-                  Enquire With Studio Concierge
-                </Link>
-              )
             )}
 
             {/* TRUST SIGNALS (shown beside the price / CTA at the moment of decision) */}
@@ -758,7 +739,7 @@ export default function ProductDetailPage() {
                 ['↺', '15-day returns'],
                 ['⇄', 'Lifetime exchange'],
                 ['🚚', 'Insured delivery'],
-                ['🔒', 'Secure checkout'],
+                ...(CHECKOUT_ENABLED ? [['🔒', 'Secure checkout']] : []),
               ].map(([icon, text]) => (
                 <li key={text} style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <span aria-hidden="true" style={{ color: '#8E1230', width: '16px', textAlign: 'center' }}>
@@ -1074,9 +1055,9 @@ export default function ProductDetailPage() {
             {isPriceOnRequest ? 'Price on request' : formatInr(effectivePrice)}
           </div>
         </div>
-        {isPriceOnRequest ? (
+        {!canBuyOnline ? (
           <Link href="/pages/contact#appointment" className="mrs-sticky-cta-btn">
-            Book Consultation
+            {isPriceOnRequest ? 'Book Consultation' : 'Enquire'}
           </Link>
         ) : (
           <button

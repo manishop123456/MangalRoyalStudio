@@ -5,6 +5,7 @@ import { useParams, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { useStorefront } from '../../../components/StorefrontShell';
 import { ProductCard } from '../../../components/ProductCard';
+import { CHECKOUT_ENABLED, COLLECTION_BANNER_COPY } from '../../../lib/commerce-mode';
 
 function CollectionDetailContent() {
   const params = useParams<{ handle: string }>();
@@ -105,7 +106,7 @@ function CollectionDetailContent() {
         </p>
         <h1 className="mrs-section-heading-serif">{collectionTitle}</h1>
         <p style={{ fontSize: '14px', color: '#3E3E3E', maxWidth: '640px', margin: '10px auto 0' }}>
-          IGI-certified lab-grown diamond jewellery crafted in BIS-hallmarked gold with live transparent pricing.
+          {COLLECTION_BANNER_COPY}
         </p>
       </div>
 
@@ -166,8 +167,8 @@ function CollectionDetailContent() {
               style={{ padding: '8px 12px', border: '1px solid #D5CBC8', marginLeft: '6px' }}
             >
               <option value="featured">Featured</option>
-              <option value="price-asc">Price: Low to High</option>
-              <option value="price-desc">Price: High to Low</option>
+              {CHECKOUT_ENABLED && <option value="price-asc">Price: Low to High</option>}
+              {CHECKOUT_ENABLED && <option value="price-desc">Price: High to Low</option>}
               <option value="title-asc">Alphabetically: A–Z</option>
             </select>
           </label>

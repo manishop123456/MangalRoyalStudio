@@ -6,6 +6,7 @@ import { resolveProductImageUrl } from '@mrs/shared';
 import { API_ORIGIN, formatInr } from '../../lib/storefront-data';
 import { useStorefront } from '../../components/StorefrontShell';
 import { SafeImage } from '../../components/SafeImage';
+import { CHECKOUT_ENABLED } from '../../lib/commerce-mode';
 
 export default function CartPage() {
   const {
@@ -248,7 +249,7 @@ export default function CartPage() {
               </div>
             </div>
 
-            {process.env.NEXT_PUBLIC_ONLINE_CHECKOUT_ENABLED === 'true' ? (
+            {CHECKOUT_ENABLED ? (
               <Link
                 href="/checkout"
                 style={{

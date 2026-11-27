@@ -6,6 +6,7 @@ import { API_BASE_URL, formatInr, storefrontFetch } from '../../lib/storefront-d
 import { validateCheckoutInput } from '../../lib/storefront-helpers';
 import { useStorefront } from '../../components/StorefrontShell';
 import { friendlyApiError } from '../../lib/customer-messages';
+import { CHECKOUT_ENABLED } from '../../lib/commerce-mode';
 
 declare global {
   interface Window {
@@ -308,7 +309,7 @@ export default function CheckoutPage() {
     }
   };
 
-  const onlineCheckoutEnabled = process.env.NEXT_PUBLIC_ONLINE_CHECKOUT_ENABLED === 'true';
+  const onlineCheckoutEnabled = CHECKOUT_ENABLED;
 
   if (!onlineCheckoutEnabled) {
     return (

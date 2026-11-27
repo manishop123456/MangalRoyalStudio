@@ -11,6 +11,7 @@ import {
 import { useStorefront } from '../components/StorefrontShell';
 import { ProductCard } from '../components/ProductCard';
 import { SafeImage } from '../components/SafeImage';
+import { CHECKOUT_ENABLED } from '../lib/commerce-mode';
 
 const DIAMOND_SHAPES = [
   { name: 'Round', code: 'ROUND', image: THEME_IMAGES.shapeRound },
@@ -359,7 +360,8 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* 9. SHOP BY PRICE (sections/shop-by-price.liquid) */}
+      {/* 9. SHOP BY PRICE (sections/shop-by-price.liquid) — only when live prices exist */}
+      {CHECKOUT_ENABLED && (
       <section className="mrs-price-section">
         <div style={{ textAlign: 'center', marginBottom: '44px' }}>
           <p className="mrs-section-eyebrow-script">Luxury within reach</p>
@@ -416,6 +418,7 @@ export default function HomePage() {
           ))}
         </div>
       </section>
+      )}
 
       {/* 10. EDITORIAL QUOTE IMAGE BANNER (sections/image-banner.liquid) */}
       <section
@@ -500,7 +503,9 @@ export default function HomePage() {
                   03. Extraordinary Solitaire Value
                 </div>
                 <p style={{ margin: 0, fontSize: '14px', color: '#3E3E3E', lineHeight: 1.6 }}>
-                  Experience higher EF colour and VVS clarity grades in larger carat weights with complete price breakup transparency.
+                  {CHECKOUT_ENABLED
+                    ? 'Experience higher EF colour and VVS clarity grades in larger carat weights with complete price breakup transparency.'
+                    : 'Experience higher EF colour and VVS clarity grades in larger carat weights.'}
                 </p>
               </div>
             </div>
@@ -526,12 +531,14 @@ export default function HomePage() {
             Best Online Jewellery Store in India for Modern & Traditional Lab-Grown Diamond Designs
           </h2>
           <p style={{ fontSize: '13px', lineHeight: 1.7, color: '#3E3E3E', margin: 0 }}>
-            Mangal Royal Studio, a proud unit of Mangal Royal Jewels Pvt Ltd (established 1975), brings together fifty years of Indian jewellery heritage and IGI-certified EF-VVS lab-grown diamonds. Every ring, earring, necklace, bracelet, bangle, and mangalsutra is crafted in BIS-hallmarked 14K, 18K, and 22K gold with transparent component-level pricing.
+            Mangal Royal Studio, a proud unit of Mangal Royal Jewels Pvt Ltd (established 1975), brings together fifty years of Indian jewellery heritage and IGI-certified EF-VVS lab-grown diamonds. Every ring, earring, necklace, bracelet, bangle, and mangalsutra is crafted in BIS-hallmarked 14K, 18K, and 22K gold{CHECKOUT_ENABLED ? ' with transparent component-level pricing' : ''}.
           </p>
           {seoExpanded && (
             <div style={{ marginTop: '14px', fontSize: '13px', lineHeight: 1.7, color: '#3E3E3E' }}>
               <p>
-                Whether you are selecting an emerald-cut solitaire engagement ring, classic four-prong diamond studs, or a bridal graduated diamond haar, every purchase includes an itemized GST invoice showing net gold weight, purity rate per gram, diamond carat matrix valuation, making charges, and an immutable purchase-time price guarantee.
+                {CHECKOUT_ENABLED
+                  ? 'Whether you are selecting an emerald-cut solitaire engagement ring, classic four-prong diamond studs, or a bridal graduated diamond haar, every purchase includes an itemized GST invoice showing net gold weight, purity rate per gram, diamond carat matrix valuation, making charges, and an immutable purchase-time price guarantee.'
+                  : 'Whether you are selecting an emerald-cut solitaire engagement ring, classic four-prong diamond studs, or a bridal graduated diamond haar, our studio team will take you through the metal, diamond and craftsmanship details of every piece when you enquire.'}
               </p>
             </div>
           )}

@@ -20,6 +20,7 @@ import {
 } from '../lib/storefront-data';
 import { SafeImage } from './SafeImage';
 import { hasCustomerSessionHint, setCustomerSessionHint } from '../lib/customer-messages';
+import { CHECKOUT_ENABLED } from '../lib/commerce-mode';
 import {
   addItemToCart,
   parseStoredCart,
@@ -412,20 +413,23 @@ export function StorefrontShell({ children }: { children: React.ReactNode }) {
               </svg>
             </Link>
 
-            <button
-              type="button"
-              className="mrs-icon-trigger"
-              onClick={() => setCartDrawerOpen(true)}
-              aria-label="Shopping bag"
-            >
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
-                <path d="M6 7h12l1 13H5L6 7Z" />
-                <path d="M9 7V5a3 3 0 0 1 6 0v2" />
-              </svg>
-              {totalCartCount > 0 && (
-                <span className="mrs-icon-badge">{totalCartCount}</span>
-              )}
-            </button>
+            {/* Shopping bag only exists when online checkout is live (see lib/commerce-mode.ts). */}
+            {CHECKOUT_ENABLED && (
+              <button
+                type="button"
+                className="mrs-icon-trigger"
+                onClick={() => setCartDrawerOpen(true)}
+                aria-label="Shopping bag"
+              >
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
+                  <path d="M6 7h12l1 13H5L6 7Z" />
+                  <path d="M9 7V5a3 3 0 0 1 6 0v2" />
+                </svg>
+                {totalCartCount > 0 && (
+                  <span className="mrs-icon-badge">{totalCartCount}</span>
+                )}
+              </button>
+            )}
           </div>
         </div>
       </header>
@@ -558,21 +562,23 @@ export function StorefrontShell({ children }: { children: React.ReactNode }) {
                     </Link>
                   </li>
                 ))}
-                <li style={{ borderBottom: '1px solid #F2ECE9' }}>
-                  <Link
-                    href="/pages/order-tracking"
-                    onClick={() => setMobileMenuOpen(false)}
-                    style={{
-                      display: 'block',
-                      padding: '14px 0',
-                      fontSize: '14px',
-                      letterSpacing: '1px',
-                      textTransform: 'uppercase',
-                    }}
-                  >
-                    Track Order
-                  </Link>
-                </li>
+                {CHECKOUT_ENABLED && (
+                  <li style={{ borderBottom: '1px solid #F2ECE9' }}>
+                    <Link
+                      href="/pages/order-tracking"
+                      onClick={() => setMobileMenuOpen(false)}
+                      style={{
+                        display: 'block',
+                        padding: '14px 0',
+                        fontSize: '14px',
+                        letterSpacing: '1px',
+                        textTransform: 'uppercase',
+                      }}
+                    >
+                      Track Order
+                    </Link>
+                  </li>
+                )}
               </ul>
             </div>
 
@@ -600,7 +606,7 @@ export function StorefrontShell({ children }: { children: React.ReactNode }) {
       )}
 
       {/* SLIDE-OUT CART DRAWER (snippets/cart-drawer.liquid) */}
-      {isCartDrawerOpen && (
+      {CHECKOUT_ENABLED && isCartDrawerOpen && (
         <div
           style={{
             position: 'fixed',
@@ -802,7 +808,7 @@ export function StorefrontShell({ children }: { children: React.ReactNode }) {
                     View Bag
                   </Link>
                   <Link
-                    href={process.env.NEXT_PUBLIC_ONLINE_CHECKOUT_ENABLED === 'true' ? '/checkout' : '/contact'}
+                    href={CHECKOUT_ENABLED ? '/checkout' : '/contact'}
                     onClick={() => setCartDrawerOpen(false)}
                     style={{
                       padding: '12px',
@@ -814,7 +820,7 @@ export function StorefrontShell({ children }: { children: React.ReactNode }) {
                       textTransform: 'uppercase',
                     }}
                   >
-                    {process.env.NEXT_PUBLIC_ONLINE_CHECKOUT_ENABLED === 'true' ? 'Checkout' : 'Enquire'}
+                    {CHECKOUT_ENABLED ? 'Checkout' : 'Enquire'}
                   </Link>
                 </div>
               </div>

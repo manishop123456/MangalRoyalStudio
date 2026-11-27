@@ -14,6 +14,7 @@ import {
 } from '../lib/storefront-data';
 import { useStorefront } from './StorefrontShell';
 import { SafeImage } from './SafeImage';
+import { CHECKOUT_ENABLED } from '../lib/commerce-mode';
 
 export function ProductCard({
   product,
@@ -36,6 +37,7 @@ export function ProductCard({
   const altSrcSet = rawAltImg ? buildShopifyImageSrcSet(rawAltImg) : undefined;
   const cardSizes = '(min-width: 1200px) 320px, (min-width: 750px) 33vw, 50vw';
   const isPriceOnRequest = Boolean(product.priceOnRequest || product.priceBreakup?.priceOnRequest);
+  const canBuyOnline = CHECKOUT_ENABLED && !isPriceOnRequest;
   const displayPrice = formatProductPrice(product);
   const effectiveNumericPrice = Number(
     product.priceBreakup?.finalProposedPriceInr ||
@@ -96,7 +98,7 @@ export function ProductCard({
           </div>
 
           <div className="pc-card__actions">
-            {!isPriceOnRequest && (
+            {canBuyOnline && (
               <button
                 type="button"
                 className="pc-icon-btn"
@@ -151,7 +153,7 @@ export function ProductCard({
           type="button"
           className="pc-buy"
           onClick={() => {
-            if (isPriceOnRequest) {
+            if (!canBuyOnline) {
               router.push(`/products/${product.handle}`);
               return;
             }
@@ -159,7 +161,7 @@ export function ProductCard({
             router.push('/checkout');
           }}
         >
-          {isPriceOnRequest ? 'Price on Request — Inquire' : 'Buy Now'}
+          {canBuyOnline ? 'Buy Now' : 'Enquire'}
         </button>
       </div>
     </div>
