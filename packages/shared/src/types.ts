@@ -223,6 +223,12 @@ export interface JewelleryProductSpec {
   metalType: MetalType;
   metalPurity: MetalPurity;
   metalColor: 'YELLOW_GOLD' | 'ROSE_GOLD' | 'WHITE_GOLD' | 'TWO_TONE' | 'PLATINUM' | 'SILVER';
+  /**
+   * True only when metalType / metalPurity / metalColor come from a stored jewellery specification. When false
+   * or absent, those fields are placeholder defaults (e.g. YELLOW_GOLD / 18K) and must not be shown to
+   * customers as facts.
+   */
+  specificationVerified?: boolean;
   ringSize?: string;
   grossWeightGrams: string;
   netMetalWeightGrams: string;

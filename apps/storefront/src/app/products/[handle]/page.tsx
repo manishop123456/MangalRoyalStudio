@@ -510,6 +510,11 @@ export default function ProductDetailPage() {
             {!(customMode && customConfig?.eligible && customConfig.profile) ? (
               <>
 
+            {/* METAL PURITY + FINISH SELECTORS — only when the product has a real stored specification. Without
+                one the API returns placeholder defaults (18K / YELLOW_GOLD) that are often wrong (e.g. rose-gold
+                SKUDRG00038), so nothing is shown rather than a wrong metal. */}
+            {product.specificationVerified === true && (
+            <>
             {/* METAL PURITY SELECTOR */}
             <div style={{ marginBottom: '18px' }}>
               <label
@@ -580,6 +585,8 @@ export default function ProductDetailPage() {
                 ))}
               </div>
             </div>
+            </>
+            )}
 
             {/* RING SIZE SELECTOR */}
             {(product.category === 'Rings' || product.category === 'Solitaires') && (

@@ -96,7 +96,8 @@ export const CATEGORY_TILE_SKU_BY_HANDLE: Record<string, string> = {
   necklaces: 'SKUDNG00003',
   bracelets: 'SKUBRG00271',
   bangles: 'SKUBGG00002',
-  antique: 'SKURIGO0909',
+  // SKURIGO0909 resembled Cartier's "Love" screw ring; SKURIGO2920 is a plain diagonal-textured gold band.
+  antique: 'SKURIGO2920',
 };
 
 export function resolveCategoryTileImage(

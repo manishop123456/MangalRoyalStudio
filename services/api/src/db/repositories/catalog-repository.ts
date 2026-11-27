@@ -49,6 +49,8 @@ function mapProductToSpec(p: ProductWithRelations): JewelleryProductSpec {
     metalType: (spec?.metalType || 'GOLD') as MetalType,
     metalPurity: (spec?.metalPurity || '18K') as MetalPurity,
     metalColor: (spec?.metalColor || 'YELLOW_GOLD') as JewelleryProductSpec['metalColor'],
+    // Without a JewellerySpecification row the metal fields above are fallbacks, not product data.
+    specificationVerified: Boolean(spec),
     ringSize: spec?.ringSize || undefined,
     grossWeightGrams: spec ? spec.grossWeightGrams.toFixed(3) : '0.000',
     netMetalWeightGrams: spec ? spec.netMetalWeightGrams.toFixed(3) : '0.000',
