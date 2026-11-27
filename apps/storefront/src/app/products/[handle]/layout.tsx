@@ -1,21 +1,25 @@
 import type { Metadata } from 'next';
-import { notFound } from 'next/navigation';
 import {
   buildPageMetadata,
-  fetchPublicProduct,
   lookupPublicProduct,
   normaliseHandleParam,
 } from '../../../lib/page-metadata';
 
 export async function generateMetadata({ params }: { params: Promise<{ handle: string }> }): Promise<Metadata> {
   const { handle } = await params;
-  const product = await fetchPublicProduct(normaliseHandleParam(handle));
-  if (!product) {
+  const lookup = await lookupPublicProduct(normaliseHandleParam(handle));
+  if (lookup.state === 'not_found') {
     return {
       title: { absolute: 'Creation Not Found | Mangal Royal Studio' },
+      openGraph: { title: 'Creation Not Found | Mangal Royal Studio' },
       robots: { index: false, follow: true },
     };
   }
+  if (lookup.state === 'error') {
+    // API temporarily unavailable: keep the site defaults rather than claiming the piece does not exist.
+    return {};
+  }
+  const product = lookup.product;
   return buildPageMetadata({
     title: product.title,
     description:
@@ -27,20 +31,8 @@ export async function generateMetadata({ params }: { params: Promise<{ handle: s
   });
 }
 
-/**
- * DRAFT / ARCHIVED / unknown products are not served by the public API (it answers 404), so the route returns a
- * real HTTP 404 via notFound(). This runs in the layout body (not generateMetadata, which Next 15.5 may stream
- * after the status is sent). An API outage ('error') still renders the page normally rather than a false 404.
- */
-export default async function ProductLayout({
-  children,
-  params,
-}: {
-  children: React.ReactNode;
-  params: Promise<{ handle: string }>;
-}) {
-  const { handle } = await params;
-  const lookup = await lookupPublicProduct(normaliseHandleParam(handle));
-  if (lookup.state === 'not_found') notFound();
+// The HTTP 404 for hidden/unknown products is raised in page.tsx (not here), so the sibling not-found.tsx
+// ("Creation Not Found") is rendered instead of the site-wide 404 page.
+export default function ProductLayout({ children }: { children: React.ReactNode }) {
   return children;
 }
