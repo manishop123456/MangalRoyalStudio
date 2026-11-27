@@ -1,25 +1,51 @@
 'use client';
 
 import React, { Suspense, useEffect, useMemo, useState } from 'react';
-import { useParams, useSearchParams } from 'next/navigation';
+import { usePathname, useParams, useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { useStorefront } from '../../../components/StorefrontShell';
 import { ProductCard } from '../../../components/ProductCard';
 import { CHECKOUT_ENABLED, COLLECTION_BANNER_COPY } from '../../../lib/commerce-mode';
+import { DIAMOND_SHAPE_LABELS } from '../../../lib/diamond-shapes';
+import { getAvailableDiamondShapes, getVerifiedPurities } from '../../../lib/storefront-helpers';
 
 function CollectionDetailContent() {
   const params = useParams<{ handle: string }>();
   const searchParams = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
   const handle = String(params?.handle || 'all').toLowerCase();
   const { products, productsLoading } = useStorefront();
 
+  const urlShape = searchParams?.get('shape')?.toUpperCase() || 'ALL';
   const [selectedPurity, setSelectedPurity] = useState<string>('ALL');
-  const [selectedShape, setSelectedShape] = useState<string>(
-    searchParams?.get('shape')?.toUpperCase() || 'ALL'
-  );
+  const [selectedShape, setSelectedShape] = useState<string>(urlShape);
   const [sortBy, setSortBy] = useState<string>('featured');
   const [page, setPage] = useState<number>(1);
-  const pageSize = 8;
+  const pageSize = 24;
+
+  // ?shape=ROUND pre-selects the Diamond Shape filter, including on client-side navigation between shapes.
+  useEffect(() => {
+    setSelectedShape(urlShape);
+  }, [urlShape]);
+
+  const changeShape = (shape: string) => {
+    setSelectedShape(shape);
+    const next = new URLSearchParams(searchParams?.toString() || '');
+    if (shape === 'ALL') next.delete('shape');
+    else next.set('shape', shape);
+    const qs = next.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  };
+
+  // Filter options come from the data: only shapes ACTIVE pieces contain, only purities from real specs.
+  const availableShapes = useMemo(() => Array.from(getAvailableDiamondShapes(products)), [products]);
+  const verifiedPurities = useMemo(() => getVerifiedPurities(products), [products]);
+  const shapeOptions = useMemo(() => {
+    const opts = new Set(availableShapes);
+    if (selectedShape !== 'ALL') opts.add(selectedShape);
+    return Array.from(opts);
+  }, [availableShapes, selectedShape]);
 
   const collectionTitle = useMemo(() => {
     if (handle === 'all') return 'All Fine Jewellery';
@@ -58,7 +84,9 @@ function CollectionDetailContent() {
         if (p.category.toLowerCase().replace(/\s+/g, '-') !== handle) return false;
       }
 
-      if (selectedPurity !== 'ALL' && p.metalPurity !== selectedPurity) return false;
+      if (selectedPurity !== 'ALL' && !(p.specificationVerified === true && p.metalPurity === selectedPurity)) {
+        return false;
+      }
       if (
         selectedShape !== 'ALL' &&
         !p.diamondComponents.some((d) => d.shape.toUpperCase() === selectedShape)
@@ -124,35 +152,41 @@ function CollectionDetailContent() {
         }}
       >
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', alignItems: 'center' }}>
-          <label style={{ fontSize: '12px', textTransform: 'uppercase', letterSpacing: '1px' }}>
-            Purity:{' '}
-            <select
-              value={selectedPurity}
-              onChange={(e) => setSelectedPurity(e.target.value)}
-              style={{ padding: '8px 12px', border: '1px solid #D5CBC8', marginLeft: '6px' }}
-            >
-              <option value="ALL">All Purities</option>
-              <option value="18K">18K Gold</option>
-              <option value="14K">14K Gold</option>
-              <option value="22K">22K Gold</option>
-            </select>
-          </label>
+          {verifiedPurities.length > 0 && (
+            <label style={{ fontSize: '12px', textTransform: 'uppercase', letterSpacing: '1px' }}>
+              Purity:{' '}
+              <select
+                value={selectedPurity}
+                onChange={(e) => setSelectedPurity(e.target.value)}
+                style={{ padding: '8px 12px', border: '1px solid #D5CBC8', marginLeft: '6px' }}
+              >
+                <option value="ALL">All Purities</option>
+                {verifiedPurities.map((purity) => (
+                  <option key={purity} value={purity}>
+                    {purity === '950_PLATINUM' ? 'Pt 950' : `${purity} Gold`}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
 
-          <label style={{ fontSize: '12px', textTransform: 'uppercase', letterSpacing: '1px' }}>
-            Diamond Shape:{' '}
-            <select
-              value={selectedShape}
-              onChange={(e) => setSelectedShape(e.target.value)}
-              style={{ padding: '8px 12px', border: '1px solid #D5CBC8', marginLeft: '6px' }}
-            >
-              <option value="ALL">All Shapes</option>
-              <option value="ROUND">Round</option>
-              <option value="EMERALD">Emerald</option>
-              <option value="PEAR">Pear</option>
-              <option value="CUSHION">Cushion</option>
-              <option value="OVAL">Oval</option>
-            </select>
-          </label>
+          {shapeOptions.length > 0 && (
+            <label style={{ fontSize: '12px', textTransform: 'uppercase', letterSpacing: '1px' }}>
+              Diamond Shape:{' '}
+              <select
+                value={selectedShape}
+                onChange={(e) => changeShape(e.target.value)}
+                style={{ padding: '8px 12px', border: '1px solid #D5CBC8', marginLeft: '6px' }}
+              >
+                <option value="ALL">All Shapes</option>
+                {shapeOptions.map((shape) => (
+                  <option key={shape} value={shape}>
+                    {DIAMOND_SHAPE_LABELS[shape] || shape.charAt(0) + shape.slice(1).toLowerCase()}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
@@ -194,7 +228,7 @@ function CollectionDetailContent() {
             type="button"
             onClick={() => {
               setSelectedPurity('ALL');
-              setSelectedShape('ALL');
+              changeShape('ALL');
             }}
             className="mrs-btn-primary"
           >

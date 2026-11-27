@@ -24,6 +24,7 @@ import { CHECKOUT_ENABLED } from '../lib/commerce-mode';
 import { CUSTOMIZE_HREF } from '../lib/site-links';
 import {
   addItemToCart,
+  getAvailableDiamondShapes,
   parseStoredCart,
   toggleWishlistHandle,
   updateCartItemQuantity,
@@ -302,10 +303,13 @@ export function StorefrontShell({ children }: { children: React.ReactNode }) {
   const discountInr = Math.round((subtotalInr * discountPercent) / 100);
   const finalTotalInr = Math.max(0, subtotalInr - discountInr);
 
+  // SHAPES only appears when at least one ACTIVE piece has a diamond shape; it opens the homepage shape tiles,
+  // each of which links to /collections/all?shape=<CODE>.
+  const hasShapeTiles = getAvailableDiamondShapes(products).size > 0;
   const navLinks = [
     { label: 'ALL JEWELLERY', href: '/collections/all' },
     { label: 'CATEGORIES', href: '/collections' },
-    { label: 'SHAPES', href: '/collections/all?shape=ROUND' },
+    ...(hasShapeTiles ? [{ label: 'SHAPES', href: '/#shop-by-shape' }] : []),
     { label: 'CUSTOMIZE', href: CUSTOMIZE_HREF },
     { label: 'BOOK A VIEWING', href: '/pages/contact#appointment' },
     { label: 'ABOUT US', href: '/pages/about-us' },
@@ -472,7 +476,7 @@ export function StorefrontShell({ children }: { children: React.ReactNode }) {
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search Solitaire Rings, Earrings, Tennis Bracelets, SKU..."
+                placeholder="Search rings, earrings, bracelets, pendants or SKU..."
                 autoFocus
                 style={{
                   flex: 1,

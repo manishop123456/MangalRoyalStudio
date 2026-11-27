@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   buildShopifyImageSrcSet,
@@ -12,17 +12,8 @@ import { useStorefront } from '../components/StorefrontShell';
 import { ProductCard } from '../components/ProductCard';
 import { SafeImage } from '../components/SafeImage';
 import { CHECKOUT_ENABLED } from '../lib/commerce-mode';
-
-const DIAMOND_SHAPES = [
-  { name: 'Round', code: 'ROUND', image: THEME_IMAGES.shapeRound },
-  { name: 'Heart', code: 'HEART', svgPath: 'M12 21s-7-4.8-9.2-9A5.4 5.4 0 0 1 12 6.2 5.4 5.4 0 0 1 21.2 12C19 16.2 12 21 12 21Z' },
-  { name: 'Radiant', code: 'RADIANT', svgPath: 'M7 3h10l4 4v10l-4 4H7l-4-4V7l4-4Z' },
-  { name: 'Princess', code: 'PRINCESS', svgPath: 'M4 4h16v16H4V4Zm3 3v10h10V7H7Z' },
-  { name: 'Pear', code: 'PEAR', svgPath: 'M12 3c3.5 5 6.5 8.5 6.5 12.2a6.5 6.5 0 1 1-13 0C5.5 11.5 8.5 8 12 3Z' },
-  { name: 'Oval', code: 'OVAL', svgPath: 'M12 3c4.2 0 7.5 4 7.5 9s-3.3 9-7.5 9-7.5-4-7.5-9 3.3-9 7.5-9Z' },
-  { name: 'Marquise', code: 'MARQUISE', svgPath: 'M12 2c4.5 4.2 7 7.5 7 10s-2.5 5.8-7 10c-4.5-4.2-7-7.5-7-10s2.5-5.8 7-10Z' },
-  { name: 'Emerald', code: 'EMERALD', svgPath: 'M7 2h10l3 3v14l-3 3H7l-3-3V5l3-3Zm1.5 3.5v13h7v-13h-7Z' },
-];
+import { DIAMOND_SHAPES, shapeCollectionHref } from '../lib/diamond-shapes';
+import { getAvailableDiamondShapes } from '../lib/storefront-helpers';
 
 const CATEGORIES = [
   { title: 'Rings', handle: 'rings', image: THEME_IMAGES.catRings, stagger: false },
@@ -47,6 +38,11 @@ export default function HomePage() {
 
   const featuredBestsellers = products.filter((p) => p.isFeaturedBestseller);
   const bestsellers = (featuredBestsellers.length > 0 ? featuredBestsellers : products).slice(0, 4);
+  // Only shapes that ACTIVE pieces actually contain get a tile; with none, the whole section is hidden.
+  const shapeTiles = useMemo(() => {
+    const available = getAvailableDiamondShapes(products);
+    return DIAMOND_SHAPES.filter((s) => available.has(s.code));
+  }, [products]);
 
   return (
     <div>
@@ -144,7 +140,8 @@ export default function HomePage() {
       </section>
 
       {/* 5. SHOP BY SHAPE (sections/shop-by-shape.liquid) */}
-      <section className="mrs-shape-section">
+      {shapeTiles.length > 0 && (
+      <section className="mrs-shape-section" id="shop-by-shape">
         <div style={{ maxWidth: '1280px', margin: '0 auto' }}>
           <div style={{ textAlign: 'center', marginBottom: '38px' }}>
             <p className="mrs-section-eyebrow-script" style={{ color: '#F8E1CF' }}>
@@ -156,10 +153,10 @@ export default function HomePage() {
           </div>
 
           <div className="mrs-shape-grid">
-            {DIAMOND_SHAPES.map((shape) => (
+            {shapeTiles.map((shape) => (
               <Link
                 key={shape.code}
-                href={`/collections/all?shape=${shape.code}`}
+                href={shapeCollectionHref(shape.code)}
                 className="mrs-shape-tile"
               >
                 <div
@@ -207,6 +204,7 @@ export default function HomePage() {
           </div>
         </div>
       </section>
+      )}
 
       {/* 6. SHOP BY CATEGORY (sections/shop-by-catogory.liquid) */}
       <section className="mrs-category-section">
@@ -531,7 +529,7 @@ export default function HomePage() {
             Best Online Jewellery Store in India for Modern & Traditional Lab-Grown Diamond Designs
           </h2>
           <p style={{ fontSize: '13px', lineHeight: 1.7, color: '#3E3E3E', margin: 0 }}>
-            Mangal Royal Studio, a proud unit of Mangal Royal Jewels Pvt Ltd (established 1975), brings together fifty years of Indian jewellery heritage and IGI-certified EF-VVS lab-grown diamonds. Every ring, earring, necklace, bracelet, bangle, and mangalsutra is crafted in BIS-hallmarked 14K, 18K, and 22K gold{CHECKOUT_ENABLED ? ' with transparent component-level pricing' : ''}.
+            Mangal Royal Studio, a proud unit of Mangal Royal Jewels Pvt Ltd (established 1975), brings together fifty years of Indian jewellery heritage and IGI-certified EF-VVS lab-grown diamonds. Every ring, earring, necklace, bracelet, and bangle is crafted in BIS-hallmarked 14K, 18K, and 22K gold{CHECKOUT_ENABLED ? ' with transparent component-level pricing' : ''}.
           </p>
           {seoExpanded && (
             <div style={{ marginTop: '14px', fontSize: '13px', lineHeight: 1.7, color: '#3E3E3E' }}>
