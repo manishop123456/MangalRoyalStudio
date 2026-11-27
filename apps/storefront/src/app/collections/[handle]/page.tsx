@@ -7,6 +7,7 @@ import { useStorefront } from '../../../components/StorefrontShell';
 import { ProductCard } from '../../../components/ProductCard';
 import { CHECKOUT_ENABLED, COLLECTION_BANNER_COPY } from '../../../lib/commerce-mode';
 import { DIAMOND_SHAPE_LABELS } from '../../../lib/diamond-shapes';
+import { collectionTitleForHandle } from '../../../lib/collection-titles';
 import { getAvailableDiamondShapes, getVerifiedPurities } from '../../../lib/storefront-helpers';
 
 function CollectionDetailContent() {
@@ -47,15 +48,7 @@ function CollectionDetailContent() {
     return Array.from(opts);
   }, [availableShapes, selectedShape]);
 
-  const collectionTitle = useMemo(() => {
-    if (handle === 'all') return 'All Fine Jewellery';
-    if (handle === 'best-sellers') return 'Our Bestsellers';
-    if (handle === 'under-15k') return 'Luxury Under ₹15,000';
-    if (handle === '15k-to-25k') return 'Jewellery ₹15,000 – ₹25,000';
-    if (handle === '25k-to-50k') return 'Jewellery ₹25,000 – ₹50,000';
-    if (handle === '50k-and-above') return 'Signature Creations ₹50,000 & Above';
-    return handle.replace(/-/g, ' ').toUpperCase();
-  }, [handle]);
+  const collectionTitle = useMemo(() => collectionTitleForHandle(handle), [handle]);
 
   useEffect(() => {
     setPage(1);

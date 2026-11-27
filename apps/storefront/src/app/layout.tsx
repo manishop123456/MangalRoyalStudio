@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import './globals.css';
 import { StorefrontShell } from '../components/StorefrontShell';
 import { getSiteUrl } from '../lib/site-url';
+import { absoluteUrl, DEFAULT_OG_IMAGE_PATH } from '../lib/page-metadata';
 
 export const metadata: Metadata = {
   metadataBase: new URL(getSiteUrl()),
@@ -29,6 +30,15 @@ export const metadata: Metadata = {
     title: 'Mangal Royal Studio — IGI Certified Lab-Grown Diamond Fine Jewellery',
     description:
       'A unit of Mangal Royal Jewels Pvt Ltd (Since 1975). IGI-certified lab-grown diamond fine jewellery in BIS-hallmarked gold.',
+    // A real catalogue photograph (not stock imagery) so shared links show a preview.
+    images: [{ url: absoluteUrl(DEFAULT_OG_IMAGE_PATH), alt: 'Mangal Royal Studio lab-grown diamond ring' }],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'Mangal Royal Studio — IGI Certified Lab-Grown Diamond Fine Jewellery',
+    description:
+      'A unit of Mangal Royal Jewels Pvt Ltd (Since 1975). IGI-certified lab-grown diamond fine jewellery in BIS-hallmarked gold.',
+    images: [absoluteUrl(DEFAULT_OG_IMAGE_PATH)],
   },
 };
 
