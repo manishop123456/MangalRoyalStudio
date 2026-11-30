@@ -136,6 +136,11 @@ html[data-announce-dismissed] .mrs-announce {
   cursor: pointer;
   opacity: 0.85;
 }
+.mrs-announce__close::after {
+  content: '';
+  position: absolute;
+  inset: -2px 0;
+}
 .mrs-announce__close:hover {
   opacity: 1;
 }
@@ -166,6 +171,7 @@ html[data-announce-dismissed] .mrs-announce {
 .mrs-header__logo {
   display: inline-flex;
   align-items: center;
+  min-height: 44px;
   justify-self: center;
 }
 .mrs-header__logo img {
@@ -656,7 +662,7 @@ body.has-sticky-bar .mrs-whatsapp-fab {
 .mrs-footer__link {
   display: inline-flex;
   align-items: center;
-  min-height: 36px;
+  min-height: 44px;
   font-size: 14px;
   color: rgba(255, 255, 255, 0.88);
   transition: color var(--dur-fast) ease-out;
@@ -689,6 +695,11 @@ body.has-sticky-bar .mrs-whatsapp-fab {
 .mrs-footer__copy,
 .mrs-footer__seo {
   margin: 0;
+}
+.mrs-footer__seo a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
 }
 .mrs-footer__seo a:hover {
   color: var(--mrs-white);

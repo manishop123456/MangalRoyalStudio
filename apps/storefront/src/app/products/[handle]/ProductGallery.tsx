@@ -30,10 +30,6 @@ export function ProductGallery({
     if (!el) return;
     setSlide(Math.round(el.scrollLeft / el.clientWidth));
   };
-  const goToSlide = (i: number) => {
-    const el = trackRef.current;
-    if (el) el.scrollTo({ left: i * el.clientWidth, behavior: 'smooth' });
-  };
 
   const wishButton = (
     <button
@@ -126,18 +122,11 @@ export function ProductGallery({
         </div>
         {wishButton}
         {images.length > 1 && (
-          <div className="pdp-gallery__dots">
+          <div className="pdp-gallery__dots" aria-hidden="true">
             {images.map((_, i) => (
-              <button
-                key={i}
-                type="button"
-                className={`pdp-gallery__dot ${i === slide ? 'is-active' : ''}`}
-                aria-label={`Show photograph ${i + 1}`}
-                aria-current={i === slide}
-                onClick={() => goToSlide(i)}
-              >
+              <span key={i} className={`pdp-gallery__dot ${i === slide ? 'is-active' : ''}`}>
                 <span />
-              </button>
+              </span>
             ))}
           </div>
         )}

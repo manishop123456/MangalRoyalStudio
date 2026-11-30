@@ -140,12 +140,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 32px;
-  padding: 0;
-  border: 0;
-  background: none;
-  cursor: pointer;
+  width: 16px;
+  height: 24px;
 }
 .pdp-gallery__dot span {
   width: 6px;
@@ -259,8 +255,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
+  width: 44px;
+  height: 44px;
   padding: 0;
   border: 0;
   border-radius: var(--r-sm);
@@ -567,6 +563,9 @@
   color: var(--mrs-gold);
 }
 .pdp-trust a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   text-decoration: underline;
   text-decoration-color: var(--mrs-gold);
   text-underline-offset: 3px;

@@ -87,12 +87,12 @@
   inset: 0;
   opacity: 0;
   visibility: hidden;
-  transition: opacity 600ms ease-out, visibility 0s linear 600ms;
+  transition: opacity 400ms ease-out, visibility 0s linear 400ms;
 }
 .mrs-hero__slide.is-active {
   opacity: 1;
   visibility: visible;
-  transition: opacity 600ms ease-out, visibility 0s;
+  transition: opacity 400ms ease-out, visibility 0s;
 }
 .mrs-hero__img {
   position: absolute;
@@ -151,8 +151,10 @@
   border-color: var(--mrs-burgundy);
 }
 .mrs-hero__pictured {
-  display: block;
-  margin-top: var(--space-3);
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-top: var(--space-1);
   font-size: 12px;
   color: rgba(255, 255, 255, 0.8);
   text-decoration: underline;
