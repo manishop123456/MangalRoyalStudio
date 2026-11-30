@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useStorefront } from '../../components/StorefrontShell';
 import { ProductCard } from '../../components/ProductCard';
+import { SuggestedCollections } from '../../components/SuggestedCollections';
 import { searchProducts } from '../../lib/storefront-helpers';
 
 const PAGE_SIZE = 24;
@@ -23,16 +24,6 @@ function SearchContent() {
   }, [urlQ]);
 
   const results = useMemo(() => searchProducts(products, query), [products, query]);
-
-  // Zero-result suggestions: categories that currently have pieces, largest first.
-  const suggestedCategories = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const p of products) counts.set(p.category, (counts.get(p.category) || 0) + 1);
-    return Array.from(counts.entries())
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 5)
-      .map(([name, count]) => ({ name, count, handle: name.toLowerCase().replace(/\s+/g, '-') }));
-  }, [products]);
 
   const totalPages = Math.ceil(results.length / PAGE_SIZE);
 
@@ -70,30 +61,7 @@ function SearchContent() {
           <p style={{ fontSize: '14px', color: '#6B5B5B', marginBottom: '20px' }}>
             Try one of our collections, or ask the studio — many designs are made to order.
           </p>
-          {suggestedCategories.length > 0 && (
-            <div
-              aria-label="Suggested collections"
-              style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '10px', marginBottom: '22px' }}
-            >
-              {suggestedCategories.map((cat) => (
-                <Link
-                  key={cat.handle}
-                  href={`/collections/${cat.handle}`}
-                  style={{
-                    padding: '9px 18px',
-                    border: '1px solid var(--mrs-burgundy)',
-                    color: 'var(--mrs-burgundy)',
-                    background: '#FFFFFF',
-                    fontSize: '12px',
-                    letterSpacing: '1px',
-                    textTransform: 'uppercase',
-                  }}
-                >
-                  {cat.name} ({cat.count})
-                </Link>
-              ))}
-            </div>
-          )}
+          <SuggestedCollections />
           <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '10px' }}>
             <Link
               href="/collections/all"

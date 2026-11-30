@@ -172,13 +172,6 @@ summary:focus-visible,
   color: var(--mrs-white);
 }
 
-/* Collection page container (replaced in the collection page redesign). */
-.mrs-collection-page {
-  max-width: var(--container-max);
-  margin: 0 auto;
-  padding: var(--space-7) var(--gutter) var(--space-8);
-}
-
 /* Sticky consultation bar (mobile PDP only; replaced in the product page redesign). */
 .mrs-sticky-cta { display: none; }
 @media (max-width: 768px) {
