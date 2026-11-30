@@ -53,6 +53,24 @@ export async function lookupPublicProduct(handleOrSku: string): Promise<PublicPr
   }
 }
 
+/**
+ * The public (ACTIVE-only) catalogue, fetched on the server so pages can ship real content in their first HTML.
+ * Returns null on any failure (the client-side catalogue load then fills the page). Never throws.
+ */
+export async function fetchPublicCatalogue(): Promise<JewelleryProductSpec[] | null> {
+  try {
+    const res = await fetch(`${internalApiOrigin()}/api/v1/products`, {
+      next: { revalidate: 60 },
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { products?: JewelleryProductSpec[] };
+    return Array.isArray(data.products) ? data.products : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Public (ACTIVE-only) product by handle or SKU, or null. Never throws. */
 export async function fetchPublicProduct(handleOrSku: string): Promise<JewelleryProductSpec | null> {
   const result = await lookupPublicProduct(handleOrSku);

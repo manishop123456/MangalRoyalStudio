@@ -102,252 +102,84 @@ summary:focus-visible,
 }
 
 /* ============================================================================
-   4. HOMEPAGE SECTION HEADINGS & CONTAINERS
+   LEGACY CLASSES used by secondary pages (account, policies, search, contact, about)
+   Mapped onto the design tokens and type scale.
    ============================================================================ */
 .mrs-section-eyebrow-script {
+  margin: 0 0 var(--space-1);
   font-family: var(--font-script);
-  font-size: 64px;
+  font-size: 40px;
   font-weight: 400;
-  line-height: 1;
+  line-height: 1.1;
   color: var(--mrs-burgundy);
-  margin: 0 0 -10px 0;
 }
 
 .mrs-section-heading-serif {
-  font-family: var(--font-serif);
-  font-size: 45px;
-  font-weight: 400;
-  line-height: 1.1;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
-  color: var(--mrs-ink);
   margin: 0;
-}
-
-@media screen and (max-width: 749px) {
-  .mrs-section-eyebrow-script {
-    font-size: 36px;
-    margin-bottom: -6px;
-  }
-  .mrs-section-heading-serif {
-    font-size: 28px;
-  }
-}
-
-/* ============================================================================
-   5. HERO SLIDESHOW (sections/slideshow.liquid)
-   ============================================================================ */
-.mrs-hero {
-  position: relative;
-  width: 100%;
-  height: 610px;
-  overflow: hidden;
-  background-color: var(--mrs-ink);
-}
-
-.mrs-hero__img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: center;
-  display: block;
-}
-
-.mrs-hero__overlay {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(90deg, rgba(18, 4, 7, 0.62) 0%, rgba(18, 4, 7, 0.22) 55%, rgba(18, 4, 7, 0.05) 100%);
-  display: flex;
-  align-items: center;
-  padding: 0 64px;
-}
-
-.mrs-hero__content {
-  max-width: 560px;
-  color: #FFFFFF;
-}
-
-.mrs-hero__eyebrow {
   font-family: var(--font-serif);
-  font-size: 34px;
+  font-size: var(--fs-h2);
+  font-weight: 600;
   line-height: 1.15;
-  letter-spacing: 1.5px;
+  letter-spacing: 0.02em;
   text-transform: uppercase;
-  margin: 0 0 4px 0;
-}
-
-.mrs-hero__script {
-  font-family: var(--font-script);
-  font-size: 64px;
-  line-height: 1.05;
-  font-weight: 400;
-  margin: 0 0 14px 0;
-}
-
-.mrs-hero__desc {
-  font-family: var(--font-sans);
-  font-size: 14px;
-  line-height: 1.55;
-  color: rgba(255, 255, 255, 0.92);
-  margin: 0 0 26px 0;
-}
-
-.mrs-hero__cta {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  color: #FFFFFF;
-  font-size: 13px;
-  letter-spacing: 1.4px;
-  text-transform: uppercase;
-  padding-bottom: 8px;
-  border-bottom: 1px solid #FFFFFF;
-  transition: padding-right 0.3s ease;
-}
-
-.mrs-hero__cta:hover {
-  padding-right: 12px;
-}
-
-@media screen and (max-width: 749px) {
-  .mrs-hero {
-    height: 420px;
-  }
-  .mrs-hero__overlay {
-    padding: 0 20px;
-  }
-  .mrs-hero__eyebrow {
-    font-size: 18px;
-  }
-  .mrs-hero__script {
-    font-size: 38px;
-  }
-}
-
-/* ============================================================================
-   6. SHOP BY CATEGORY STAGGERED MASONRY (sections/shop-by-catogory.liquid)
-   ============================================================================ */
-.mrs-category-section {
-  background-color: var(--mrs-peach);
-  padding: 80px 70px 90px;
-}
-
-.mrs-category-grid {
-  max-width: 1280px;
-  margin: 64px auto 0;
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  column-gap: 32px;
-  row-gap: 56px;
-}
-
-.mrs-category-card {
-  display: flex;
-  flex-direction: column;
-  transition: transform 0.35s cubic-bezier(0.22, 0.61, 0.36, 1);
-}
-
-.mrs-category-card:hover {
-  transform: translateY(-3px);
-}
-
-.mrs-category-card--stagger {
-  margin-top: -48px;
-}
-
-.mrs-category-card__media {
-  width: 100%;
-  height: 410px;
-  overflow: hidden;
-  background: var(--mrs-card-bg);
-}
-
-.mrs-category-card__media img {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  object-position: center;
-  padding: 14px;
-  display: block;
-  transition: transform 0.6s cubic-bezier(0.22, 0.61, 0.36, 1);
-}
-
-.mrs-category-card:hover .mrs-category-card__media img {
-  transform: scale(1.05);
-}
-
-.mrs-category-card__footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding-top: 14px;
-  border-bottom: 1px solid rgba(25, 3, 3, 0.2);
-  padding-bottom: 8px;
-  transition: border-color 0.25s ease;
-}
-
-.mrs-category-card:hover .mrs-category-card__footer {
-  border-bottom-color: var(--mrs-burgundy);
-}
-
-.mrs-category-card__footer svg {
-  transition: transform 0.25s cubic-bezier(0.22, 0.61, 0.36, 1), stroke 0.25s ease;
-}
-
-.mrs-category-card:hover .mrs-category-card__footer svg {
-  transform: translate(3px, -3px);
-  stroke: var(--mrs-burgundy);
-}
-
-.mrs-category-card__title {
-  font-family: var(--font-serif);
-  font-size: 26px;
-  letter-spacing: 1px;
-  text-transform: uppercase;
-  color: var(--mrs-ink);
-  margin: 0;
-  transition: color 0.25s ease;
-}
-
-.mrs-category-card:hover .mrs-category-card__title {
   color: var(--mrs-burgundy);
 }
 
-@media screen and (max-width: 989px) {
-  .mrs-category-section {
-    padding: 50px 16px 60px;
-  }
-  .mrs-category-grid {
-    grid-template-columns: repeat(2, 1fr);
-    gap: 16px;
-    margin-top: 32px;
-  }
-  .mrs-category-card--stagger {
-    margin-top: 0;
-  }
-  .mrs-category-card__media {
-    height: 220px;
-  }
-  .mrs-category-card__title {
-    font-size: 18px;
+@media (max-width: 749px) {
+  .mrs-section-eyebrow-script {
+    font-size: 30px;
   }
 }
 
 .mrs-section-pad {
-  max-width: 1440px;
+  max-width: var(--container-max);
   margin: 0 auto;
-  padding: 56px 40px;
+  padding: var(--section-pad) var(--gutter);
 }
 
-@media screen and (max-width: 749px) {
-  .mrs-section-pad {
-    padding: 36px 18px;
-  }
+.mrs-btn-primary,
+.mrs-btn-outline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding: 0 var(--space-6);
+  border: 1px solid var(--mrs-burgundy);
+  border-radius: var(--r-md);
+  font-family: var(--font-pdp-sans);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) ease-out, color var(--dur-fast) ease-out;
+}
+.mrs-btn-primary {
+  background: var(--mrs-burgundy);
+  color: var(--mrs-white);
+}
+.mrs-btn-primary:hover {
+  background: var(--mrs-burgundy-dark);
+  border-color: var(--mrs-burgundy-dark);
+}
+.mrs-btn-outline {
+  background: var(--mrs-white);
+  color: var(--mrs-burgundy);
+}
+.mrs-btn-outline:hover {
+  background: var(--mrs-burgundy);
+  color: var(--mrs-white);
 }
 
+/* Collection page container (replaced in the collection page redesign). */
+.mrs-collection-page {
+  max-width: var(--container-max);
+  margin: 0 auto;
+  padding: var(--space-7) var(--gutter) var(--space-8);
+}
 
-
-/* Sticky add-to-bag / consultation bar (mobile PDP only) */
+/* Sticky consultation bar (mobile PDP only; replaced in the product page redesign). */
 .mrs-sticky-cta { display: none; }
 @media (max-width: 768px) {
   .mrs-sticky-cta {
@@ -361,252 +193,18 @@ summary:focus-visible,
     bottom: 0;
     z-index: 60;
     padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
-    background: #ffffff;
+    background: var(--mrs-white);
     border-top: 1px solid var(--mrs-border);
-    box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.08);
   }
   .mrs-sticky-cta-btn {
-    flex: 0 0 auto;
     min-height: 48px;
     padding: 0 22px;
     display: inline-flex;
     align-items: center;
     background: var(--mrs-burgundy);
-    color: #ffffff;
-    border: 0;
+    color: var(--mrs-white);
     font-size: 12px;
     letter-spacing: 1.2px;
     text-transform: uppercase;
-    cursor: pointer;
   }
 }
-
-/* ============================================================================
-   8. CONSISTENT CTAs, HOMEPAGE GRIDS & SKELETON LOADERS
-   ============================================================================ */
-.mrs-btn-primary,
-.mrs-btn-outline {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 44px;
-  padding: 12px 32px;
-  font-size: 12px;
-  font-weight: 500;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  text-align: center;
-  cursor: pointer;
-  transition: background-color 0.25s ease, color 0.25s ease, border-color 0.25s ease, transform 0.2s ease;
-}
-
-.mrs-btn-primary {
-  background: var(--mrs-burgundy);
-  color: #FFFFFF;
-  border: 1px solid var(--mrs-burgundy);
-}
-
-.mrs-btn-primary:hover {
-  background: var(--mrs-burgundy-dark);
-  border-color: var(--mrs-burgundy-dark);
-}
-
-.mrs-btn-outline {
-  background: transparent;
-  color: var(--mrs-burgundy);
-  border: 1px solid var(--mrs-burgundy);
-}
-
-.mrs-btn-outline:hover {
-  background: var(--mrs-burgundy);
-  color: #FFFFFF;
-}
-
-.mrs-shape-section {
-  background-color: var(--mrs-burgundy);
-  color: #FFFFFF;
-  padding: 72px 70px;
-}
-
-.mrs-shape-grid {
-  display: grid;
-  grid-template-columns: repeat(8, minmax(0, 1fr));
-  gap: 14px;
-}
-
-.mrs-shape-tile {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 22px 10px;
-  border: 1px solid rgba(248, 225, 207, 0.28);
-  background: rgba(255, 255, 255, 0.04);
-  transition: background-color 0.25s ease, border-color 0.25s ease, transform 0.25s ease;
-}
-
-.mrs-shape-tile:hover {
-  background: rgba(255, 255, 255, 0.12);
-  border-color: rgba(248, 225, 207, 0.65);
-  transform: translateY(-3px);
-}
-
-@media screen and (max-width: 1099px) {
-  .mrs-shape-section {
-    padding: 56px 24px;
-  }
-  .mrs-shape-grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-}
-
-@media screen and (max-width: 599px) {
-  .mrs-shape-section {
-    padding: 44px 16px;
-  }
-  .mrs-shape-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px;
-  }
-}
-
-.mrs-price-section {
-  max-width: 1440px;
-  margin: 0 auto;
-  padding: 72px 70px 84px;
-}
-
-.mrs-price-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 28px;
-}
-
-.mrs-price-card {
-  display: flex;
-  flex-direction: column;
-  position: relative;
-  overflow: hidden;
-  transition: transform 0.35s cubic-bezier(0.22, 0.61, 0.36, 1);
-}
-
-.mrs-price-card img {
-  transition: transform 0.6s cubic-bezier(0.22, 0.61, 0.36, 1);
-}
-
-.mrs-price-card:hover {
-  transform: translateY(-3px);
-}
-
-.mrs-price-card:hover img {
-  transform: scale(1.05);
-}
-
-@media screen and (max-width: 989px) {
-  .mrs-price-section {
-    padding: 50px 16px 64px;
-  }
-  .mrs-price-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 16px;
-  }
-}
-
-.mrs-collection-page {
-  max-width: 1440px;
-  margin: 0 auto;
-  padding: 44px 40px 80px;
-}
-
-@media screen and (max-width: 749px) {
-  .mrs-collection-page {
-    padding: 24px 16px 60px;
-  }
-}
-
-
-/* ============================================================================
-   9. SPLIT EDITORIAL SECTIONS (Brand Story, Why Lab Grown, SEO Editorial)
-   ============================================================================ */
-.mrs-brand-section {
-  background-color: var(--mrs-peach-warm);
-  padding: 96px 70px;
-}
-
-.mrs-why-section {
-  background-color: #F9E2D2;
-  padding: 90px 70px;
-}
-
-.mrs-seo-section {
-  background-color: #F7E0D0;
-  padding: 48px 70px;
-  border-top: 1px solid #E7D1C4;
-}
-
-.mrs-split-grid {
-  max-width: 1320px;
-  margin: 0 auto;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 56px;
-  align-items: center;
-}
-
-.mrs-split-grid--wide {
-  max-width: 1440px;
-  gap: 64px;
-}
-
-.mrs-brand-title {
-  font-family: var(--font-serif);
-  font-size: 54px;
-  line-height: 1.02;
-  letter-spacing: 0.5px;
-  text-transform: uppercase;
-  color: var(--mrs-ink);
-  margin: 0;
-}
-
-.mrs-brand-script {
-  font-family: var(--font-script);
-  font-size: 88px;
-  line-height: 0.9;
-  color: var(--mrs-burgundy);
-  margin: -14px 0 22px 0;
-}
-
-.mrs-why-item-title {
-  font-family: var(--font-serif);
-  font-size: 22px;
-  line-height: 1.25;
-  color: var(--mrs-burgundy);
-  margin-bottom: 6px;
-}
-
-@media screen and (max-width: 989px) {
-  .mrs-brand-section,
-  .mrs-why-section {
-    padding: 48px 16px;
-  }
-  .mrs-seo-section {
-    padding: 36px 16px;
-  }
-  .mrs-split-grid,
-  .mrs-split-grid--wide {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 28px;
-  }
-  .mrs-brand-title {
-    font-size: 34px;
-  }
-  .mrs-brand-script {
-    font-size: 52px;
-    margin: -8px 0 16px 0;
-  }
-  .mrs-why-item-title {
-    font-size: 19px;
-  }
-}
-

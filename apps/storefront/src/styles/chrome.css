@@ -110,6 +110,17 @@ html[data-announce-dismissed] .mrs-announce {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.mrs-announce__short {
+  display: none;
+}
+@media (max-width: 519px) {
+  .mrs-announce__long {
+    display: none;
+  }
+  .mrs-announce__short {
+    display: inline;
+  }
+}
 .mrs-announce__close {
   position: absolute;
   right: 4px;

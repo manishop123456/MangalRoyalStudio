@@ -1,0 +1,493 @@
+/* ============================================================================
+   HOMEPAGE + SHARED SECTION HELPERS (reveal, section titles, text links, alert)
+   ============================================================================ */
+
+.mrs-center {
+  text-align: center;
+}
+.mrs-section-title {
+  margin: var(--space-2) 0 var(--space-6);
+}
+@media (min-width: 1024px) {
+  .mrs-section-title {
+    margin-bottom: var(--space-7);
+  }
+}
+
+.mrs-text-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--mrs-burgundy);
+  text-decoration: underline;
+  text-decoration-color: var(--mrs-gold);
+  text-underline-offset: 6px;
+  transition: text-decoration-color var(--dur-fast) ease-out;
+}
+.mrs-text-link:hover {
+  text-decoration-color: var(--mrs-burgundy);
+}
+.mrs-text-link--inline {
+  display: inline;
+  min-height: 0;
+  font-size: inherit;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.mrs-view-all {
+  margin-top: var(--space-6);
+}
+
+.mrs-alert {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--gutter);
+  background: var(--mrs-peach-warm);
+  border-bottom: 1px solid var(--mrs-border);
+  font-size: 14px;
+  color: var(--mrs-charcoal);
+}
+.mrs-alert__btn {
+  min-height: 36px;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--mrs-burgundy);
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--mrs-burgundy);
+  cursor: pointer;
+}
+
+/* ---------- Reveal on scroll ---------- */
+.mrs-reveal--pending {
+  opacity: 0;
+  transform: translateY(16px);
+}
+.mrs-reveal--in {
+  transition: opacity 400ms ease-out, transform 400ms ease-out;
+}
+
+/* ---------- 1. Hero ---------- */
+.mrs-hero {
+  position: relative;
+  height: 70vh;
+  min-height: 460px;
+  max-height: 760px;
+  overflow: hidden;
+  background: var(--mrs-card-bg);
+}
+.mrs-hero__slide {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 600ms ease-out, visibility 0s linear 600ms;
+}
+.mrs-hero__slide.is-active {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 600ms ease-out, visibility 0s;
+}
+.mrs-hero__img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+/* Mobile crops: centre the main piece of each photograph. */
+.mrs-hero__img--pdg {
+  object-position: 34% 50%;
+}
+.mrs-hero__img--dng {
+  object-position: 10% 50%;
+}
+/* Mobile: dark scrim rises from the bottom where the copy sits. */
+.mrs-hero__scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(0deg, rgba(25, 3, 3, 0.82) 0%, rgba(25, 3, 3, 0.55) 40%, rgba(25, 3, 3, 0) 70%);
+}
+.mrs-hero__content {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  height: 100%;
+  padding-bottom: 56px;
+}
+.mrs-hero__copy {
+  max-width: 520px;
+  color: var(--mrs-white);
+}
+.mrs-hero__eyebrow {
+  margin: 0 0 var(--space-2);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--mrs-white);
+}
+.mrs-hero__title {
+  margin: 0 0 var(--space-3);
+  font-family: var(--font-serif);
+  font-size: 34px;
+  font-weight: 600;
+  line-height: 1.08;
+  color: var(--mrs-white);
+}
+.mrs-hero__text {
+  margin: 0 0 var(--space-5);
+  font-size: 15px;
+  line-height: 1.6;
+  color: rgba(255, 255, 255, 0.92);
+}
+.mrs-hero__cta {
+  border-color: var(--mrs-burgundy);
+}
+.mrs-hero__pictured {
+  display: block;
+  margin-top: var(--space-3);
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.8);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.mrs-hero__dots {
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  display: flex;
+  transform: translateX(-50%);
+}
+.mrs-hero__dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.mrs-hero__dot span {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.5);
+  transition: width var(--dur-base) ease-out, background-color var(--dur-base) ease-out;
+}
+.mrs-hero__dot.is-active span {
+  width: 24px;
+  border-radius: 4px;
+  background: var(--mrs-white);
+}
+
+@media (min-width: 768px) {
+  .mrs-hero {
+    height: 80vh;
+  }
+  .mrs-hero__img--pdg,
+  .mrs-hero__img--dng {
+    object-position: 70% 50%;
+  }
+  /* Desktop: left-to-right scrim behind the copy. */
+  .mrs-hero__scrim {
+    background: linear-gradient(90deg, rgba(25, 3, 3, 0.85) 0%, rgba(25, 3, 3, 0.6) 32%, rgba(25, 3, 3, 0) 62%);
+  }
+  .mrs-hero__content {
+    align-items: center;
+    padding-bottom: 0;
+  }
+  .mrs-hero__title {
+    font-size: 52px;
+  }
+  .mrs-hero__text {
+    font-size: 17px;
+  }
+}
+
+/* ---------- 2. Shop by category ---------- */
+.mrs-cat-row {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 44%;
+  gap: var(--space-3);
+  margin: 0 calc(-1 * var(--gutter));
+  padding: 0 var(--gutter) var(--space-2);
+  list-style: none;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: var(--gutter);
+  scrollbar-width: none;
+}
+.mrs-cat-row::-webkit-scrollbar {
+  display: none;
+}
+.mrs-cat-row > li {
+  scroll-snap-align: start;
+}
+@media (min-width: 768px) {
+  .mrs-cat-row {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-auto-columns: auto;
+    gap: var(--space-5);
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+  }
+}
+.mrs-cat-tile {
+  position: relative;
+  display: block;
+  aspect-ratio: 3 / 4;
+  overflow: hidden;
+  border-radius: var(--r-md);
+}
+.mrs-cat-tile__media {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+.mrs-cat-tile__img {
+  width: 100%;
+  height: 100%;
+  padding: 8% 8% 28%;
+  object-fit: contain;
+  mix-blend-mode: multiply;
+  transition: transform var(--dur-base) ease-out;
+}
+.mrs-cat-tile:hover .mrs-cat-tile__img {
+  transform: scale(1.04);
+}
+.mrs-cat-tile__scrim {
+  position: absolute;
+  inset: auto 0 0 0;
+  display: flex;
+  align-items: flex-end;
+  height: 45%;
+  padding: var(--space-4);
+  background: linear-gradient(180deg, rgba(25, 3, 3, 0) 0%, rgba(25, 3, 3, 0.72) 100%);
+}
+.mrs-cat-tile__name {
+  font-family: var(--font-serif);
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.1;
+  color: var(--mrs-white);
+}
+@media (min-width: 1024px) {
+  .mrs-cat-tile__name {
+    font-size: 28px;
+  }
+}
+
+/* ---------- 3. Signature pieces ---------- */
+.mrs-home-signature {
+  padding-top: 0;
+}
+@media (min-width: 768px) {
+  .mrs-grid--four {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+/* ---------- 4. The Mangal Promise ---------- */
+.mrs-promise {
+  background: var(--mrs-peach);
+}
+.mrs-promise__grid {
+  display: grid;
+  gap: var(--space-6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+@media (min-width: 768px) {
+  .mrs-promise__grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.mrs-promise__item {
+  text-align: center;
+}
+.mrs-promise__icon {
+  color: var(--mrs-gold);
+  margin-bottom: var(--space-4);
+}
+.mrs-promise__title {
+  margin: 0 0 var(--space-2);
+  font-family: var(--font-serif);
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--mrs-charcoal);
+}
+.mrs-promise__text {
+  max-width: 320px;
+  margin: 0 auto;
+  font-size: 15px;
+  color: var(--mrs-body);
+}
+
+/* ---------- 5. Visit the studio ---------- */
+.mrs-studio__grid {
+  display: grid;
+  gap: var(--space-6);
+  align-items: center;
+}
+@media (min-width: 900px) {
+  .mrs-studio__grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--space-8);
+  }
+}
+.mrs-studio__media {
+  position: relative;
+  aspect-ratio: 4 / 5;
+  max-height: 640px;
+  overflow: hidden;
+  border-radius: var(--r-lg);
+}
+.mrs-studio__img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  padding: 6%;
+  mix-blend-mode: multiply;
+}
+.mrs-studio__title {
+  margin: var(--space-2) 0 var(--space-4);
+  text-align: left;
+}
+.mrs-studio__text {
+  margin: 0 0 var(--space-5);
+  max-width: 520px;
+}
+.mrs-studio__address {
+  display: flex;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-6);
+  font-style: normal;
+  font-size: 15px;
+  color: var(--mrs-charcoal);
+}
+.mrs-studio__pin {
+  flex: none;
+  margin-top: 3px;
+  color: var(--mrs-gold);
+}
+.mrs-studio__hours {
+  color: var(--mrs-muted);
+  font-size: 14px;
+}
+.mrs-studio__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+@media (max-width: 599px) {
+  .mrs-studio__actions .mrs-btn {
+    flex: 1 1 100%;
+  }
+}
+
+/* ---------- 6. Crafted to order ---------- */
+.mrs-bespoke {
+  background: var(--mrs-burgundy);
+  color: var(--mrs-white);
+}
+.mrs-bespoke__inner {
+  max-width: 760px;
+  text-align: center;
+}
+.mrs-bespoke__script {
+  margin: 0;
+  font-family: var(--font-script);
+  font-size: 40px;
+  line-height: 1.1;
+  color: var(--mrs-peach);
+}
+.mrs-bespoke__title {
+  margin: 0 0 var(--space-4);
+  font-family: var(--font-serif);
+  font-size: var(--fs-h2);
+  font-weight: 600;
+  line-height: 1.15;
+  color: var(--mrs-white);
+}
+.mrs-bespoke__text {
+  margin: 0 auto var(--space-6);
+  max-width: 600px;
+  color: rgba(255, 255, 255, 0.92);
+}
+
+/* ---------- 7. SEO note ---------- */
+.mrs-seo-note {
+  padding: var(--space-6) 0;
+  border-top: 1px solid var(--mrs-border);
+}
+.mrs-seo-note__title {
+  margin: 0 0 var(--space-2);
+  font-family: var(--font-pdp-sans);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--mrs-muted);
+}
+.mrs-seo-note__text {
+  max-width: 1000px;
+  margin: 0 0 var(--space-2);
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--mrs-muted);
+}
+.mrs-seo-note__toggle {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--mrs-muted);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* Collections index: same tiles in a wrapping grid, plus an "All jewellery" tile. */
+.mrs-cat-row--index {
+  grid-auto-flow: row;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-columns: auto;
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+}
+@media (min-width: 768px) {
+  .mrs-cat-row--index {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.mrs-cat-tile--all {
+  background: var(--mrs-burgundy);
+}
+.mrs-cat-tile__scrim--solid {
+  inset: 0;
+  height: auto;
+  background: none;
+}
+.mrs-cat-tile__count {
+  display: block;
+  margin-top: var(--space-1);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.88);
+}
