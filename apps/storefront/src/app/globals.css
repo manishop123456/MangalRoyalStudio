@@ -72,7 +72,8 @@ summary:focus-visible,
   font-weight: 500;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: var(--mrs-gold);
+  /* Eyebrow TEXT is burgundy: gold text is 2.42:1 on white (fails AA). Gold stays for rules and icons. */
+  color: var(--mrs-burgundy);
   margin: 0;
 }
 

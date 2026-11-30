@@ -343,7 +343,7 @@ export default function AccountOrdersPage() {
               style={{
                 marginTop: '28px',
                 padding: '24px',
-                border: '1px solid #C9A227',
+                border: '1px solid var(--mrs-gold)',
                 background: '#FAF6F2',
               }}
             >
