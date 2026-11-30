@@ -115,7 +115,7 @@ export default function HomePage() {
         </div>
 
         {productsLoading && bestsellers.length === 0 ? (
-          <div className="mrs-product-grid" aria-busy="true" aria-label="Loading bestsellers">
+          <div className="mrs-grid" aria-busy="true" aria-label="Loading bestsellers">
             {Array.from({ length: 4 }).map((_, idx) => (
               <div key={idx} className="pc-skeleton">
                 <div className="pc-skeleton__media mrs-skeleton-box" />
@@ -125,9 +125,9 @@ export default function HomePage() {
             ))}
           </div>
         ) : (
-          <div className="mrs-product-grid">
+          <div className="mrs-grid">
             {bestsellers.map((prod, idx) => (
-              <ProductCard key={prod.sku} product={prod} customBadge="BEST SELLER" priority={idx < 4} />
+              <ProductCard key={prod.sku} product={prod} priority={idx < 4} />
             ))}
           </div>
         )}

@@ -203,7 +203,7 @@ function CollectionDetailContent() {
       </div>
 
       {productsLoading && filteredProducts.length === 0 ? (
-        <div className="mrs-product-grid" aria-busy="true" aria-label="Loading collection">
+        <div className="mrs-grid" aria-busy="true" aria-label="Loading collection">
           {Array.from({ length: 8 }).map((_, idx) => (
             <div key={idx} className="pc-skeleton">
               <div className="pc-skeleton__media mrs-skeleton-box" />
@@ -230,7 +230,7 @@ function CollectionDetailContent() {
         </div>
       ) : (
         <>
-          <div className="mrs-product-grid">
+          <div className="mrs-grid">
             {filteredProducts
               .slice((page - 1) * pageSize, page * pageSize)
               .map((product) => (

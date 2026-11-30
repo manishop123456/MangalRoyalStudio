@@ -3,6 +3,7 @@ import { Cormorant_Garamond, DM_Sans, Great_Vibes, Inter } from 'next/font/googl
 import './tokens.css';
 import './globals.css';
 import '../styles/chrome.css';
+import '../styles/card.css';
 import { StorefrontShell } from '../components/StorefrontShell';
 import { getSiteUrl } from '../lib/site-url';
 import { absoluteUrl, DEFAULT_OG_IMAGE_PATH } from '../lib/page-metadata';

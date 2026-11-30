@@ -125,13 +125,7 @@ function SearchContent() {
         </div>
       ) : (
         <>
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(265px, 1fr))',
-              gap: '36px',
-            }}
-          >
+          <div className="mrs-grid">
             {results.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map((product) => (
               <ProductCard key={product.sku} product={product} />
             ))}
