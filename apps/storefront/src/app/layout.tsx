@@ -6,6 +6,7 @@ import '../styles/chrome.css';
 import '../styles/card.css';
 import '../styles/home.css';
 import '../styles/collection.css';
+import '../styles/pdp.css';
 import { StorefrontShell } from '../components/StorefrontShell';
 import { getSiteUrl } from '../lib/site-url';
 import { absoluteUrl, DEFAULT_OG_IMAGE_PATH } from '../lib/page-metadata';

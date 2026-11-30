@@ -171,33 +171,3 @@ summary:focus-visible,
   background: var(--mrs-burgundy);
   color: var(--mrs-white);
 }
-
-/* Sticky consultation bar (mobile PDP only; replaced in the product page redesign). */
-.mrs-sticky-cta { display: none; }
-@media (max-width: 768px) {
-  .mrs-sticky-cta {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 60;
-    padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
-    background: var(--mrs-white);
-    border-top: 1px solid var(--mrs-border);
-  }
-  .mrs-sticky-cta-btn {
-    min-height: 48px;
-    padding: 0 22px;
-    display: inline-flex;
-    align-items: center;
-    background: var(--mrs-burgundy);
-    color: var(--mrs-white);
-    font-size: 12px;
-    letter-spacing: 1.2px;
-    text-transform: uppercase;
-  }
-}

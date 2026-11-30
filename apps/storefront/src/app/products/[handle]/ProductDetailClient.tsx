@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
@@ -16,30 +16,35 @@ import {
 import {
   API_BASE_URL,
   API_ORIGIN,
-  buildShopifyImageSrcSet,
   computeLiveProductBreakup,
   formatInr,
   PRODUCT_IMAGE_PLACEHOLDER,
   storefrontFetch,
-  withShopifyImageWidth,
 } from '../../../lib/storefront-data';
-import {
-  CustomerFacingError,
-  friendlyApiError,
-  PRICE_ON_REQUEST_LABEL,
-  PRICE_ON_REQUEST_NOTE,
-} from '../../../lib/customer-messages';
+import { CustomerFacingError, friendlyApiError } from '../../../lib/customer-messages';
 import { useStorefront } from '../../../components/StorefrontShell';
 import { ProductCard } from '../../../components/ProductCard';
 import { CHECKOUT_ENABLED } from '../../../lib/commerce-mode';
 import { BUSINESS_INFO } from '../../../lib/business-info';
-import { enquiryHref, STORE_MAPS_HREF } from '../../../lib/site-links';
+import { enquiryHref, productWhatsappMessage, whatsappHref } from '../../../lib/site-links';
+import { UNVERIFIED_SPEC_NOTE, verifiedSpecRows } from '../../../lib/product-specs';
+import { categoryHandleOf } from '../../../lib/catalogue-nav';
 import ProductCustomizer from '../../../components/ProductCustomizer';
+import { ProductGallery } from './ProductGallery';
+import {
+  CheckIcon,
+  CopyIcon,
+  DiamondLineIcon,
+  HallmarkLineIcon,
+  PhoneIcon,
+  ReturnLineIcon,
+  WhatsAppIcon,
+} from '../../../components/chrome/icons';
 
-const Product3DViewer = dynamic(
-  () => import('../../../components/Product3DViewer'),
-  { ssr: false }
-);
+const Product3DViewer = dynamic(() => import('../../../components/Product3DViewer'), { ssr: false });
+
+const RING_SIZES = ['10', '11', '12', '13', '14', '15', '16', '17', '18'];
+const PHONE_DISPLAY = BUSINESS_INFO.supportPhone.replace(/^(\d{5})(\d{5})$/, '$1 $2');
 
 /**
  * `initialProduct` is resolved on the server (page.tsx), so the first HTML response already contains the real
@@ -80,12 +85,11 @@ export default function ProductDetailClient({
     setSelectedRingSize(matchedProduct.ringSize || '12');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [matchedSku]);
-  const [activeImageIdx, setActiveImageIdx] = useState<number>(0);
-  const [isZoomOpen, setIsZoomOpen] = useState<boolean>(false);
-  const [pincode, setPincode] = useState<string>('400050');
+  const [pincode, setPincode] = useState<string>('');
   // No courier serviceability API is wired up, so the checker validates format only and never names a courier
   // or promises a timeline.
   const [pincodeMessage, setPincodeMessage] = useState<string>('Secure, tracked delivery across India.');
+  const [skuCopied, setSkuCopied] = useState(false);
   const [mediaMode, setMediaMode] = useState<'GALLERY' | '3D'>('GALLERY');
   const [customConfig, setCustomConfig] = useState<{
     eligible: boolean;
@@ -100,6 +104,8 @@ export default function ProductDetailClient({
     selections: Record<string, string>;
   } | null>(null);
   const [activeMetalSwatchHex, setActiveMetalSwatchHex] = useState<string | undefined>(undefined);
+  const ctaRef = useRef<HTMLDivElement>(null);
+  const [showStickyBar, setShowStickyBar] = useState(false);
 
   useEffect(() => {
     if (!product?.sku) return;
@@ -146,6 +152,22 @@ export default function ProductDetailClient({
     };
   }, [designIdParam, customer]);
 
+  // Sticky enquiry bar: shown once the main CTAs have scrolled up out of view.
+  const hasProduct = Boolean(product);
+  useEffect(() => {
+    const el = ctaRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver(([entry]) => {
+      setShowStickyBar(!entry.isIntersecting && entry.boundingClientRect.top < 0);
+    });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [hasProduct]);
+  useEffect(() => {
+    document.body.classList.toggle('has-sticky-bar', showStickyBar);
+    return () => document.body.classList.remove('has-sticky-bar');
+  }, [showStickyBar]);
+
   const gallery = useMemo(() => {
     if (!product) return [];
     if (product.galleryImages && product.galleryImages.length > 0) {
@@ -188,8 +210,8 @@ export default function ProductDetailClient({
       : Number(breakup.finalProposedPriceInr || product.currentShopifyPriceInr);
 
   const isWished = product ? wishlistHandles.includes(product.handle) : false;
-  // "Complete the Look": up to 4 other ACTIVE pieces from the same category. (The previous in-stock filter
-  // emptied the section, because catalogue pieces are made to order and carry inventoryQuantity 0.)
+  // "Pairs beautifully with": up to 4 other ACTIVE pieces from the same category. (Catalogue pieces are made to
+  // order and carry inventoryQuantity 0, so stock is not used as a filter.)
   const relatedProducts = useMemo(() => {
     if (!product) return [];
     return products
@@ -206,907 +228,440 @@ export default function ProductDetailClient({
   // the client catalogue rather than claiming the piece does not exist.
   if (!product && productsLoading) {
     return (
-      <div className="mrs-section-pad" style={{ textAlign: 'center', padding: '72px 20px' }} aria-busy="true">
+      <div className="mrs-section-pad pdp-status" aria-busy="true">
         Loading this piece…
       </div>
     );
   }
 
-  return !matchedProduct || !product || !breakup ? (
-    <div className="mrs-section-pad" style={{ textAlign: 'center', padding: '72px 20px' }}>
-      <h1 className="mrs-section-heading-serif" style={{ marginBottom: '12px' }}>
-        Creation Not Found
-      </h1>
-      <p style={{ color: '#6B5B5B', marginBottom: '24px' }}>
-        We could not locate a jewellery piece matching &ldquo;{handle}&rdquo;.
-      </p>
-      <Link
-        href="/collections/all"
-        style={{
-          display: 'inline-block',
-          padding: '12px 28px',
-          background: 'var(--mrs-burgundy)',
-          color: '#FFFFFF',
-          fontSize: '12px',
-          letterSpacing: '1.2px',
-          textTransform: 'uppercase',
-        }}
-      >
-        Browse All Jewellery
-      </Link>
-    </div>
-  ) : (
-    <div>
-      <div style={{ maxWidth: '1280px', margin: '0 auto', padding: '28px clamp(16px, 4vw, 36px) 64px' }}>
-        <div style={{ fontSize: '12px', color: '#777070', marginBottom: '20px' }}>
-          <Link href="/">Home</Link> /{' '}
-          <Link href={`/collections/${product.category.toLowerCase()}`}>{product.category}</Link> /{' '}
-          <span style={{ color: '#2D2021' }}>{product.title}</span>
+  if (!matchedProduct || !product || !breakup) {
+    return (
+      <div className="mrs-section-pad pdp-status">
+        <h1 className="mrs-h2">Creation Not Found</h1>
+        <p>We could not locate a jewellery piece matching &ldquo;{handle}&rdquo;.</p>
+        <Link href="/collections/all" className="mrs-btn mrs-btn--primary">
+          Browse all jewellery
+        </Link>
+      </div>
+    );
+  }
+
+  const categoryHandle = categoryHandleOf(product);
+  const isRing = product.category === 'Rings' || product.category === 'Solitaires';
+  // Ring sizes are offered only for rings that carry a stored size (no active ring has one today).
+  const showRingSizes = isRing && Boolean(product.ringSize);
+  const specRows = verifiedSpecRows(product);
+  const waLink = whatsappHref(productWhatsappMessage(product.title, product.sku));
+  const showCustomizer = Boolean(customMode && customConfig?.eligible && customConfig.profile);
+
+  const copySku = async () => {
+    try {
+      await navigator.clipboard.writeText(product.sku);
+      setSkuCopied(true);
+      setTimeout(() => setSkuCopied(false), 2000);
+    } catch {
+      // Clipboard unavailable (e.g. insecure context): the SKU stays visible to copy by hand.
+    }
+  };
+
+  const addCurrentToBag = (openDrawer = true) =>
+    addToCart(product, {
+      metalPurity: selectedPurity,
+      metalColor: selectedColor,
+      ringSize: selectedRingSize,
+      unitPriceInr: effectivePrice,
+      openDrawer,
+    });
+
+  const optionButton = (active: boolean) => `pdp-option ${active ? 'is-active' : ''}`;
+
+  return (
+    <div className="pdp">
+      <div className="mrs-container pdp__grid">
+        {/* LEFT: photographs (or the optional 3D viewer) */}
+        <div className="pdp__media">
+          {customConfig?.modelAsset ? (
+            <div className="pdp-media-toggle" role="group" aria-label="Media">
+              <button type="button" className={optionButton(mediaMode === 'GALLERY')} onClick={() => setMediaMode('GALLERY')}>
+                Photographs
+              </button>
+              <button type="button" className={optionButton(mediaMode === '3D')} onClick={() => setMediaMode('3D')}>
+                Interactive 3D view
+              </button>
+            </div>
+          ) : null}
+          {mediaMode === '3D' && customConfig?.modelAsset ? (
+            <Product3DViewer
+              modelUrl={
+                customConfig.modelAsset.assetUrl.startsWith('http')
+                  ? customConfig.modelAsset.assetUrl
+                  : `${API_BASE_URL.replace(/\/api(\/v1)?$/, '')}${customConfig.modelAsset.assetUrl}`
+              }
+              format={customConfig.modelAsset.mimeType === 'model/gltf+json' ? 'GLTF' : 'GLB'}
+              posterImageUrl={customConfig.modelAsset.previewImageUrl || product.imageUrl}
+              productTitle={product.title}
+              metalTintHex={activeMetalSwatchHex}
+              onFallbackToGallery={() => setMediaMode('GALLERY')}
+            />
+          ) : (
+            <ProductGallery images={gallery} title={product.title} isWished={isWished} onToggleWish={() => toggleWishlist(product.handle)} />
+          )}
         </div>
 
-        {/* MAIN 55% / 45% SPLIT - RESPONSIVE (375px, 430px, 768px, 1440px) */}
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 360px), 1fr))',
-            gap: 'clamp(24px, 4vw, 48px)',
-            alignItems: 'start',
-          }}
-        >
-          {/* LEFT: GALLERY + OPTIONAL LAZY 3D VIEWER */}
-          <div>
-            {customConfig?.modelAsset ? (
-              <div style={{ display: 'flex', gap: '8px', marginBottom: '12px' }}>
-                <button
-                  type="button"
-                  onClick={() => setMediaMode('GALLERY')}
-                  style={{
-                    padding: '7px 14px',
-                    fontSize: '11px',
-                    letterSpacing: '0.8px',
-                    textTransform: 'uppercase',
-                    border: mediaMode === 'GALLERY' ? '1.5px solid var(--mrs-burgundy)' : '1px solid #E6E0DE',
-                    background: mediaMode === 'GALLERY' ? 'var(--mrs-burgundy)' : '#FFFFFF',
-                    color: mediaMode === 'GALLERY' ? '#FFFFFF' : '#2D2021',
-                    cursor: 'pointer',
-                  }}
-                >
-                  Photo Gallery
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setMediaMode('3D')}
-                  style={{
-                    padding: '7px 14px',
-                    fontSize: '11px',
-                    letterSpacing: '0.8px',
-                    textTransform: 'uppercase',
-                    border: mediaMode === '3D' ? '1.5px solid var(--mrs-burgundy)' : '1px solid #E6E0DE',
-                    background: mediaMode === '3D' ? 'var(--mrs-burgundy)' : '#FFFFFF',
-                    color: mediaMode === '3D' ? '#FFFFFF' : '#2D2021',
-                    cursor: 'pointer',
-                  }}
-                >
-                  Interactive 3D View
-                </button>
-              </div>
-            ) : null}
+        {/* RIGHT: sticky enquiry column */}
+        <div className="pdp__info">
+          <nav aria-label="Breadcrumb" className="mrs-breadcrumb">
+            <ol>
+              <li>
+                <Link href="/">Home</Link>
+              </li>
+              <li>
+                <Link href={`/collections/${categoryHandle}`}>{product.category}</Link>
+              </li>
+              <li aria-current="page" className="pdp__crumb-current">
+                {product.title}
+              </li>
+            </ol>
+          </nav>
 
-            {mediaMode === '3D' && customConfig?.modelAsset ? (
-              <Product3DViewer
-                modelUrl={
-                  customConfig.modelAsset.assetUrl.startsWith('http')
-                    ? customConfig.modelAsset.assetUrl
-                    : `${API_BASE_URL.replace(/\/api(\/v1)?$/, '')}${customConfig.modelAsset.assetUrl}`
-                }
-                format={customConfig.modelAsset.mimeType === 'model/gltf+json' ? 'GLTF' : 'GLB'}
-                posterImageUrl={customConfig.modelAsset.previewImageUrl || product.imageUrl}
-                productTitle={product.title}
-                metalTintHex={activeMetalSwatchHex}
-                onFallbackToGallery={() => setMediaMode('GALLERY')}
-              />
+          <p className="mrs-eyebrow pdp__eyebrow">IGI-certified lab-grown diamond</p>
+          <h1 className="mrs-h1 pdp__title">{product.title}</h1>
+
+          <div className="pdp__sku">
+            <span>SKU: {product.sku}</span>
+            <button type="button" className="pdp__copy" onClick={copySku} aria-label={`Copy SKU ${product.sku}`}>
+              {skuCopied ? <CheckIcon size={14} /> : <CopyIcon size={14} />}
+            </button>
+            <span className="mrs-visually-hidden" aria-live="polite">
+              {skuCopied ? 'SKU copied' : ''}
+            </span>
+          </div>
+
+          <div className="pdp__price-block">
+            {isPriceOnRequest ? (
+              <>
+                <p className="pdp__price">Price on request</p>
+                <p className="pdp__price-note">Confirmed with your personalised quote</p>
+              </>
             ) : (
               <>
-                <div
-                  onClick={() => setIsZoomOpen(true)}
-                  style={{
-                    position: 'relative',
-                    width: '100%',
-                    aspectRatio: '1 / 1.1',
-                    background: '#F6F6F5',
-                    cursor: 'zoom-in',
-                    overflow: 'hidden',
-                    marginBottom: '14px',
-                  }}
-                >
-                  <SafeImage
-                    src={withShopifyImageWidth(gallery[activeImageIdx] || gallery[0], 1600)}
-                    srcSet={buildShopifyImageSrcSet(gallery[activeImageIdx] || gallery[0])}
-                    sizes="(min-width: 1024px) 520px, 100vw"
-                    alt={product.title}
-                    style={{ width: '100%', height: '100%', objectFit: 'contain', padding: '12px', display: 'block' }}
-                  />
-                  <span
-                    style={{
-                      position: 'absolute',
-                      bottom: '12px',
-                      right: '12px',
-                      background: 'rgba(255,255,255,0.9)',
-                      padding: '6px 10px',
-                      fontSize: '11px',
-                      letterSpacing: '0.8px',
-                      textTransform: 'uppercase',
-                    }}
-                  >
-                    Click to Zoom ⊕
-                  </span>
-                </div>
-
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '12px' }}>
-                  {gallery.map((imgUrl, idx) => (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={() => setActiveImageIdx(idx)}
-                      style={{
-                        padding: 0,
-                        border: activeImageIdx === idx ? '2px solid var(--mrs-burgundy)' : '1px solid #E6E0DE',
-                        background: '#F6F6F5',
-                        aspectRatio: '1 / 1',
-                        cursor: 'pointer',
-                        overflow: 'hidden',
-                      }}
-                    >
-                      <SafeImage
-                        src={withShopifyImageWidth(imgUrl, 400)}
-                        srcSet={buildShopifyImageSrcSet(imgUrl, [200, 400, 800])}
-                        sizes="120px"
-                        alt={`${product.title} view ${idx + 1}`}
-                        style={{ width: '100%', height: '100%', objectFit: 'contain', padding: '4px', display: 'block' }}
-                      />
-                    </button>
-                  ))}
-                </div>
+                <p className="pdp__price">
+                  {formatInr(effectivePrice)}
+                  {product.compareAtPriceInr && Number(product.compareAtPriceInr) > effectivePrice && (
+                    <s className="pdp__compare">{formatInr(product.compareAtPriceInr)}</s>
+                  )}
+                </p>
+                <p className="pdp__price-note">Inclusive of {Number(breakup.gstRatePercent)}% GST</p>
               </>
             )}
           </div>
 
-          {/* RIGHT: PRODUCT DETAILS, VARIANT SELECTORS & PRICE BREAKUP */}
-          <div style={{ color: '#2D2021', fontFamily: 'var(--font-pdp-sans)' }}>
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '10px',
-                fontSize: '11px',
-                letterSpacing: '1.2px',
-                textTransform: 'uppercase',
-                color: 'var(--mrs-burgundy)',
-                marginBottom: '8px',
-              }}
-            >
-              <span>SKU: {product.sku}</span>
-              <span>•</span>
-              <span>IGI Certified Lab-Grown Diamond</span>
+          {customConfig?.eligible && customConfig.profile ? (
+            <div className="pdp-media-toggle" role="group" aria-label="Design mode">
+              <button type="button" className={optionButton(customMode)} onClick={() => setCustomMode(true)}>
+                Bespoke customizer
+              </button>
+              <button type="button" className={optionButton(!customMode)} onClick={() => setCustomMode(false)}>
+                Standard design
+              </button>
             </div>
+          ) : null}
 
-            <h1
-              style={{
-                fontFamily: 'var(--font-serif)',
-                fontSize: '34px',
-                fontWeight: 600,
-                lineHeight: 1.12,
-                margin: '0 0 16px 0',
-              }}
-            >
-              {product.title}
-            </h1>
-
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'baseline',
-                flexWrap: 'wrap',
-                gap: '12px',
-                paddingBottom: '18px',
-                borderBottom: '1px solid #E6E0DE',
-                marginBottom: '20px',
-              }}
-            >
-              <span style={{ fontSize: '26px', fontWeight: 600, color: 'var(--mrs-burgundy)' }}>
-                {isPriceOnRequest ? 'Price on request' : formatInr(effectivePrice)}
-              </span>
-              {!isPriceOnRequest &&
-                product.compareAtPriceInr &&
-                Number(product.compareAtPriceInr) > effectivePrice && (
-                  <s style={{ fontSize: '15px', color: '#777070' }}>
-                    {formatInr(product.compareAtPriceInr)}
-                  </s>
-                )}
-              <span style={{ fontSize: '11px', color: '#777070' }}>
-                {isPriceOnRequest
-                  ? PRICE_ON_REQUEST_NOTE
-                  : `(Inclusive of ${Number(breakup.gstRatePercent)}% GST)`}
-              </span>
+          {showCustomizer && customConfig?.profile ? (
+            <div className="pdp__block">
+              <ProductCustomizer
+                key={prefillDesign?.id || product.sku}
+                sku={product.sku}
+                productTitle={product.title}
+                productCategory={product.category}
+                profile={customConfig.profile}
+                assignment={customConfig.assignment}
+                initialSelections={prefillDesign?.selections}
+                editingDesignId={prefillDesign?.id ?? null}
+                editingDesignName={prefillDesign?.name ?? null}
+                isCustomerLoggedIn={Boolean(customer)}
+                priceAvailable={!isPriceOnRequest}
+                onSelectionsChange={(_sel, swatchHex) => setActiveMetalSwatchHex(swatchHex)}
+                onAddCustomToCart={async ({ selections, quote, customerDesignId }) => {
+                  addToCart(product, {
+                    metalPurity: quote.resolvedMetalPurity,
+                    metalColor: quote.resolvedMetalColor,
+                    ringSize: quote.resolvedRingSize || selectedRingSize,
+                    unitPriceInr: Number(quote.unitPriceInr),
+                    selections,
+                    selectionSnapshot: quote.selectionSnapshot,
+                    breakdownLines: quote.breakdownLines,
+                    customerDesignId,
+                  });
+                }}
+                onSaveDesign={async ({ name, selections, designId }) => {
+                  const endpoint = designId
+                    ? `${API_BASE_URL}/customer/designs/${encodeURIComponent(designId)}`
+                    : `${API_BASE_URL}/customer/designs`;
+                  const res = await storefrontFetch(endpoint, {
+                    method: designId ? 'PATCH' : 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(
+                      designId ? { name, selections } : { productHandleOrSku: product.sku, name, selections }
+                    ),
+                  });
+                  const data = await res.json();
+                  if (!res.ok) {
+                    throw new CustomerFacingError(friendlyApiError(res.status, data, 'Unable to save design.'));
+                  }
+                  setPrefillDesign({ id: data.design.id, name: data.design.name, selections: data.design.selections });
+                  return { id: data.design.id, name: data.design.name };
+                }}
+              />
             </div>
-
-            <p style={{ fontSize: '13px', lineHeight: 1.65, color: '#4A433E', marginBottom: '22px' }}>
-              {product.description ||
-                'Crafted in BIS-hallmarked gold with IGI-certified EF-VVS lab-grown diamonds by Mangal Royal Studio (Since 1975).'}
-            </p>
-
-            {customConfig?.eligible && customConfig.profile ? (
-              <div style={{ marginBottom: '22px' }}>
-                <div style={{ display: 'flex', gap: '8px', marginBottom: '12px' }}>
-                  <button
-                    type="button"
-                    onClick={() => setCustomMode(true)}
-                    style={{
-                      padding: '8px 14px',
-                      fontSize: '11px',
-                      letterSpacing: '0.8px',
-                      textTransform: 'uppercase',
-                      border: customMode ? '1.5px solid var(--mrs-burgundy)' : '1px solid #E6E0DE',
-                      background: customMode ? 'var(--mrs-burgundy)' : '#FFFFFF',
-                      color: customMode ? '#FFFFFF' : '#2D2021',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    Bespoke Customizer
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setCustomMode(false)}
-                    style={{
-                      padding: '8px 14px',
-                      fontSize: '11px',
-                      letterSpacing: '0.8px',
-                      textTransform: 'uppercase',
-                      border: !customMode ? '1.5px solid var(--mrs-burgundy)' : '1px solid #E6E0DE',
-                      background: !customMode ? 'var(--mrs-burgundy)' : '#FFFFFF',
-                      color: !customMode ? '#FFFFFF' : '#2D2021',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    Standard Ready-to-Ship
-                  </button>
-                </div>
-              </div>
-            ) : null}
-
-            {customMode && customConfig?.eligible && customConfig.profile ? (
-              <div style={{ marginBottom: '22px' }}>
-                <ProductCustomizer
-                  key={prefillDesign?.id || product.sku}
-                  sku={product.sku}
-                  productTitle={product.title}
-                  productCategory={product.category}
-                  profile={customConfig.profile}
-                  assignment={customConfig.assignment}
-                  initialSelections={prefillDesign?.selections}
-                  editingDesignId={prefillDesign?.id ?? null}
-                  editingDesignName={prefillDesign?.name ?? null}
-                  isCustomerLoggedIn={Boolean(customer)}
-                  priceAvailable={!isPriceOnRequest}
-                  onSelectionsChange={(_sel, swatchHex) => setActiveMetalSwatchHex(swatchHex)}
-                  onAddCustomToCart={async ({ selections, quote, customerDesignId }) => {
-                    addToCart(product, {
-                      metalPurity: quote.resolvedMetalPurity,
-                      metalColor: quote.resolvedMetalColor,
-                      ringSize: quote.resolvedRingSize || selectedRingSize,
-                      unitPriceInr: Number(quote.unitPriceInr),
-                      selections,
-                      selectionSnapshot: quote.selectionSnapshot,
-                      breakdownLines: quote.breakdownLines,
-                      customerDesignId,
-                    });
-                  }}
-                  onSaveDesign={async ({ name, selections, designId }) => {
-                    const endpoint = designId
-                      ? `${API_BASE_URL}/customer/designs/${encodeURIComponent(designId)}`
-                      : `${API_BASE_URL}/customer/designs`;
-                    const res = await storefrontFetch(endpoint, {
-                      method: designId ? 'PATCH' : 'POST',
-                      headers: { 'Content-Type': 'application/json' },
-                      body: JSON.stringify(
-                        designId
-                          ? { name, selections }
-                          : { productHandleOrSku: product.sku, name, selections }
-                      ),
-                    });
-                    const data = await res.json();
-                    if (!res.ok) {
-                      throw new CustomerFacingError(friendlyApiError(res.status, data, 'Unable to save design.'));
-                    }
-                    setPrefillDesign({
-                      id: data.design.id,
-                      name: data.design.name,
-                      selections: data.design.selections,
-                    });
-                    return { id: data.design.id, name: data.design.name };
-                  }}
-                />
-              </div>
-            ) : null}
-
-            {!(customMode && customConfig?.eligible && customConfig.profile) ? (
-              <>
-
-            {/* METAL PURITY + FINISH SELECTORS — only when the product has a real stored specification. Without
-                one the API returns placeholder defaults (18K / YELLOW_GOLD) that are often wrong (e.g. rose-gold
-                SKUDRG00038), so nothing is shown rather than a wrong metal. */}
-            {product.specificationVerified === true && (
+          ) : (
             <>
-            {/* METAL PURITY SELECTOR */}
-            <div style={{ marginBottom: '18px' }}>
-              <label
-                style={{
-                  display: 'block',
-                  fontSize: '11px',
-                  fontWeight: 600,
-                  letterSpacing: '1px',
-                  textTransform: 'uppercase',
-                  marginBottom: '8px',
-                }}
-              >
-                Metal Purity: <span style={{ color: 'var(--mrs-burgundy)' }}>{selectedPurity}</span>
-              </label>
-              <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-                {supportedPurities.map((purity) => (
-                  <button
-                    key={purity}
-                    type="button"
-                    onClick={() => setSelectedPurity(purity)}
-                    style={{
-                      padding: '8px 16px',
-                      border:
-                        selectedPurity === purity ? '1.5px solid var(--mrs-burgundy)' : '1px solid #E6E0DE',
-                      background: selectedPurity === purity ? '#FBE8DB' : '#FFFFFF',
-                      color: '#2D2021',
-                      fontSize: '12px',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    {purity === '950_PLATINUM' ? 'Pt 950' : `${purity} Gold`}
-                  </button>
-                ))}
-              </div>
-            </div>
+              {/* Metal purity / finish selectors only for pieces with a real stored specification. Without one the
+                  API returns placeholder defaults (18K / YELLOW_GOLD) that are often wrong, so nothing is shown. */}
+              {product.specificationVerified === true && (
+                <>
+                  <fieldset className="pdp__options">
+                    <legend className="pdp__label">
+                      Metal purity: <span>{selectedPurity === '950_PLATINUM' ? 'Pt 950' : selectedPurity}</span>
+                    </legend>
+                    {supportedPurities.map((purity) => (
+                      <button key={purity} type="button" className={optionButton(selectedPurity === purity)} onClick={() => setSelectedPurity(purity)}>
+                        {purity === '950_PLATINUM' ? 'Pt 950' : `${purity} Gold`}
+                      </button>
+                    ))}
+                  </fieldset>
+                  <fieldset className="pdp__options">
+                    <legend className="pdp__label">
+                      Metal finish: <span>{selectedColor}</span>
+                    </legend>
+                    {supportedColors.map((col) => (
+                      <button key={col} type="button" className={optionButton(selectedColor === col)} onClick={() => setSelectedColor(col)}>
+                        {col}
+                      </button>
+                    ))}
+                  </fieldset>
+                </>
+              )}
 
-            {/* METAL COLOR SELECTOR */}
-            <div style={{ marginBottom: '18px' }}>
-              <label
-                style={{
-                  display: 'block',
-                  fontSize: '11px',
-                  fontWeight: 600,
-                  letterSpacing: '1px',
-                  textTransform: 'uppercase',
-                  marginBottom: '8px',
-                }}
-              >
-                Metal Finish: <span style={{ color: 'var(--mrs-burgundy)' }}>{selectedColor}</span>
-              </label>
-              <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-                {supportedColors.map((col) => (
-                  <button
-                    key={col}
-                    type="button"
-                    onClick={() => setSelectedColor(col)}
-                    style={{
-                      padding: '8px 16px',
-                      border: selectedColor === col ? '1.5px solid var(--mrs-burgundy)' : '1px solid #E6E0DE',
-                      background: selectedColor === col ? '#FBE8DB' : '#FFFFFF',
-                      color: '#2D2021',
-                      fontSize: '12px',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    {col}
-                  </button>
-                ))}
-              </div>
-            </div>
-            </>
-            )}
-
-            {/* RING SIZE SELECTOR */}
-            {(product.category === 'Rings' || product.category === 'Solitaires') && (
-              <div style={{ marginBottom: '22px' }}>
-                <label
-                  style={{
-                    display: 'block',
-                    fontSize: '11px',
-                    fontWeight: 600,
-                    letterSpacing: '1px',
-                    textTransform: 'uppercase',
-                    marginBottom: '8px',
-                  }}
-                >
-                  Indian Ring Size: <span style={{ color: 'var(--mrs-burgundy)' }}>{selectedRingSize}</span>
-                </label>
-                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                  {['10', '11', '12', '13', '14', '15', '16', '17', '18'].map((sz) => (
-                    <button
-                      key={sz}
-                      type="button"
-                      onClick={() => setSelectedRingSize(sz)}
-                      style={{
-                        width: '44px',
-                        height: '44px',
-                        border:
-                          selectedRingSize === sz ? '1.5px solid var(--mrs-burgundy)' : '1px solid #E6E0DE',
-                        background: selectedRingSize === sz ? 'var(--mrs-burgundy)' : '#FFFFFF',
-                        color: selectedRingSize === sz ? '#FFFFFF' : '#2D2021',
-                        fontSize: '12px',
-                        cursor: 'pointer',
-                      }}
-                    >
+              {showRingSizes && (
+                <fieldset className="pdp__options">
+                  <legend className="pdp__label">
+                    Ring size (Indian): <span>{selectedRingSize}</span>
+                  </legend>
+                  {RING_SIZES.map((sz) => (
+                    <button key={sz} type="button" className={`${optionButton(selectedRingSize === sz)} pdp-option--size`} onClick={() => setSelectedRingSize(sz)}>
                       {sz}
                     </button>
                   ))}
-                </div>
-              </div>
-            )}
-
-            {/* ADD TO CART / BUY NOW / WISHLIST */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '12px', marginBottom: '12px' }}>
-              {!canBuyOnline ? (
-                <Link
-                  href={enquiryHref(product.sku)}
-                  style={{
-                    padding: '15px 24px',
-                    background: 'var(--mrs-burgundy)',
-                    color: '#FFFFFF',
-                    border: 0,
-                    fontSize: '12px',
-                    fontWeight: 500,
-                    letterSpacing: '1.2px',
-                    textTransform: 'uppercase',
-                    textAlign: 'center',
-                  }}
-                >
-                  {isPriceOnRequest ? 'Price on Request — Book Consultation' : 'Enquire With Studio Concierge'}
-                </Link>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() =>
-                    addToCart(product, {
-                      metalPurity: selectedPurity,
-                      metalColor: selectedColor,
-                      ringSize: selectedRingSize,
-                      unitPriceInr: effectivePrice,
-                    })
-                  }
-                  style={{
-                    padding: '15px 24px',
-                    background: 'var(--mrs-burgundy)',
-                    color: '#FFFFFF',
-                    border: 0,
-                    fontSize: '12px',
-                    fontWeight: 500,
-                    letterSpacing: '1.2px',
-                    textTransform: 'uppercase',
-                    cursor: 'pointer',
-                  }}
-                >
-                  Add To Bag — {formatInr(effectivePrice)}
-                </button>
+                </fieldset>
               )}
 
-              <button
-                type="button"
-                onClick={() => toggleWishlist(product.handle)}
-                style={{
-                  padding: '0 18px',
-                  border: '1px solid var(--mrs-burgundy)',
-                  background: isWished ? '#FBE8DB' : '#FFFFFF',
-                  color: 'var(--mrs-burgundy)',
-                  cursor: 'pointer',
-                  fontSize: '18px',
-                }}
-                aria-label="Toggle Wishlist"
-              >
-                {isWished ? '♥' : '♡'}
-              </button>
-            </div>
-              </>
-            ) : null}
-
-            {canBuyOnline && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    addToCart(product, {
-                      metalPurity: selectedPurity,
-                      metalColor: selectedColor,
-                      ringSize: selectedRingSize,
-                      unitPriceInr: effectivePrice,
-                      openDrawer: false,
-                    });
-                    router.push('/checkout');
-                  }}
-                  style={{
-                    width: '100%',
-                    padding: '14px 24px',
-                    background: '#FFFFFF',
-                    color: 'var(--mrs-burgundy)',
-                    border: '1px solid var(--mrs-burgundy)',
-                    fontSize: '12px',
-                    fontWeight: 500,
-                    letterSpacing: '1.2px',
-                    textTransform: 'uppercase',
-                    cursor: 'pointer',
-                    marginBottom: '24px',
-                  }}
-                >
-                  Buy It Now
-                </button>
-            )}
-
-            {/* TRUST SIGNALS (shown beside the price / CTA at the moment of decision) */}
-            <ul
-              aria-label="Our assurances"
-              style={{
-                listStyle: 'none',
-                margin: '0 0 24px 0',
-                padding: 0,
-                display: 'grid',
-                gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
-                gap: '10px 14px',
-                fontSize: '12px',
-                color: '#2D2021',
-              }}
-            >
-              {[
-                ['◆', 'IGI-certified lab-grown diamonds'],
-                ['✓', 'BIS-hallmarked gold'],
-                ['↺', `${BUSINESS_INFO.returnWindowDays}-day returns`],
-                ['⇄', 'Lifetime exchange'],
-                ['🚚', 'Tracked delivery'],
-                ...(CHECKOUT_ENABLED ? [['🔒', 'Secure checkout']] : []),
-              ].map(([icon, text]) => (
-                <li key={text} style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <span aria-hidden="true" style={{ color: 'var(--mrs-burgundy)', width: '16px', textAlign: 'center' }}>
-                    {icon}
-                  </span>
-                  {text}
-                </li>
-              ))}
-              <li style={{ gridColumn: '1 / -1', fontSize: '11px' }}>
-                <Link href="/pages/return-policy" style={{ color: 'var(--mrs-burgundy)', textDecoration: 'underline' }}>
-                  Return policy
-                </Link>{' · '}
-                <Link href="/pages/lifetime-exchange" style={{ color: 'var(--mrs-burgundy)', textDecoration: 'underline' }}>
-                  Exchange &amp; buyback
-                </Link>
-              </li>
-            </ul>
-
-            {/* PINCODE SERVICEABILITY CHECKER */}
-            <div
-              style={{
-                background: '#FAF7F4',
-                border: '1px solid #E6E0DE',
-                padding: '16px',
-                marginBottom: '24px',
-              }}
-            >
-              <div style={{ fontSize: '11px', fontWeight: 600, textTransform: 'uppercase', marginBottom: '8px' }}>
-                Check Delivery
-              </div>
-              <div style={{ display: 'flex', gap: '8px' }}>
-                <input
-                  type="text"
-                  maxLength={6}
-                  value={pincode}
-                  onChange={(e) => setPincode(e.target.value)}
-                  placeholder="Enter 6-digit PIN"
-                  style={{
-                    flex: 1,
-                    padding: '9px 12px',
-                    border: '1px solid #D5CBC8',
-                    fontSize: '13px',
-                  }}
-                />
-                <button
-                  type="button"
-                  onClick={() => {
-                    const trimmedPin = pincode.trim();
-                    if (/^[1-8]\d{5}$/.test(trimmedPin)) {
-                      setPincodeMessage(
-                        `We deliver across India. Our team will confirm the delivery timeline for PIN ${trimmedPin} when you enquire.`
-                      );
-                    } else {
-                      setPincodeMessage('Please enter a valid 6-digit Indian PIN code (starting with 1–8).');
-                    }
-                  }}
-                  style={{
-                    padding: '9px 18px',
-                    background: '#2D2021',
-                    color: '#FFFFFF',
-                    border: 0,
-                    fontSize: '11px',
-                    textTransform: 'uppercase',
-                    cursor: 'pointer',
-                  }}
-                >
-                  Check
-                </button>
-              </div>
-              <div style={{ fontSize: '12px', color: '#4A433E', marginTop: '8px' }}>
-                {pincodeMessage}
-              </div>
-            </div>
-
-            {/* LIVE TRANSPARENT JEWELLERY PRICE BREAKUP TABLE */}
-            {isPriceOnRequest ? (
-              <div style={{ border: '1px solid #E6E0DE', padding: '18px', background: '#FBF7F5' }}>
-                <h3 style={{ fontFamily: 'var(--font-serif)', fontSize: '20px', textTransform: 'uppercase', margin: '0 0 8px' }}>
-                  {PRICE_ON_REQUEST_LABEL}
-                </h3>
-                <p style={{ fontSize: '13px', color: '#5A4B4B', margin: '0 0 14px', lineHeight: 1.6 }}>
-                  {PRICE_ON_REQUEST_NOTE} Our team will confirm the price, specifications and availability for you.
-                </p>
-                <Link href={enquiryHref(product.sku)} style={{ display: 'inline-block', padding: '10px 22px', background: 'var(--mrs-burgundy)', color: '#FFFFFF', fontSize: '12px', letterSpacing: '1.2px', textTransform: 'uppercase' }}>
-                  Contact the Studio
-                </Link>
-              </div>
-            ) : (
-            <div style={{ border: '1px solid #E6E0DE', padding: '18px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', flexWrap: 'wrap', gap: '8px', marginBottom: '12px' }}>
-                <h3
-                  style={{
-                    fontFamily: 'var(--font-serif)',
-                    fontSize: '20px',
-                    textTransform: 'uppercase',
-                    margin: 0,
-                  }}
-                >
-                  Transparent Jewellery Price Breakup
-                </h3>
-                <span style={{ fontSize: '11px', color: 'var(--mrs-burgundy)', fontWeight: 600 }}>
-                  Today's gold & diamond rates
-                </span>
-              </div>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
-                <tbody>
-                  <tr style={{ borderBottom: '1px solid #F2ECE9' }}>
-                    <td style={{ padding: '8px 0', color: '#6B5B5B' }}>
-                      Metal ({selectedPurity} • Net {breakup.computedNetMetalWeightGrams}g @ ₹
-                      {breakup.metalRatePerGramInr}/g)
-                    </td>
-                    <td style={{ padding: '8px 0', textAlign: 'right', fontWeight: 500 }}>
-                      {formatInr(breakup.payableMetalValueInr)}
-                    </td>
-                  </tr>
-                  <tr style={{ borderBottom: '1px solid #F2ECE9' }}>
-                    <td style={{ padding: '8px 0', color: '#6B5B5B' }}>
-                      IGI Lab-Grown Diamonds ({breakup.totalDiamondCarats} ct tw EF-VVS)
-                    </td>
-                    <td style={{ padding: '8px 0', textAlign: 'right', fontWeight: 500 }}>
-                      {formatInr(breakup.totalDiamondValueInr)}
-                    </td>
-                  </tr>
-                  <tr style={{ borderBottom: '1px solid #F2ECE9' }}>
-                    <td style={{ padding: '8px 0', color: '#6B5B5B' }}>
-                      Artisan Making Charges
-                    </td>
-                    <td style={{ padding: '8px 0', textAlign: 'right', fontWeight: 500 }}>
-                      {formatInr(breakup.makingChargeValueInr)}
-                    </td>
-                  </tr>
-                  {Number(breakup.certificationFeeInr) + Number(breakup.hallmarkFeeInr) > 0 ? (
-                  <tr style={{ borderBottom: '1px solid #F2ECE9' }}>
-                    <td style={{ padding: '8px 0', color: '#6B5B5B' }}>
-                      IGI Certification & BIS Hallmark Fee
-                    </td>
-                    <td style={{ padding: '8px 0', textAlign: 'right', fontWeight: 500 }}>
-                      {formatInr(
-                        Number(breakup.certificationFeeInr) + Number(breakup.hallmarkFeeInr)
-                      )}
-                    </td>
-                  </tr>
-                  ) : null}
-                  <tr style={{ borderBottom: '1px solid #F2ECE9' }}>
-                    <td style={{ padding: '8px 0', color: '#6B5B5B' }}>
-                      GST ({Number(breakup.gstRatePercent)}%)
-                    </td>
-                    <td style={{ padding: '8px 0', textAlign: 'right', fontWeight: 500 }}>
-                      {formatInr(breakup.gstAmountInr)}
-                    </td>
-                  </tr>
-                  <tr>
-                    <td style={{ padding: '10px 0 0', fontWeight: 600 }}>Final Price (INR)</td>
-                    <td
-                      style={{
-                        padding: '10px 0 0',
-                        textAlign: 'right',
-                        fontWeight: 700,
-                        color: 'var(--mrs-burgundy)',
-                        fontSize: '16px',
+              <div className="pdp__ctas" ref={ctaRef}>
+                {canBuyOnline ? (
+                  <>
+                    <button type="button" className="pdp-cta pdp-cta--outline" onClick={() => addCurrentToBag(true)}>
+                      Add to bag
+                    </button>
+                    <button
+                      type="button"
+                      className="pdp-cta pdp-cta--primary"
+                      onClick={() => {
+                        addCurrentToBag(false);
+                        router.push('/checkout');
                       }}
                     >
-                      {formatInr(effectivePrice)}
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
+                      Buy now
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <a href={waLink} target="_blank" rel="noopener noreferrer" className="pdp-cta pdp-cta--outline">
+                      <WhatsAppIcon size={18} /> WhatsApp enquiry
+                    </a>
+                    <Link href={enquiryHref(product.sku)} className="pdp-cta pdp-cta--primary">
+                      Book consultation
+                    </Link>
+                  </>
+                )}
+              </div>
+            </>
+          )}
+
+          <div className="pdp-help">
+            <div>
+              <p className="pdp-help__title">Not sure which piece?</p>
+              <p className="pdp-help__text">Our gemologists will guide you.</p>
             </div>
-            )}
+            <a href={`tel:+91${BUSINESS_INFO.supportPhone}`} className="pdp-help__call">
+              <PhoneIcon size={16} /> {PHONE_DISPLAY}
+            </a>
           </div>
+
+          {/* Delivery: format check only — no courier API, so no courier name or delivery promise. */}
+          <form
+            className="pdp-delivery"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const trimmedPin = pincode.trim();
+              if (/^[1-8]\d{5}$/.test(trimmedPin)) {
+                setPincodeMessage(
+                  `We deliver across India. Our team will confirm the delivery timeline for PIN ${trimmedPin} when you enquire.`
+                );
+              } else {
+                setPincodeMessage('Please enter a valid 6-digit Indian PIN code (starting with 1–8).');
+              }
+            }}
+          >
+            <label htmlFor="pdp-pincode" className="pdp__label">
+              Check delivery
+            </label>
+            <div className="pdp-delivery__row">
+              <input
+                id="pdp-pincode"
+                type="text"
+                inputMode="numeric"
+                autoComplete="postal-code"
+                maxLength={6}
+                value={pincode}
+                onChange={(e) => setPincode(e.target.value.replace(/\D/g, ''))}
+                placeholder="Enter 6-digit PIN code"
+                className="pdp-delivery__input"
+              />
+              <button type="submit" className="pdp-delivery__btn">
+                Check
+              </button>
+            </div>
+            <p className="pdp-delivery__msg" aria-live="polite">
+              {pincodeMessage}
+            </p>
+          </form>
+
+          <section className="pdp-specs" aria-labelledby="pdp-specs-title">
+            <h2 id="pdp-specs-title" className="pdp-specs__head">
+              Product details
+            </h2>
+            <div className="pdp-specs__body">
+              {specRows.length > 0 ? (
+                <dl className="pdp-specs__list">
+                  {specRows.map((row) => (
+                    <div key={row.label} className="pdp-specs__row">
+                      <dt>{row.label}</dt>
+                      <dd>{row.value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              ) : (
+                <p className="pdp-specs__note">{UNVERIFIED_SPEC_NOTE}</p>
+              )}
+              <dl className="pdp-specs__list">
+                <div className="pdp-specs__row">
+                  <dt>SKU</dt>
+                  <dd>{product.sku}</dd>
+                </div>
+                <div className="pdp-specs__row">
+                  <dt>Category</dt>
+                  <dd>{product.category}</dd>
+                </div>
+              </dl>
+              {product.description && <p className="pdp-specs__desc">{product.description}</p>}
+            </div>
+          </section>
+
+          {/* Server-computed price breakup: only when the piece has an approved live price. */}
+          {!isPriceOnRequest && (
+            <section className="pdp-specs" aria-labelledby="pdp-breakup-title">
+              <h2 id="pdp-breakup-title" className="pdp-specs__head">
+                Price breakup
+              </h2>
+              <div className="pdp-specs__body">
+                <dl className="pdp-specs__list">
+                  <div className="pdp-specs__row">
+                    <dt>
+                      Metal ({selectedPurity} · net {breakup.computedNetMetalWeightGrams} g @ ₹{breakup.metalRatePerGramInr}/g)
+                    </dt>
+                    <dd>{formatInr(breakup.payableMetalValueInr)}</dd>
+                  </div>
+                  <div className="pdp-specs__row">
+                    <dt>Lab-grown diamonds ({breakup.totalDiamondCarats} ct tw)</dt>
+                    <dd>{formatInr(breakup.totalDiamondValueInr)}</dd>
+                  </div>
+                  <div className="pdp-specs__row">
+                    <dt>Making charges</dt>
+                    <dd>{formatInr(breakup.makingChargeValueInr)}</dd>
+                  </div>
+                  {Number(breakup.certificationFeeInr) + Number(breakup.hallmarkFeeInr) > 0 ? (
+                    <div className="pdp-specs__row">
+                      <dt>Certification &amp; hallmark</dt>
+                      <dd>{formatInr(Number(breakup.certificationFeeInr) + Number(breakup.hallmarkFeeInr))}</dd>
+                    </div>
+                  ) : null}
+                  <div className="pdp-specs__row">
+                    <dt>GST ({Number(breakup.gstRatePercent)}%)</dt>
+                    <dd>{formatInr(breakup.gstAmountInr)}</dd>
+                  </div>
+                  <div className="pdp-specs__row pdp-specs__row--total">
+                    <dt>Final price</dt>
+                    <dd>{formatInr(effectivePrice)}</dd>
+                  </div>
+                </dl>
+              </div>
+            </section>
+          )}
+
+          <ul className="pdp-trust" aria-label="Our assurances">
+            <li>
+              <DiamondLineIcon size={28} className="pdp-trust__icon" />
+              <span>IGI Certified</span>
+            </li>
+            <li>
+              <HallmarkLineIcon size={28} className="pdp-trust__icon" />
+              <span>BIS Hallmarked</span>
+            </li>
+            <li>
+              <ReturnLineIcon size={28} className="pdp-trust__icon" />
+              <Link href="/pages/return-policy">{BUSINESS_INFO.returnWindowDays}-Day Returns</Link>
+            </li>
+          </ul>
         </div>
       </div>
 
-      {/* LIGHTBOX ZOOM MODAL */}
-      {isZoomOpen && (
-        <div
-          onClick={() => setIsZoomOpen(false)}
-          style={{
-            position: 'fixed',
-            inset: 0,
-            zIndex: 95,
-            backgroundColor: 'rgba(18, 4, 7, 0.85)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '24px',
-            cursor: 'zoom-out',
-          }}
-        >
-          <SafeImage
-            src={gallery[activeImageIdx] || gallery[0]}
-            alt={product.title}
-            style={{ maxWidth: '90vw', maxHeight: '88vh', objectFit: 'contain' }}
-          />
-        </div>
-      )}
-
-      {/* PHYSICAL STORE CTA (sections/mangal-physical-store-cta.liquid) */}
-      <section
-        style={{
-          maxWidth: '1160px',
-          margin: '0 auto 48px',
-          backgroundColor: '#FBE8DB',
-          border: '1px solid #E7D1C4',
-          padding: '28px 38px',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          gap: '20px',
-        }}
-      >
-        <div>
-          <p
-            style={{
-              fontFamily: 'var(--font-script)',
-              fontSize: '32px',
-              color: 'var(--mrs-burgundy)',
-              margin: '0 0 4px 0',
-            }}
-          >
-            Visit our store
-          </p>
-          <h2
-            style={{
-              fontFamily: 'var(--font-serif)',
-              fontSize: '26px',
-              textTransform: 'uppercase',
-              margin: 0,
-            }}
-          >
-            Loved it online? Experience it in person at our Mumbai Studio.
-          </h2>
-        </div>
-        <a
-          href={STORE_MAPS_HREF}
-          target="_blank"
-          rel="noopener noreferrer"
-          style={{
-            padding: '13px 28px',
-            background: 'var(--mrs-burgundy)',
-            color: '#FFFFFF',
-            fontSize: '11px',
-            letterSpacing: '1.2px',
-            textTransform: 'uppercase',
-          }}
-        >
-          Get Store Location
-        </a>
-      </section>
-
-      {/* FOREVER PIECE CTA (sections/mangal-forever-cta.liquid) */}
-      <section
-        style={{
-          backgroundColor: '#F8E1CF',
-          padding: '56px 32px',
-          textAlign: 'center',
-        }}
-      >
-        <p className="mrs-section-eyebrow-script" style={{ fontSize: '48px' }}>
-          Bespoke consultation
-        </p>
-        <h2 className="mrs-section-heading-serif" style={{ fontSize: '34px', marginBottom: '12px' }}>
-          READY TO FIND YOUR FOREVER PIECE?
-        </h2>
-        <p style={{ maxWidth: '580px', margin: '0 auto 24px', fontSize: '14px', color: '#3E3E3E' }}>
-          Speak with our IGI diamond gemologists for custom solitaire sizing, bespoke engraving, or private video viewing.
-        </p>
-        <Link
-          href={enquiryHref(product.sku)}
-          style={{
-            display: 'inline-block',
-            padding: '13px 32px',
-            background: 'var(--mrs-burgundy)',
-            color: '#FFFFFF',
-            fontSize: '12px',
-            letterSpacing: '1.2px',
-            textTransform: 'uppercase',
-          }}
-        >
-          Book A Consultation
-        </Link>
-      </section>
-
-      {/* RELATED PRODUCTS (sections/mangal-related-products.liquid) — hidden when there is nothing to show */}
       {relatedProducts.length > 0 && (
-      <section style={{ maxWidth: '1280px', margin: '0 auto', padding: '64px 36px' }}>
-        <div style={{ textAlign: 'center', marginBottom: '36px' }}>
-          <p className="mrs-section-eyebrow-script" style={{ fontSize: '46px' }}>
-            Complete the look
-          </p>
-          <h2 className="mrs-section-heading-serif" style={{ fontSize: '34px' }}>
-            PAIRS BEAUTIFULLY WITH
-          </h2>
-        </div>
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))',
-            gap: '32px',
-          }}
-        >
-          {relatedProducts.map((rel) => (
-            <ProductCard key={rel.sku} product={rel} />
-          ))}
-        </div>
-      </section>
+        <section className="mrs-section pdp-related" aria-labelledby="pdp-related-title">
+          <div className="mrs-container">
+            <p className="mrs-eyebrow mrs-center">Complete the look</p>
+            <h2 id="pdp-related-title" className="mrs-h2 mrs-section-title">
+              Pairs Beautifully With
+            </h2>
+            <div className="mrs-grid mrs-grid--four">
+              {relatedProducts.map((rel) => (
+                <ProductCard key={rel.sku} product={rel} />
+              ))}
+            </div>
+          </div>
+        </section>
       )}
 
-      {/* STICKY MOBILE CTA: keeps the primary action reachable while reading details */}
-      <div className="mrs-sticky-cta" role="region" aria-label="Purchase actions">
-        <div style={{ minWidth: 0 }}>
-          <div style={{ fontSize: '11px', color: '#6B5B5B', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-            {product.title}
+      {/* Sticky enquiry bar: appears once the main CTAs scroll out of view. */}
+      <div className={`pdp-sticky ${showStickyBar ? 'is-visible' : ''}`} role="region" aria-label="Enquire about this piece" aria-hidden={!showStickyBar}>
+        <div className="mrs-container pdp-sticky__inner">
+          <div className="pdp-sticky__item">
+            <SafeImage src={gallery[0]} alt="" width={44} height={44} className="pdp-sticky__thumb" />
+            <div className="pdp-sticky__text">
+              <span className="pdp-sticky__name">{product.title}</span>
+              <span className="pdp-sticky__price">{isPriceOnRequest ? 'Price on request' : formatInr(effectivePrice)}</span>
+            </div>
           </div>
-          <div style={{ fontSize: '15px', fontWeight: 600, color: '#2D2021' }}>
-            {isPriceOnRequest ? 'Price on request' : formatInr(effectivePrice)}
-          </div>
+          {canBuyOnline ? (
+            <button type="button" className="pdp-sticky__btn" onClick={() => addCurrentToBag(true)} tabIndex={showStickyBar ? 0 : -1}>
+              Add to bag
+            </button>
+          ) : (
+            <Link href={enquiryHref(product.sku)} className="pdp-sticky__btn" tabIndex={showStickyBar ? 0 : -1}>
+              Enquire
+            </Link>
+          )}
         </div>
-        {!canBuyOnline ? (
-          <Link href={enquiryHref(product.sku)} className="mrs-sticky-cta-btn">
-            {isPriceOnRequest ? 'Book Consultation' : 'Enquire'}
-          </Link>
-        ) : (
-          <button
-            type="button"
-            className="mrs-sticky-cta-btn"
-            onClick={() =>
-              addToCart(product, {
-                metalPurity: selectedPurity,
-                metalColor: selectedColor,
-                ringSize: selectedRingSize,
-                unitPriceInr: effectivePrice,
-              })
-            }
-          >
-            Add To Bag
-          </button>
-        )}
       </div>
     </div>
   );
 }
-
