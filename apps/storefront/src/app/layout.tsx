@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { Cormorant_Garamond, DM_Sans, Great_Vibes, Inter } from 'next/font/google';
+import localFont from 'next/font/local';
 import './tokens.css';
 import './globals.css';
 import '../styles/chrome.css';
@@ -11,19 +11,32 @@ import { StorefrontShell } from '../components/StorefrontShell';
 import { getSiteUrl } from '../lib/site-url';
 import { absoluteUrl, DEFAULT_OG_IMAGE_PATH } from '../lib/page-metadata';
 
-// Web fonts are self-hosted by next/font at build time (latin subset, font-display: swap, metric-matched
-// fallbacks). Begum / Gotham / Battlemade lead the stacks in tokens.css; these are the web fallbacks that
-// actually render for visitors who do not have those families installed.
-const dmSans = DM_Sans({ subsets: ['latin'], display: 'swap', variable: '--font-dm-sans' });
-const cormorant = Cormorant_Garamond({
-  subsets: ['latin'],
-  weight: ['400', '500', '600'],
+// Web fonts are self-hosted from src/fonts (latin subset WOFF2 from Google Fonts, all SIL Open Font Licence),
+// served with font-display: swap and metric-matched fallbacks. Vendoring them means a build never depends on
+// fonts.googleapis.com being reachable. Begum / Gotham / Battlemade lead the stacks in tokens.css; these are the
+// web fallbacks that render for visitors who do not have those families installed.
+const dmSans = localFont({
+  src: '../fonts/dm-sans-latin.woff2',
+  weight: '400 700',
+  display: 'swap',
+  variable: '--font-dm-sans',
+});
+const cormorant = localFont({
+  src: '../fonts/cormorant-garamond-latin.woff2',
+  weight: '400 600',
   display: 'swap',
   variable: '--font-cormorant',
+  adjustFontFallback: 'Times New Roman',
 });
-const inter = Inter({ subsets: ['latin'], display: 'swap', variable: '--font-inter', preload: false });
-const greatVibes = Great_Vibes({
-  subsets: ['latin'],
+const inter = localFont({
+  src: '../fonts/inter-latin.woff2',
+  weight: '400 600',
+  display: 'swap',
+  variable: '--font-inter',
+  preload: false,
+});
+const greatVibes = localFont({
+  src: '../fonts/great-vibes-latin.woff2',
   weight: '400',
   display: 'swap',
   variable: '--font-great-vibes',
