@@ -225,7 +225,7 @@ export default function ProductDetailClient({
         style={{
           display: 'inline-block',
           padding: '12px 28px',
-          background: '#7D132A',
+          background: 'var(--mrs-burgundy)',
           color: '#FFFFFF',
           fontSize: '12px',
           letterSpacing: '1.2px',
@@ -265,8 +265,8 @@ export default function ProductDetailClient({
                     fontSize: '11px',
                     letterSpacing: '0.8px',
                     textTransform: 'uppercase',
-                    border: mediaMode === 'GALLERY' ? '1.5px solid #8E1230' : '1px solid #E6E0DE',
-                    background: mediaMode === 'GALLERY' ? '#8E1230' : '#FFFFFF',
+                    border: mediaMode === 'GALLERY' ? '1.5px solid var(--mrs-burgundy)' : '1px solid #E6E0DE',
+                    background: mediaMode === 'GALLERY' ? 'var(--mrs-burgundy)' : '#FFFFFF',
                     color: mediaMode === 'GALLERY' ? '#FFFFFF' : '#2D2021',
                     cursor: 'pointer',
                   }}
@@ -281,8 +281,8 @@ export default function ProductDetailClient({
                     fontSize: '11px',
                     letterSpacing: '0.8px',
                     textTransform: 'uppercase',
-                    border: mediaMode === '3D' ? '1.5px solid #8E1230' : '1px solid #E6E0DE',
-                    background: mediaMode === '3D' ? '#8E1230' : '#FFFFFF',
+                    border: mediaMode === '3D' ? '1.5px solid var(--mrs-burgundy)' : '1px solid #E6E0DE',
+                    background: mediaMode === '3D' ? 'var(--mrs-burgundy)' : '#FFFFFF',
                     color: mediaMode === '3D' ? '#FFFFFF' : '#2D2021',
                     cursor: 'pointer',
                   }}
@@ -350,7 +350,7 @@ export default function ProductDetailClient({
                       onClick={() => setActiveImageIdx(idx)}
                       style={{
                         padding: 0,
-                        border: activeImageIdx === idx ? '2px solid #8E1230' : '1px solid #E6E0DE',
+                        border: activeImageIdx === idx ? '2px solid var(--mrs-burgundy)' : '1px solid #E6E0DE',
                         background: '#F6F6F5',
                         aspectRatio: '1 / 1',
                         cursor: 'pointer',
@@ -381,7 +381,7 @@ export default function ProductDetailClient({
                 fontSize: '11px',
                 letterSpacing: '1.2px',
                 textTransform: 'uppercase',
-                color: '#8E1230',
+                color: 'var(--mrs-burgundy)',
                 marginBottom: '8px',
               }}
             >
@@ -413,7 +413,7 @@ export default function ProductDetailClient({
                 marginBottom: '20px',
               }}
             >
-              <span style={{ fontSize: '26px', fontWeight: 600, color: '#8E1230' }}>
+              <span style={{ fontSize: '26px', fontWeight: 600, color: 'var(--mrs-burgundy)' }}>
                 {isPriceOnRequest ? 'Price on request' : formatInr(effectivePrice)}
               </span>
               {!isPriceOnRequest &&
@@ -446,8 +446,8 @@ export default function ProductDetailClient({
                       fontSize: '11px',
                       letterSpacing: '0.8px',
                       textTransform: 'uppercase',
-                      border: customMode ? '1.5px solid #8E1230' : '1px solid #E6E0DE',
-                      background: customMode ? '#8E1230' : '#FFFFFF',
+                      border: customMode ? '1.5px solid var(--mrs-burgundy)' : '1px solid #E6E0DE',
+                      background: customMode ? 'var(--mrs-burgundy)' : '#FFFFFF',
                       color: customMode ? '#FFFFFF' : '#2D2021',
                       cursor: 'pointer',
                     }}
@@ -462,8 +462,8 @@ export default function ProductDetailClient({
                       fontSize: '11px',
                       letterSpacing: '0.8px',
                       textTransform: 'uppercase',
-                      border: !customMode ? '1.5px solid #8E1230' : '1px solid #E6E0DE',
-                      background: !customMode ? '#8E1230' : '#FFFFFF',
+                      border: !customMode ? '1.5px solid var(--mrs-burgundy)' : '1px solid #E6E0DE',
+                      background: !customMode ? 'var(--mrs-burgundy)' : '#FFFFFF',
                       color: !customMode ? '#FFFFFF' : '#2D2021',
                       cursor: 'pointer',
                     }}
@@ -549,7 +549,7 @@ export default function ProductDetailClient({
                   marginBottom: '8px',
                 }}
               >
-                Metal Purity: <span style={{ color: '#8E1230' }}>{selectedPurity}</span>
+                Metal Purity: <span style={{ color: 'var(--mrs-burgundy)' }}>{selectedPurity}</span>
               </label>
               <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
                 {supportedPurities.map((purity) => (
@@ -560,7 +560,7 @@ export default function ProductDetailClient({
                     style={{
                       padding: '8px 16px',
                       border:
-                        selectedPurity === purity ? '1.5px solid #8E1230' : '1px solid #E6E0DE',
+                        selectedPurity === purity ? '1.5px solid var(--mrs-burgundy)' : '1px solid #E6E0DE',
                       background: selectedPurity === purity ? '#FBE8DB' : '#FFFFFF',
                       color: '#2D2021',
                       fontSize: '12px',
@@ -585,7 +585,7 @@ export default function ProductDetailClient({
                   marginBottom: '8px',
                 }}
               >
-                Metal Finish: <span style={{ color: '#8E1230' }}>{selectedColor}</span>
+                Metal Finish: <span style={{ color: 'var(--mrs-burgundy)' }}>{selectedColor}</span>
               </label>
               <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
                 {supportedColors.map((col) => (
@@ -595,7 +595,7 @@ export default function ProductDetailClient({
                     onClick={() => setSelectedColor(col)}
                     style={{
                       padding: '8px 16px',
-                      border: selectedColor === col ? '1.5px solid #8E1230' : '1px solid #E6E0DE',
+                      border: selectedColor === col ? '1.5px solid var(--mrs-burgundy)' : '1px solid #E6E0DE',
                       background: selectedColor === col ? '#FBE8DB' : '#FFFFFF',
                       color: '#2D2021',
                       fontSize: '12px',
@@ -623,7 +623,7 @@ export default function ProductDetailClient({
                     marginBottom: '8px',
                   }}
                 >
-                  Indian Ring Size: <span style={{ color: '#8E1230' }}>{selectedRingSize}</span>
+                  Indian Ring Size: <span style={{ color: 'var(--mrs-burgundy)' }}>{selectedRingSize}</span>
                 </label>
                 <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                   {['10', '11', '12', '13', '14', '15', '16', '17', '18'].map((sz) => (
@@ -635,8 +635,8 @@ export default function ProductDetailClient({
                         width: '44px',
                         height: '44px',
                         border:
-                          selectedRingSize === sz ? '1.5px solid #8E1230' : '1px solid #E6E0DE',
-                        background: selectedRingSize === sz ? '#8E1230' : '#FFFFFF',
+                          selectedRingSize === sz ? '1.5px solid var(--mrs-burgundy)' : '1px solid #E6E0DE',
+                        background: selectedRingSize === sz ? 'var(--mrs-burgundy)' : '#FFFFFF',
                         color: selectedRingSize === sz ? '#FFFFFF' : '#2D2021',
                         fontSize: '12px',
                         cursor: 'pointer',
@@ -656,7 +656,7 @@ export default function ProductDetailClient({
                   href={enquiryHref(product.sku)}
                   style={{
                     padding: '15px 24px',
-                    background: '#8E1230',
+                    background: 'var(--mrs-burgundy)',
                     color: '#FFFFFF',
                     border: 0,
                     fontSize: '12px',
@@ -681,7 +681,7 @@ export default function ProductDetailClient({
                   }
                   style={{
                     padding: '15px 24px',
-                    background: '#8E1230',
+                    background: 'var(--mrs-burgundy)',
                     color: '#FFFFFF',
                     border: 0,
                     fontSize: '12px',
@@ -700,9 +700,9 @@ export default function ProductDetailClient({
                 onClick={() => toggleWishlist(product.handle)}
                 style={{
                   padding: '0 18px',
-                  border: '1px solid #8E1230',
+                  border: '1px solid var(--mrs-burgundy)',
                   background: isWished ? '#FBE8DB' : '#FFFFFF',
-                  color: '#8E1230',
+                  color: 'var(--mrs-burgundy)',
                   cursor: 'pointer',
                   fontSize: '18px',
                 }}
@@ -731,8 +731,8 @@ export default function ProductDetailClient({
                     width: '100%',
                     padding: '14px 24px',
                     background: '#FFFFFF',
-                    color: '#8E1230',
-                    border: '1px solid #8E1230',
+                    color: 'var(--mrs-burgundy)',
+                    border: '1px solid var(--mrs-burgundy)',
                     fontSize: '12px',
                     fontWeight: 500,
                     letterSpacing: '1.2px',
@@ -768,17 +768,17 @@ export default function ProductDetailClient({
                 ...(CHECKOUT_ENABLED ? [['🔒', 'Secure checkout']] : []),
               ].map(([icon, text]) => (
                 <li key={text} style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <span aria-hidden="true" style={{ color: '#8E1230', width: '16px', textAlign: 'center' }}>
+                  <span aria-hidden="true" style={{ color: 'var(--mrs-burgundy)', width: '16px', textAlign: 'center' }}>
                     {icon}
                   </span>
                   {text}
                 </li>
               ))}
               <li style={{ gridColumn: '1 / -1', fontSize: '11px' }}>
-                <Link href="/pages/return-policy" style={{ color: '#8E1230', textDecoration: 'underline' }}>
+                <Link href="/pages/return-policy" style={{ color: 'var(--mrs-burgundy)', textDecoration: 'underline' }}>
                   Return policy
                 </Link>{' · '}
-                <Link href="/pages/lifetime-exchange" style={{ color: '#8E1230', textDecoration: 'underline' }}>
+                <Link href="/pages/lifetime-exchange" style={{ color: 'var(--mrs-burgundy)', textDecoration: 'underline' }}>
                   Exchange &amp; buyback
                 </Link>
               </li>
@@ -849,7 +849,7 @@ export default function ProductDetailClient({
                 <p style={{ fontSize: '13px', color: '#5A4B4B', margin: '0 0 14px', lineHeight: 1.6 }}>
                   {PRICE_ON_REQUEST_NOTE} Our team will confirm the price, specifications and availability for you.
                 </p>
-                <Link href={enquiryHref(product.sku)} style={{ display: 'inline-block', padding: '10px 22px', background: '#7D132A', color: '#FFFFFF', fontSize: '12px', letterSpacing: '1.2px', textTransform: 'uppercase' }}>
+                <Link href={enquiryHref(product.sku)} style={{ display: 'inline-block', padding: '10px 22px', background: 'var(--mrs-burgundy)', color: '#FFFFFF', fontSize: '12px', letterSpacing: '1.2px', textTransform: 'uppercase' }}>
                   Contact the Studio
                 </Link>
               </div>
@@ -866,7 +866,7 @@ export default function ProductDetailClient({
                 >
                   Transparent Jewellery Price Breakup
                 </h3>
-                <span style={{ fontSize: '11px', color: '#8E1230', fontWeight: 600 }}>
+                <span style={{ fontSize: '11px', color: 'var(--mrs-burgundy)', fontWeight: 600 }}>
                   Today's gold & diamond rates
                 </span>
               </div>
@@ -924,7 +924,7 @@ export default function ProductDetailClient({
                         padding: '10px 0 0',
                         textAlign: 'right',
                         fontWeight: 700,
-                        color: '#8E1230',
+                        color: 'var(--mrs-burgundy)',
                         fontSize: '16px',
                       }}
                     >
@@ -983,7 +983,7 @@ export default function ProductDetailClient({
             style={{
               fontFamily: 'var(--font-script)',
               fontSize: '32px',
-              color: '#8E1230',
+              color: 'var(--mrs-burgundy)',
               margin: '0 0 4px 0',
             }}
           >
@@ -1006,7 +1006,7 @@ export default function ProductDetailClient({
           rel="noopener noreferrer"
           style={{
             padding: '13px 28px',
-            background: '#8E1230',
+            background: 'var(--mrs-burgundy)',
             color: '#FFFFFF',
             fontSize: '11px',
             letterSpacing: '1.2px',
@@ -1039,7 +1039,7 @@ export default function ProductDetailClient({
           style={{
             display: 'inline-block',
             padding: '13px 32px',
-            background: '#7D132A',
+            background: 'var(--mrs-burgundy)',
             color: '#FFFFFF',
             fontSize: '12px',
             letterSpacing: '1.2px',

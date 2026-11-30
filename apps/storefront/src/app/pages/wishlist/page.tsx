@@ -28,7 +28,7 @@ export default function WishlistPage() {
             style={{
               display: 'inline-block',
               padding: '13px 32px',
-              background: '#7D132A',
+              background: 'var(--mrs-burgundy)',
               color: '#FFFFFF',
               fontSize: '12px',
               letterSpacing: '1.2px',

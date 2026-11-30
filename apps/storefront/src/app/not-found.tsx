@@ -18,7 +18,7 @@ export default function NotFoundPage() {
         style={{
           display: 'inline-block',
           padding: '14px 36px',
-          background: '#7D132A',
+          background: 'var(--mrs-burgundy)',
           color: '#FFFFFF',
           fontSize: '12px',
           letterSpacing: '1.2px',

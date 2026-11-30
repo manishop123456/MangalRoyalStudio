@@ -46,7 +46,7 @@ export default function CartPage() {
             style={{
               display: 'inline-block',
               padding: '14px 36px',
-              background: '#7D132A',
+              background: 'var(--mrs-burgundy)',
               color: '#FFFFFF',
               fontSize: '12px',
               letterSpacing: '1.2px',
@@ -141,7 +141,7 @@ export default function CartPage() {
                           marginLeft: '14px',
                           background: 'none',
                           border: 0,
-                          color: '#7D132A',
+                          color: 'var(--mrs-burgundy)',
                           fontSize: '12px',
                           cursor: 'pointer',
                           textDecoration: 'underline',
@@ -209,7 +209,7 @@ export default function CartPage() {
                 </button>
               </div>
               {couponStatus && (
-                <div style={{ fontSize: '12px', color: '#7D132A', marginTop: '6px' }}>
+                <div style={{ fontSize: '12px', color: 'var(--mrs-burgundy)', marginTop: '6px' }}>
                   {couponStatus}
                 </div>
               )}
@@ -221,7 +221,7 @@ export default function CartPage() {
                 <span>{formatInr(subtotal)}</span>
               </div>
               {discountInr > 0 && (
-                <div style={{ display: 'flex', justifyContent: 'space-between', color: '#7D132A' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--mrs-burgundy)' }}>
                   <span>Discount ({discountCode})</span>
                   <span>−{formatInr(discountInr)}</span>
                 </div>
@@ -245,7 +245,7 @@ export default function CartPage() {
                 }}
               >
                 <span>Total Payable</span>
-                <span style={{ color: '#7D132A' }}>{formatInr(finalTotal)}</span>
+                <span style={{ color: 'var(--mrs-burgundy)' }}>{formatInr(finalTotal)}</span>
               </div>
             </div>
 
@@ -257,7 +257,7 @@ export default function CartPage() {
                   width: '100%',
                   marginTop: '22px',
                   padding: '15px',
-                  background: '#7D132A',
+                  background: 'var(--mrs-burgundy)',
                   color: '#FFFFFF',
                   textAlign: 'center',
                   fontSize: '13px',
@@ -288,7 +288,7 @@ export default function CartPage() {
                     display: 'block',
                     width: '100%',
                     padding: '15px',
-                    background: '#7D132A',
+                    background: 'var(--mrs-burgundy)',
                     color: '#FFFFFF',
                     textAlign: 'center',
                     fontSize: '13px',
@@ -314,7 +314,7 @@ export default function CartPage() {
                 style={{
                   background: 'none',
                   border: 0,
-                  color: '#7D132A',
+                  color: 'var(--mrs-burgundy)',
                   fontSize: '12.5px',
                   cursor: 'pointer',
                   textDecoration: 'underline',

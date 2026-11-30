@@ -1,8 +1,33 @@
 import type { Metadata } from 'next';
+import { Cormorant_Garamond, DM_Sans, Great_Vibes, Inter } from 'next/font/google';
+import './tokens.css';
 import './globals.css';
 import { StorefrontShell } from '../components/StorefrontShell';
 import { getSiteUrl } from '../lib/site-url';
 import { absoluteUrl, DEFAULT_OG_IMAGE_PATH } from '../lib/page-metadata';
+
+// Web fonts are self-hosted by next/font at build time (latin subset, font-display: swap, metric-matched
+// fallbacks). Begum / Gotham / Battlemade lead the stacks in tokens.css; these are the web fallbacks that
+// actually render for visitors who do not have those families installed.
+const dmSans = DM_Sans({ subsets: ['latin'], display: 'swap', variable: '--font-dm-sans' });
+const cormorant = Cormorant_Garamond({
+  subsets: ['latin'],
+  weight: ['400', '500', '600'],
+  display: 'swap',
+  variable: '--font-cormorant',
+});
+const inter = Inter({ subsets: ['latin'], display: 'swap', variable: '--font-inter', preload: false });
+const greatVibes = Great_Vibes({
+  subsets: ['latin'],
+  weight: '400',
+  display: 'swap',
+  variable: '--font-great-vibes',
+  preload: false,
+});
+
+// Runs before first paint: hides the announcement bar if it was dismissed this session, so it never
+// renders and then disappears (which would shift the whole page).
+const ANNOUNCEMENT_PREPAINT = `try{if(sessionStorage.getItem('mrs-announce-dismissed')==='1')document.documentElement.setAttribute('data-announce-dismissed','')}catch(e){}`;
 
 export const metadata: Metadata = {
   metadataBase: new URL(getSiteUrl()),
@@ -48,7 +73,14 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en">
+    <html
+      lang="en"
+      className={`${dmSans.variable} ${cormorant.variable} ${inter.variable} ${greatVibes.variable}`}
+      suppressHydrationWarning
+    >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: ANNOUNCEMENT_PREPAINT }} />
+      </head>
       <body>
         <StorefrontShell>{children}</StorefrontShell>
       </body>

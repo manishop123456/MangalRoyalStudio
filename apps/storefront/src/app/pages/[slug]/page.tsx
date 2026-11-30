@@ -106,14 +106,14 @@ function renderBlock(block: PolicyBlock, idx: number) {
           key={idx}
           style={{
             background: '#FAF7F4',
-            borderLeft: '3px solid #7D132A',
+            borderLeft: '3px solid var(--mrs-burgundy)',
             padding: '14px 18px',
             fontSize: '13.5px',
             lineHeight: 1.7,
             color: '#3E3E3E',
           }}
         >
-          <strong style={{ display: 'block', color: '#7D132A', marginBottom: '4px' }}>{block.title}</strong>
+          <strong style={{ display: 'block', color: 'var(--mrs-burgundy)', marginBottom: '4px' }}>{block.title}</strong>
           {block.text}
         </div>
       );
@@ -154,8 +154,8 @@ export default function PolicyPage() {
                 fontSize: '11.5px',
                 letterSpacing: '0.6px',
                 textTransform: 'uppercase',
-                border: active ? '1px solid #7D132A' : '1px solid #E6E0DE',
-                background: active ? '#7D132A' : '#FFFFFF',
+                border: active ? '1px solid var(--mrs-burgundy)' : '1px solid #E6E0DE',
+                background: active ? 'var(--mrs-burgundy)' : '#FFFFFF',
                 color: active ? '#FFFFFF' : '#3E3E3E',
               }}
             >

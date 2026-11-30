@@ -81,8 +81,8 @@ function SearchContent() {
                   href={`/collections/${cat.handle}`}
                   style={{
                     padding: '9px 18px',
-                    border: '1px solid #7D132A',
-                    color: '#7D132A',
+                    border: '1px solid var(--mrs-burgundy)',
+                    color: 'var(--mrs-burgundy)',
                     background: '#FFFFFF',
                     fontSize: '12px',
                     letterSpacing: '1px',
@@ -99,7 +99,7 @@ function SearchContent() {
               href="/collections/all"
               style={{
                 padding: '10px 24px',
-                background: '#7D132A',
+                background: 'var(--mrs-burgundy)',
                 color: '#FFFFFF',
                 fontSize: '12px',
                 letterSpacing: '1.2px',
@@ -112,8 +112,8 @@ function SearchContent() {
               href="/pages/contact#appointment"
               style={{
                 padding: '10px 24px',
-                border: '1px solid #7D132A',
-                color: '#7D132A',
+                border: '1px solid var(--mrs-burgundy)',
+                color: 'var(--mrs-burgundy)',
                 fontSize: '12px',
                 letterSpacing: '1.2px',
                 textTransform: 'uppercase',

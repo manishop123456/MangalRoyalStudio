@@ -62,7 +62,7 @@ export function buildShopifyImageSrcSet(
 export const PRODUCT_IMAGE_PLACEHOLDER =
   'data:image/svg+xml;charset=utf-8,' +
   encodeURIComponent(
-    '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="800" viewBox="0 0 800 800"><rect width="800" height="800" fill="#F7F1EE"/><circle cx="400" cy="350" r="90" fill="none" stroke="#C9A9A6" stroke-width="10"/><path d="M345 300l55-45 55 45-55 95z" fill="none" stroke="#C9A9A6" stroke-width="8" stroke-linejoin="round"/><text x="400" y="520" font-family="Georgia,serif" font-size="34" fill="#7D132A" text-anchor="middle">Image coming soon</text><text x="400" y="565" font-family="Arial,sans-serif" font-size="22" fill="#6B5B5B" text-anchor="middle">Contact the studio for photographs</text></svg>'
+    '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="800" viewBox="0 0 800 800"><rect width="800" height="800" fill="#F7F1EE"/><circle cx="400" cy="350" r="90" fill="none" stroke="#C9A9A6" stroke-width="10"/><path d="M345 300l55-45 55 45-55 95z" fill="none" stroke="#C9A9A6" stroke-width="8" stroke-linejoin="round"/><text x="400" y="520" font-family="Georgia,serif" font-size="34" fill="#2D2021" text-anchor="middle">Image coming soon</text><text x="400" y="565" font-family="Arial,sans-serif" font-size="22" fill="#6B5B5B" text-anchor="middle">Contact the studio for photographs</text></svg>'
   );
 
 export const THEME_IMAGES = {

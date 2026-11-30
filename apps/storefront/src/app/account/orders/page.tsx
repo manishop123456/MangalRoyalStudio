@@ -127,8 +127,8 @@ export default function AccountOrdersPage() {
             href="/account"
             style={{
               padding: '10px 18px',
-              border: '1px solid #7D132A',
-              color: '#7D132A',
+              border: '1px solid var(--mrs-burgundy)',
+              color: 'var(--mrs-burgundy)',
               fontSize: '12px',
               letterSpacing: '1px',
               textTransform: 'uppercase',
@@ -140,7 +140,7 @@ export default function AccountOrdersPage() {
             href="/account/designs"
             style={{
               padding: '10px 18px',
-              background: '#7D132A',
+              background: 'var(--mrs-burgundy)',
               color: '#FFFFFF',
               fontSize: '12px',
               letterSpacing: '1px',
@@ -165,7 +165,7 @@ export default function AccountOrdersPage() {
             style={{
               display: 'inline-block',
               padding: '12px 28px',
-              background: '#7D132A',
+              background: 'var(--mrs-burgundy)',
               color: '#FFFFFF',
               fontSize: '12px',
               letterSpacing: '1.2px',
@@ -188,7 +188,7 @@ export default function AccountOrdersPage() {
                 padding: '12px 16px',
                 background: '#FDECEC',
                 border: '1px solid #F5C2C7',
-                color: '#A61B2B',
+                color: 'var(--mrs-error)',
                 marginBottom: '20px',
                 fontSize: '13px',
               }}
@@ -210,7 +210,7 @@ export default function AccountOrdersPage() {
                 style={{
                   display: 'inline-block',
                   padding: '12px 28px',
-                  background: '#7D132A',
+                  background: 'var(--mrs-burgundy)',
                   color: '#FFFFFF',
                   fontSize: '12px',
                   letterSpacing: '1.2px',
@@ -254,7 +254,7 @@ export default function AccountOrdersPage() {
                         style={{
                           padding: '4px 10px',
                           background: '#F8E1CF',
-                          color: '#7D132A',
+                          color: 'var(--mrs-burgundy)',
                           fontSize: '11px',
                           fontWeight: 600,
                           letterSpacing: '0.6px',
@@ -276,7 +276,7 @@ export default function AccountOrdersPage() {
                       >
                         {order.fulfillmentStatus}
                       </span>
-                      <strong style={{ fontSize: '16px', color: '#7D132A' }}>
+                      <strong style={{ fontSize: '16px', color: 'var(--mrs-burgundy)' }}>
                         {formatInr(order.totalPriceInr)}
                       </strong>
                     </div>
@@ -310,9 +310,9 @@ export default function AccountOrdersPage() {
                       disabled={busyOrderId === order.id}
                       style={{
                         padding: '8px 16px',
-                        border: '1px solid #7D132A',
+                        border: '1px solid var(--mrs-burgundy)',
                         background: '#FFFFFF',
-                        color: '#7D132A',
+                        color: 'var(--mrs-burgundy)',
                         fontSize: '12px',
                         fontWeight: 600,
                         cursor: 'pointer',

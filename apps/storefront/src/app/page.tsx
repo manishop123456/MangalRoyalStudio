@@ -269,7 +269,7 @@ export default function HomePage() {
               style={{
                 display: 'inline-block',
                 padding: '13px 32px',
-                background: '#7D132A',
+                background: 'var(--mrs-burgundy)',
                 color: '#FFFFFF',
                 fontSize: '12px',
                 letterSpacing: '1.4px',
@@ -308,7 +308,7 @@ export default function HomePage() {
       {/* 8. FOUR-PILLAR TRUST BAR (sections/trust-bar.liquid) */}
       <section
         style={{
-          backgroundColor: '#8B0D2B',
+          backgroundColor: 'var(--mrs-burgundy)',
           color: '#FFFFFF',
           padding: '22px 24px',
         }}
@@ -401,7 +401,7 @@ export default function HomePage() {
               </div>
               <div
                 style={{
-                  background: '#7D132A',
+                  background: 'var(--mrs-burgundy)',
                   color: '#FFFFFF',
                   textAlign: 'center',
                   padding: '8px 12px',
@@ -548,7 +548,7 @@ export default function HomePage() {
               background: 'none',
               border: 0,
               padding: 0,
-              color: '#7D132A',
+              color: 'var(--mrs-burgundy)',
               fontSize: '12px',
               fontWeight: 600,
               letterSpacing: '1px',

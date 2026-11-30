@@ -282,7 +282,7 @@ export default function ProductCustomizer({
   return (
     <div className="rounded-lg border border-[var(--mrs-border)] bg-white p-5 shadow-sm">
       <div className="mb-4 border-b border-[var(--mrs-border)] pb-3">
-        <p className="text-[11px] font-semibold tracking-[0.18em] text-[#7D132A] uppercase">
+        <p className="text-[11px] font-semibold tracking-[0.18em] text-[var(--mrs-burgundy)] uppercase">
           Bespoke Atelier · {profile.name}
         </p>
         <h2 className="mt-1 font-serif text-xl text-neutral-900">Customize Your Piece</h2>
@@ -302,7 +302,7 @@ export default function ProductCustomizer({
               <div className="flex items-baseline justify-between">
                 <label className="text-xs font-semibold tracking-wider text-neutral-800 uppercase">
                   {idx + 1}. {grp.name}
-                  {grp.isRequired ? <span className="ml-1 text-[#7D132A]">*</span> : null}
+                  {grp.isRequired ? <span className="ml-1 text-[var(--mrs-burgundy)]">*</span> : null}
                 </label>
                 {grp.selectionMode === 'SINGLE' && selections[grp.code] ? (
                   <span className="text-xs text-neutral-500">
@@ -325,7 +325,7 @@ export default function ProductCustomizer({
                       setQuoteRequested(true);
                       setSelections((prev) => ({ ...prev, [grp.code]: e.target.value }));
                     }}
-                    className="w-full rounded border border-neutral-300 px-3 py-2 text-sm focus:border-[#7D132A] focus:outline-none"
+                    className="w-full rounded border border-neutral-300 px-3 py-2 text-sm focus:border-[var(--mrs-burgundy)] focus:outline-none"
                   />
                   {showAmounts && activeOpts[0]?.priceRuleType === 'FIXED_INR' && Number(activeOpts[0].priceRuleValue) > 0 ? (
                     <p className="mt-1 text-[11px] text-neutral-500">
@@ -346,7 +346,7 @@ export default function ProductCustomizer({
                         onClick={() => handleSelectOption(grp, opt.code)}
                         className={`flex items-center gap-2 rounded border px-3 py-2 text-left text-xs transition ${
                           selected
-                            ? 'border-[#7D132A] bg-[#7D132A]/5 font-semibold text-[#7D132A]'
+                            ? 'border-[var(--mrs-burgundy)] bg-[var(--mrs-burgundy)]/5 font-semibold text-[var(--mrs-burgundy)]'
                             : 'border-neutral-300 bg-white text-neutral-800 hover:border-neutral-500'
                         } ${disabled ? 'cursor-not-allowed opacity-40 line-through' : ''}`}
                       >
@@ -379,9 +379,9 @@ export default function ProductCustomizer({
             Live Atelier Quote
           </span>
           {quoteLoading ? (
-            <span className="text-xs text-[#7D132A]">Calculating...</span>
+            <span className="text-xs text-[var(--mrs-burgundy)]">Calculating...</span>
           ) : quote ? (
-            <span className="font-serif text-xl font-semibold text-[#7D132A]">
+            <span className="font-serif text-xl font-semibold text-[var(--mrs-burgundy)]">
               {formatInr(quote.unitPriceInr)}
             </span>
           ) : null}
@@ -418,13 +418,13 @@ export default function ProductCustomizer({
             value={saveName}
             onChange={(e) => setSaveName(e.target.value)}
             placeholder="Name this custom design"
-            className="flex-1 rounded border border-neutral-300 px-3 py-2 text-xs focus:border-[#7D132A] focus:outline-none"
+            className="flex-1 rounded border border-neutral-300 px-3 py-2 text-xs focus:border-[var(--mrs-burgundy)] focus:outline-none"
           />
           <button
             type="button"
             disabled={savingDesign || quoteLoading || Boolean(quoteError)}
             onClick={handleSave}
-            className="rounded border border-[#7D132A] px-4 py-2 text-xs font-semibold tracking-wider text-[#7D132A] uppercase hover:bg-[#7D132A]/5 disabled:opacity-50"
+            className="rounded border border-[var(--mrs-burgundy)] px-4 py-2 text-xs font-semibold tracking-wider text-[var(--mrs-burgundy)] uppercase hover:bg-[var(--mrs-burgundy)]/5 disabled:opacity-50"
           >
             {savingDesign ? 'Saving...' : editingDesignId ? 'Update Saved Design' : 'Save Design'}
           </button>
@@ -433,8 +433,8 @@ export default function ProductCustomizer({
         {!priceAvailable || quoteError ? (
           <a
             href="/pages/contact"
-            className="block w-full rounded bg-[#7D132A] px-5 py-3 text-center text-xs font-semibold tracking-[0.16em] text-white uppercase"
-            style={{ display: 'block', textAlign: 'center', padding: '12px 20px', background: '#7D132A', color: '#FFFFFF', fontSize: '12px', letterSpacing: '0.16em', textTransform: 'uppercase', textDecoration: 'none' }}
+            className="block w-full rounded bg-[var(--mrs-burgundy)] px-5 py-3 text-center text-xs font-semibold tracking-[0.16em] text-white uppercase"
+            style={{ display: 'block', textAlign: 'center', padding: '12px 20px', background: 'var(--mrs-burgundy)', color: '#FFFFFF', fontSize: '12px', letterSpacing: '0.16em', textTransform: 'uppercase', textDecoration: 'none' }}
           >
             Contact the Studio for a Quote
           </a>
@@ -443,7 +443,7 @@ export default function ProductCustomizer({
             type="button"
             disabled={quoteLoading || addingToCart}
             onClick={handleAdd}
-            className="w-full rounded bg-[#7D132A] px-5 py-3 text-xs font-semibold tracking-[0.16em] text-white uppercase transition hover:bg-[#610E20] disabled:opacity-50"
+            className="w-full rounded bg-[var(--mrs-burgundy)] px-5 py-3 text-xs font-semibold tracking-[0.16em] text-white uppercase transition hover:bg-[var(--mrs-burgundy-dark)] disabled:opacity-50"
           >
             {addingToCart
               ? 'Adding Bespoke Piece...'

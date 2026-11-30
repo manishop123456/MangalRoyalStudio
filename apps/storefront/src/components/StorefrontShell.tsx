@@ -501,7 +501,7 @@ export function StorefrontShell({ children }: { children: React.ReactNode }) {
               <button
                 type="submit"
                 style={{
-                  background: '#7D132A',
+                  background: 'var(--mrs-burgundy)',
                   color: '#FFFFFF',
                   border: 0,
                   padding: '0 24px',
@@ -608,7 +608,7 @@ export function StorefrontShell({ children }: { children: React.ReactNode }) {
                   width: '100%',
                   padding: '12px',
                   textAlign: 'center',
-                  background: '#7D132A',
+                  background: 'var(--mrs-burgundy)',
                   color: '#FFFFFF',
                   fontSize: '12px',
                   letterSpacing: '1.2px',
@@ -688,7 +688,7 @@ export function StorefrontShell({ children }: { children: React.ReactNode }) {
                     style={{
                       display: 'inline-block',
                       padding: '12px 28px',
-                      background: '#7D132A',
+                      background: 'var(--mrs-burgundy)',
                       color: '#FFFFFF',
                       fontSize: '12px',
                       letterSpacing: '1.2px',
@@ -777,7 +777,7 @@ export function StorefrontShell({ children }: { children: React.ReactNode }) {
                               background: 'none',
                               border: 0,
                               fontSize: '11px',
-                              color: '#7D132A',
+                              color: 'var(--mrs-burgundy)',
                               cursor: 'pointer',
                               textDecoration: 'underline',
                             }}
@@ -814,8 +814,8 @@ export function StorefrontShell({ children }: { children: React.ReactNode }) {
                     onClick={() => setCartDrawerOpen(false)}
                     style={{
                       padding: '12px',
-                      border: '1px solid #7D132A',
-                      color: '#7D132A',
+                      border: '1px solid var(--mrs-burgundy)',
+                      color: 'var(--mrs-burgundy)',
                       textAlign: 'center',
                       fontSize: '12px',
                       letterSpacing: '1px',
@@ -829,7 +829,7 @@ export function StorefrontShell({ children }: { children: React.ReactNode }) {
                     onClick={() => setCartDrawerOpen(false)}
                     style={{
                       padding: '12px',
-                      background: '#7D132A',
+                      background: 'var(--mrs-burgundy)',
                       color: '#FFFFFF',
                       textAlign: 'center',
                       fontSize: '12px',
@@ -915,7 +915,7 @@ export function StorefrontShell({ children }: { children: React.ReactNode }) {
                 style={{
                   padding: '13px 28px',
                   background: '#F8E1CF',
-                  color: '#7D132A',
+                  color: 'var(--mrs-burgundy)',
                   border: 0,
                   fontSize: '12px',
                   fontWeight: 600,

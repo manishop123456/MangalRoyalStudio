@@ -34,7 +34,7 @@ const label: React.CSSProperties = {
 
 const fieldError: React.CSSProperties = {
   margin: 0,
-  color: '#A61B2B',
+  color: 'var(--mrs-error)',
   fontSize: '12.5px',
   letterSpacing: 0,
   textTransform: 'none',
@@ -132,7 +132,7 @@ function ContactPageContent() {
           <p style={{ fontSize: '14px', lineHeight: 1.65, color: '#3E3E3E', margin: 0 }}>
             <strong>Registered Address:</strong> {BUSINESS_INFO.address}
             <br />
-            <a href={STORE_MAPS_HREF} target="_blank" rel="noopener noreferrer" style={{ color: '#7D132A', textDecoration: 'underline' }}>
+            <a href={STORE_MAPS_HREF} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--mrs-burgundy)', textDecoration: 'underline' }}>
               Open in Google Maps
             </a>
           </p>
@@ -143,29 +143,29 @@ function ContactPageContent() {
           </p>
           <p style={{ fontSize: '14px', lineHeight: 1.65, color: '#3E3E3E', margin: 0 }}>
             <strong>Support Email:</strong>{' '}
-            <a href={`mailto:${BUSINESS_INFO.supportEmail}`} style={{ color: '#7D132A', textDecoration: 'underline' }}>
+            <a href={`mailto:${BUSINESS_INFO.supportEmail}`} style={{ color: 'var(--mrs-burgundy)', textDecoration: 'underline' }}>
               {BUSINESS_INFO.supportEmail}
             </a>
             <br />
             <strong>Support Phone:</strong>{' '}
-            <a href={`tel:${BUSINESS_INFO.supportPhone}`} style={{ color: '#7D132A', textDecoration: 'underline' }}>
+            <a href={`tel:${BUSINESS_INFO.supportPhone}`} style={{ color: 'var(--mrs-burgundy)', textDecoration: 'underline' }}>
               {BUSINESS_INFO.supportPhone}
             </a>
             <br />
             <strong>Support Hours:</strong> {BUSINESS_INFO.supportHours} (IST)
           </p>
           <div style={{ borderTop: '1px solid #DFC4B4', paddingTop: '12px', marginTop: '4px' }}>
-            <div style={{ fontSize: '11.5px', fontWeight: 600, letterSpacing: '1px', textTransform: 'uppercase', color: '#7D132A', marginBottom: '4px' }}>
+            <div style={{ fontSize: '11.5px', fontWeight: 600, letterSpacing: '1px', textTransform: 'uppercase', color: 'var(--mrs-burgundy)', marginBottom: '4px' }}>
               Grievance Officer
             </div>
             <p style={{ fontSize: '13.5px', lineHeight: 1.65, color: '#3E3E3E', margin: 0 }}>
               {BUSINESS_INFO.grievanceOfficer.name} ({BUSINESS_INFO.grievanceOfficer.designation})
               <br />
-              <a href={`mailto:${BUSINESS_INFO.grievanceOfficer.email}`} style={{ color: '#7D132A', textDecoration: 'underline' }}>
+              <a href={`mailto:${BUSINESS_INFO.grievanceOfficer.email}`} style={{ color: 'var(--mrs-burgundy)', textDecoration: 'underline' }}>
                 {BUSINESS_INFO.grievanceOfficer.email}
               </a>{' '}
               ·{' '}
-              <a href={`tel:${BUSINESS_INFO.grievanceOfficer.phone}`} style={{ color: '#7D132A', textDecoration: 'underline' }}>
+              <a href={`tel:${BUSINESS_INFO.grievanceOfficer.phone}`} style={{ color: 'var(--mrs-burgundy)', textDecoration: 'underline' }}>
                 {BUSINESS_INFO.grievanceOfficer.phone}
               </a>
             </p>
@@ -266,7 +266,7 @@ function ContactPageContent() {
               {/* Honeypot: hidden from people, bots tend to fill it */}
               <input name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" style={{ display: 'none' }} />
               {status === 'error' && (
-                <p role="alert" style={{ margin: 0, color: '#7D132A', fontSize: '14px' }}>
+                <p role="alert" style={{ margin: 0, color: 'var(--mrs-burgundy)', fontSize: '14px' }}>
                   {error}
                 </p>
               )}
@@ -275,7 +275,7 @@ function ContactPageContent() {
                 disabled={status === 'sending'}
                 style={{
                   padding: '15px 24px',
-                  background: '#7D132A',
+                  background: 'var(--mrs-burgundy)',
                   color: '#FFFFFF',
                   border: 'none',
                   fontSize: '12px',
@@ -291,7 +291,7 @@ function ContactPageContent() {
                 Prefer email?{' '}
                 <a
                   href={`mailto:${BUSINESS_INFO.supportEmail}?subject=Private%20Viewing%20Enquiry%20-%20Mangal%20Royal%20Studio`}
-                  style={{ color: '#7D132A' }}
+                  style={{ color: 'var(--mrs-burgundy)' }}
                 >
                   {BUSINESS_INFO.supportEmail}
                 </a>

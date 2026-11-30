@@ -43,7 +43,7 @@ export default function VerifyEmailPage() {
   return <div style={{ maxWidth: '560px', margin: '0 auto', padding: '64px 24px 80px', textAlign: 'center' }}>
     <p className="mrs-section-eyebrow-script" style={{ fontSize: '44px' }}>Royal circle</p>
     <h1 className="mrs-section-heading-serif" style={{ fontSize: '32px' }}>EMAIL VERIFICATION</h1>
-    <p role={failed ? 'alert' : 'status'} style={{ color: failed ? '#991B1B' : '#6B5B5B', fontSize: '14px' }}>{message}</p>
-    {failed ? <Link href="/account/register" style={{ color: '#7D132A', textDecoration: 'underline' }}>Return to registration</Link> : null}
+    <p role={failed ? 'alert' : 'status'} style={{ color: failed ? 'var(--mrs-error)' : '#6B5B5B', fontSize: '14px' }}>{message}</p>
+    {failed ? <Link href="/account/register" style={{ color: 'var(--mrs-burgundy)', textDecoration: 'underline' }}>Return to registration</Link> : null}
   </div>;
 }

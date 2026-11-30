@@ -57,9 +57,9 @@ export default function CustomerRegisterPage() {
       <p className="mrs-section-eyebrow-script" style={{ fontSize: '44px' }}>One last step</p>
       <h1 className="mrs-section-heading-serif" style={{ fontSize: '32px' }}>VERIFY YOUR EMAIL</h1>
       <p style={{ color: '#6B5B5B', fontSize: '14px' }}>We sent a verification link to {email.trim().toLowerCase()}. Your account will remain signed out until you verify the address.</p>
-      <button type="button" onClick={handleResendVerification} style={{ margin: '16px 0', padding: '10px 18px', border: '1px solid #7D132A', background: '#FFFFFF', color: '#7D132A' }}>Resend verification email</button>
+      <button type="button" onClick={handleResendVerification} style={{ margin: '16px 0', padding: '10px 18px', border: '1px solid var(--mrs-burgundy)', background: '#FFFFFF', color: 'var(--mrs-burgundy)' }}>Resend verification email</button>
       {resendMessage ? <p role="status" style={{ fontSize: '13px', color: '#6B5B5B' }}>{resendMessage}</p> : null}
-      <Link href="/account/login" style={{ color: '#7D132A', textDecoration: 'underline' }}>Return to sign in</Link>
+      <Link href="/account/login" style={{ color: 'var(--mrs-burgundy)', textDecoration: 'underline' }}>Return to sign in</Link>
     </div>;
   }
 
@@ -75,8 +75,8 @@ export default function CustomerRegisterPage() {
       </div>
 
       <form onSubmit={handleRegister} style={{ display: 'grid', gap: '14px' }}>
-        {errorMessage ? <div role="alert" style={{ padding: '10px 12px', background: '#FDF2F2', border: '1px solid #E5B4B4', color: '#7D132A', fontSize: '13px' }}>{errorMessage}</div> : null}
-        {showResend ? <button type="button" onClick={handleResendVerification} style={{ padding: '10px', border: '1px solid #7D132A', color: '#7D132A', background: '#FFFFFF' }}>Resend verification email</button> : null}
+        {errorMessage ? <div role="alert" style={{ padding: '10px 12px', background: '#FDF2F2', border: '1px solid #E5B4B4', color: 'var(--mrs-burgundy)', fontSize: '13px' }}>{errorMessage}</div> : null}
+        {showResend ? <button type="button" onClick={handleResendVerification} style={{ padding: '10px', border: '1px solid var(--mrs-burgundy)', color: 'var(--mrs-burgundy)', background: '#FFFFFF' }}>Resend verification email</button> : null}
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
           <input
             type="text"
@@ -124,7 +124,7 @@ export default function CustomerRegisterPage() {
           type="submit"
           style={{
             padding: '14px',
-            background: '#7D132A',
+            background: 'var(--mrs-burgundy)',
             color: '#FFFFFF',
             border: 0,
             fontSize: '12px',
@@ -139,7 +139,7 @@ export default function CustomerRegisterPage() {
 
       <div style={{ textAlign: 'center', marginTop: '20px', fontSize: '13px' }}>
         Already have an account?{' '}
-        <Link href="/account/login" style={{ color: '#7D132A', textDecoration: 'underline' }}>
+        <Link href="/account/login" style={{ color: 'var(--mrs-burgundy)', textDecoration: 'underline' }}>
           Sign In
         </Link>
       </div>

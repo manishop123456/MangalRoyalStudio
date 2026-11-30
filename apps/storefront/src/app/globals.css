@@ -1,28 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Allura&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400&family=DM+Sans:wght@400;500;600;700&family=Great+Vibes&family=Inter:wght@300;400;500;600&family=Lato:wght@300;400;700&family=Montserrat:wght@400;500;600&family=Poppins:wght@300;400;500;600&display=swap');
-
-:root {
-  --mrs-burgundy: #7D132A;
-  --mrs-burgundy-bar: #7A1023;
-  --mrs-burgundy-shape: #86142C;
-  --mrs-burgundy-trust: #8B0D2B;
-  --mrs-burgundy-dark: #5E0E20;
-  --mrs-peach: #F8E1CF;
-  --mrs-peach-warm: #FBE8DB;
-  --mrs-peach-lab: #F9E2D2;
-  --mrs-ink: #190303;
-  --mrs-charcoal: #2D2021;
-  --mrs-muted: #6B5B5B;
-  --mrs-body: #3E3E3E;
-  --mrs-card-bg: #F6F3F1;
-  --mrs-border: #E6E0DE;
-  --mrs-gold: #C9A227;
-
-  --font-script: 'Battlemade', 'Great Vibes', 'Allura', cursive;
-  --font-serif: 'Begum', 'Cormorant Garamond', Georgia, serif;
-  --font-sans: 'Gotham', 'Inter', 'Poppins', -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-pdp-sans: 'DM Sans', 'Inter', sans-serif;
-}
-
 *,
 *::before,
 *::after {
@@ -33,11 +8,11 @@ html,
 body {
   margin: 0;
   padding: 0;
-  background-color: #FFFFFF;
-  color: var(--mrs-ink);
-  font-family: var(--font-sans);
-  font-size: 15px;
-  line-height: 1.5;
+  background-color: var(--mrs-white);
+  color: var(--mrs-body);
+  font-family: var(--font-pdp-sans);
+  font-size: var(--fs-body);
+  line-height: 1.6;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -46,20 +21,91 @@ a {
   text-decoration: none;
 }
 
+img {
+  max-width: 100%;
+}
+
+/* Keyboard focus: one consistent 2px gold ring on every interactive element. */
 a:focus-visible,
 button:focus-visible,
 input:focus-visible,
 select:focus-visible,
-textarea:focus-visible {
-  outline: 2px solid #7D132A;
+textarea:focus-visible,
+summary:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--mrs-gold);
   outline-offset: 2px;
+}
+
+/* ---- Type scale ---- */
+.mrs-h1 {
+  font-family: var(--font-serif);
+  font-size: var(--fs-h1);
+  font-weight: 600;
+  line-height: 1.15;
+  color: var(--mrs-charcoal);
+  margin: 0;
+}
+
+.mrs-h2 {
+  font-family: var(--font-serif);
+  font-size: var(--fs-h2);
+  font-weight: 600;
+  line-height: 1.15;
+  color: var(--mrs-burgundy);
+  text-align: center;
+  margin: 0;
+}
+
+.mrs-h3 {
+  font-family: var(--font-pdp-sans);
+  font-size: var(--fs-h3);
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  margin: 0;
+}
+
+.mrs-eyebrow {
+  font-family: var(--font-pdp-sans);
+  font-size: var(--fs-eyebrow);
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--mrs-gold);
+  margin: 0;
+}
+
+.mrs-container {
+  width: 100%;
+  max-width: var(--container-max);
+  margin: 0 auto;
+  padding-left: var(--gutter);
+  padding-right: var(--gutter);
+}
+
+.mrs-section {
+  padding-top: var(--section-pad);
+  padding-bottom: var(--section-pad);
+}
+
+.mrs-visually-hidden {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 /* ============================================================================
    1. ANNOUNCEMENT BAR (sections/announcement-bar.liquid)
    ============================================================================ */
 .mrs-announcement-bar {
-  background-color: #7A1023;
+  background-color: var(--mrs-burgundy);
   color: #FFFFFF;
   height: 36px;
   display: flex;
@@ -136,7 +182,7 @@ textarea:focus-visible {
   font-weight: 400;
   letter-spacing: 0.6px;
   text-transform: uppercase;
-  color: #190303;
+  color: var(--mrs-ink);
   transition: color 0.2s ease, opacity 0.2s ease;
 }
 
@@ -147,7 +193,7 @@ textarea:focus-visible {
   right: 0;
   bottom: 0;
   height: 1px;
-  background-color: #7A1023;
+  background-color: var(--mrs-burgundy);
   transform: scaleX(0);
   transform-origin: center;
   transition: transform 0.22s ease;
@@ -155,7 +201,7 @@ textarea:focus-visible {
 
 .mrs-nav-link:hover,
 .mrs-nav-link.is-active {
-  color: #7A1023;
+  color: var(--mrs-burgundy);
 }
 
 .mrs-nav-link:hover::after,
@@ -176,7 +222,7 @@ textarea:focus-visible {
   border: 0;
   padding: 4px;
   cursor: pointer;
-  color: #190303;
+  color: var(--mrs-ink);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -184,7 +230,7 @@ textarea:focus-visible {
 }
 
 .mrs-icon-trigger:hover {
-  color: #7D132A;
+  color: var(--mrs-burgundy);
   transform: translateY(-1px);
 }
 
@@ -196,7 +242,7 @@ textarea:focus-visible {
   height: 16px;
   padding: 0 4px;
   border-radius: 50%;
-  background-color: #7D132A;
+  background-color: var(--mrs-burgundy);
   color: #FFFFFF;
   font-size: 10px;
   font-weight: 500;
@@ -211,7 +257,7 @@ textarea:focus-visible {
   border: 0;
   padding: 4px;
   cursor: pointer;
-  color: #190303;
+  color: var(--mrs-ink);
 }
 
 @media screen and (max-width: 989px) {
@@ -230,8 +276,8 @@ textarea:focus-visible {
    3. UNIVERSAL PRODUCT CARD (snippets/card-product.liquid)
    ============================================================================ */
 .pc-card {
-  --pc-ink: #190303;
-  --pc-muted: #6B5B5B;
+  --pc-ink: var(--mrs-ink);
+  --pc-muted: var(--mrs-muted);
   --pc-line: #E7E1E1;
   --pc-ratio: 1 / 1;
   --pc-inset: 7.37%;
@@ -242,10 +288,10 @@ textarea:focus-visible {
   --pc-price: 16px;
   --pc-btn: 14px;
   --pc-buy-h: 30px;
-  --pc-buy-bg: #7D132A;
-  --pc-buy-bg-hover: #5E0E20;
+  --pc-buy-bg: var(--mrs-burgundy);
+  --pc-buy-bg-hover: var(--mrs-burgundy-dark);
   --pc-buy-color: #ffffff;
-  --pc-badge-bg: #7D132A;
+  --pc-badge-bg: var(--mrs-burgundy);
   --pc-badge-color: #ffffff;
   --pc-ease: cubic-bezier(0.22, 0.61, 0.36, 1);
 
@@ -267,7 +313,7 @@ textarea:focus-visible {
   aspect-ratio: var(--pc-ratio);
   overflow: hidden;
   border-radius: 0px;
-  background: #F6F3F1;
+  background: var(--mrs-card-bg);
   isolation: isolate;
 }
 
@@ -475,7 +521,7 @@ textarea:focus-visible {
   font-size: 64px;
   font-weight: 400;
   line-height: 1;
-  color: #7D132A;
+  color: var(--mrs-burgundy);
   margin: 0 0 -10px 0;
 }
 
@@ -486,7 +532,7 @@ textarea:focus-visible {
   line-height: 1.1;
   letter-spacing: 0.03em;
   text-transform: uppercase;
-  color: #190303;
+  color: var(--mrs-ink);
   margin: 0;
 }
 
@@ -508,7 +554,7 @@ textarea:focus-visible {
   width: 100%;
   height: 610px;
   overflow: hidden;
-  background-color: #190303;
+  background-color: var(--mrs-ink);
 }
 
 .mrs-hero__img {
@@ -594,7 +640,7 @@ textarea:focus-visible {
    6. SHOP BY CATEGORY STAGGERED MASONRY (sections/shop-by-catogory.liquid)
    ============================================================================ */
 .mrs-category-section {
-  background-color: #F8E1CF;
+  background-color: var(--mrs-peach);
   padding: 80px 70px 90px;
 }
 
@@ -625,7 +671,7 @@ textarea:focus-visible {
   width: 100%;
   height: 410px;
   overflow: hidden;
-  background: #F6F3F1;
+  background: var(--mrs-card-bg);
 }
 
 .mrs-category-card__media img {
@@ -653,7 +699,7 @@ textarea:focus-visible {
 }
 
 .mrs-category-card:hover .mrs-category-card__footer {
-  border-bottom-color: #7D132A;
+  border-bottom-color: var(--mrs-burgundy);
 }
 
 .mrs-category-card__footer svg {
@@ -662,7 +708,7 @@ textarea:focus-visible {
 
 .mrs-category-card:hover .mrs-category-card__footer svg {
   transform: translate(3px, -3px);
-  stroke: #7D132A;
+  stroke: var(--mrs-burgundy);
 }
 
 .mrs-category-card__title {
@@ -670,13 +716,13 @@ textarea:focus-visible {
   font-size: 26px;
   letter-spacing: 1px;
   text-transform: uppercase;
-  color: #190303;
+  color: var(--mrs-ink);
   margin: 0;
   transition: color 0.25s ease;
 }
 
 .mrs-category-card:hover .mrs-category-card__title {
-  color: #7D132A;
+  color: var(--mrs-burgundy);
 }
 
 @media screen and (max-width: 989px) {
@@ -703,7 +749,7 @@ textarea:focus-visible {
    7. CUSTOM FOOTER (#MRSFooter — sections/custom-footer.liquid)
    ============================================================================ */
 .mrs-footer {
-  background-color: #7D132A;
+  background-color: var(--mrs-burgundy);
   color: #FFFFFF;
   padding: 56px 60px 28px;
 }
@@ -719,7 +765,7 @@ textarea:focus-visible {
   justify-content: space-between;
   gap: 32px;
   padding-bottom: 42px;
-  border-bottom: 1px solid #A53850;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.18);
   flex-wrap: wrap;
 }
 
@@ -728,7 +774,7 @@ textarea:focus-visible {
   grid-template-columns: 1.2fr 0.9fr 0.9fr 1fr 0.9fr;
   gap: 36px;
   padding: 44px 0;
-  border-bottom: 1px solid #A53850;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.18);
 }
 
 @media screen and (max-width: 989px) {
@@ -772,7 +818,7 @@ textarea:focus-visible {
     z-index: 60;
     padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
     background: #ffffff;
-    border-top: 1px solid #e6e0de;
+    border-top: 1px solid var(--mrs-border);
     box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.08);
   }
   .mrs-sticky-cta-btn {
@@ -781,7 +827,7 @@ textarea:focus-visible {
     padding: 0 22px;
     display: inline-flex;
     align-items: center;
-    background: #8e1230;
+    background: var(--mrs-burgundy);
     color: #ffffff;
     border: 0;
     font-size: 12px;
@@ -812,24 +858,24 @@ textarea:focus-visible {
 }
 
 .mrs-btn-primary {
-  background: #7D132A;
+  background: var(--mrs-burgundy);
   color: #FFFFFF;
-  border: 1px solid #7D132A;
+  border: 1px solid var(--mrs-burgundy);
 }
 
 .mrs-btn-primary:hover {
-  background: #5E0E20;
-  border-color: #5E0E20;
+  background: var(--mrs-burgundy-dark);
+  border-color: var(--mrs-burgundy-dark);
 }
 
 .mrs-btn-outline {
   background: transparent;
-  color: #7D132A;
-  border: 1px solid #7D132A;
+  color: var(--mrs-burgundy);
+  border: 1px solid var(--mrs-burgundy);
 }
 
 .mrs-btn-outline:hover {
-  background: #7D132A;
+  background: var(--mrs-burgundy);
   color: #FFFFFF;
 }
 
@@ -854,7 +900,7 @@ textarea:focus-visible {
 }
 
 .mrs-shape-section {
-  background-color: #86142C;
+  background-color: var(--mrs-burgundy);
   color: #FFFFFF;
   padding: 72px 70px;
 }
@@ -994,7 +1040,7 @@ textarea:focus-visible {
    9. SPLIT EDITORIAL SECTIONS (Brand Story, Why Lab Grown, SEO Editorial)
    ============================================================================ */
 .mrs-brand-section {
-  background-color: #FBE8DB;
+  background-color: var(--mrs-peach-warm);
   padding: 96px 70px;
 }
 
@@ -1029,7 +1075,7 @@ textarea:focus-visible {
   line-height: 1.02;
   letter-spacing: 0.5px;
   text-transform: uppercase;
-  color: #190303;
+  color: var(--mrs-ink);
   margin: 0;
 }
 
@@ -1037,7 +1083,7 @@ textarea:focus-visible {
   font-family: var(--font-script);
   font-size: 88px;
   line-height: 0.9;
-  color: #7D132A;
+  color: var(--mrs-burgundy);
   margin: -14px 0 22px 0;
 }
 
@@ -1045,7 +1091,7 @@ textarea:focus-visible {
   font-family: var(--font-serif);
   font-size: 22px;
   line-height: 1.25;
-  color: #7D132A;
+  color: var(--mrs-burgundy);
   margin-bottom: 6px;
 }
 

@@ -138,7 +138,7 @@ function CustomizeProductContent() {
           style={{
             display: 'inline-block',
             padding: '12px 28px',
-            background: '#7D132A',
+            background: 'var(--mrs-burgundy)',
             color: '#FFFFFF',
             fontSize: '12px',
             letterSpacing: '1.2px',
@@ -192,7 +192,7 @@ function CustomizeProductContent() {
           )}
 
           <div style={{ marginTop: '16px', padding: '16px', background: '#FAF6F2', border: '1px solid #E6E0DE' }}>
-            <div style={{ fontSize: '12px', color: '#7D132A', fontWeight: 600, letterSpacing: '0.8px', textTransform: 'uppercase' }}>
+            <div style={{ fontSize: '12px', color: 'var(--mrs-burgundy)', fontWeight: 600, letterSpacing: '0.8px', textTransform: 'uppercase' }}>
               {product.sku} • {product.category}
             </div>
             <h1 style={{ fontFamily: 'var(--font-serif)', fontSize: '28px', margin: '6px 0' }}>
@@ -212,7 +212,7 @@ function CustomizeProductContent() {
               Loading customization options...
             </div>
           ) : configError ? (
-            <div style={{ padding: '24px', background: '#FDECEC', border: '1px solid #F5C2C7', color: '#A61B2B' }}>
+            <div style={{ padding: '24px', background: '#FDECEC', border: '1px solid #F5C2C7', color: 'var(--mrs-error)' }}>
               {configError}
             </div>
           ) : !customConfig?.eligible || !customConfig.profile ? (
@@ -228,7 +228,7 @@ function CustomizeProductContent() {
                 style={{
                   display: 'inline-block',
                   padding: '12px 24px',
-                  background: '#7D132A',
+                  background: 'var(--mrs-burgundy)',
                   color: '#FFFFFF',
                   fontSize: '12px',
                   letterSpacing: '1px',

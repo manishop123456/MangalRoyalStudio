@@ -26,7 +26,7 @@ export default function StorefrontErrorPage({
           onClick={() => reset()}
           style={{
             padding: '13px 28px',
-            background: '#7D132A',
+            background: 'var(--mrs-burgundy)',
             color: '#FFFFFF',
             fontSize: '12px',
             letterSpacing: '1.2px',
@@ -41,8 +41,8 @@ export default function StorefrontErrorPage({
           href="/contact"
           style={{
             padding: '13px 28px',
-            border: '1px solid #7D132A',
-            color: '#7D132A',
+            border: '1px solid var(--mrs-burgundy)',
+            color: 'var(--mrs-burgundy)',
             fontSize: '12px',
             letterSpacing: '1.2px',
             textTransform: 'uppercase',

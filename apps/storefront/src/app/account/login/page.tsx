@@ -49,7 +49,7 @@ export default function CustomerLoginPage() {
 
       <form onSubmit={handleLogin} style={{ display: 'grid', gap: '16px' }}>
         {errorMessage ? (
-          <div style={{ padding: '10px 12px', background: '#FDF2F2', border: '1px solid #E5B4B4', color: '#7D132A', fontSize: '13px' }}>
+          <div style={{ padding: '10px 12px', background: '#FDF2F2', border: '1px solid #E5B4B4', color: 'var(--mrs-burgundy)', fontSize: '13px' }}>
             {errorMessage}
           </div>
         ) : null}
@@ -73,7 +73,7 @@ export default function CustomerLoginPage() {
           type="submit"
           style={{
             padding: '14px',
-            background: '#7D132A',
+            background: 'var(--mrs-burgundy)',
             color: '#FFFFFF',
             border: 0,
             fontSize: '12px',
@@ -88,7 +88,7 @@ export default function CustomerLoginPage() {
 
       <div style={{ textAlign: 'center', marginTop: '20px', fontSize: '13px' }}>
         New to Mangal Royal Studio?{' '}
-        <Link href="/account/register" style={{ color: '#7D132A', textDecoration: 'underline' }}>
+        <Link href="/account/register" style={{ color: 'var(--mrs-burgundy)', textDecoration: 'underline' }}>
           Create an Account
         </Link>
       </div>

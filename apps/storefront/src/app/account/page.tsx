@@ -171,10 +171,10 @@ export default function CustomerAccountPage() {
         <p className="mrs-section-eyebrow-script" style={{ fontSize: '42px' }}>Royal circle</p>
         <h1 className="mrs-section-heading-serif" style={{ fontSize: '32px' }}>ACCOUNT ACCESS</h1>
         <p style={{ color: '#6B5B5B', fontSize: '14px' }}>Sign in or create an account to view your profile and order history.</p>
-        {error ? <p role="alert" style={{ color: '#991B1B' }}>{error}</p> : null}
+        {error ? <p role="alert" style={{ color: 'var(--mrs-error)' }}>{error}</p> : null}
         <div style={{ display: 'flex', justifyContent: 'center', gap: 14, marginTop: 24 }}>
-          <Link href="/account/login" style={{ padding: '12px 22px', background: '#7D132A', color: '#FFFFFF' }}>Sign In</Link>
-          <Link href="/account/register" style={{ padding: '12px 22px', border: '1px solid #7D132A', color: '#7D132A' }}>Create Account</Link>
+          <Link href="/account/login" style={{ padding: '12px 22px', background: 'var(--mrs-burgundy)', color: '#FFFFFF' }}>Sign In</Link>
+          <Link href="/account/register" style={{ padding: '12px 22px', border: '1px solid var(--mrs-burgundy)', color: 'var(--mrs-burgundy)' }}>Create Account</Link>
         </div>
       </div>
     );
@@ -187,12 +187,12 @@ export default function CustomerAccountPage() {
           <p className="mrs-section-eyebrow-script" style={{ fontSize: '42px' }}>Royal circle member</p>
           <h1 className="mrs-section-heading-serif" style={{ fontSize: '32px' }}>WELCOME, {customer.firstName} {customer.lastName}</h1>
         </div>
-        <button type="button" onClick={() => setCustomer(null)} style={{ padding: '10px 22px', border: '1px solid #7D132A', background: '#FFFFFF', color: '#7D132A', fontSize: '11px', letterSpacing: '1px', textTransform: 'uppercase', cursor: 'pointer' }}>Sign Out</button>
+        <button type="button" onClick={() => setCustomer(null)} style={{ padding: '10px 22px', border: '1px solid var(--mrs-burgundy)', background: '#FFFFFF', color: 'var(--mrs-burgundy)', fontSize: '11px', letterSpacing: '1px', textTransform: 'uppercase', cursor: 'pointer' }}>Sign Out</button>
       </div>
-      {error ? <p role="alert" style={{ color: '#991B1B' }}>{error}</p> : null}
+      {error ? <p role="alert" style={{ color: 'var(--mrs-error)' }}>{error}</p> : null}
       {notice ? <p role="status" style={{ color: '#166534' }}>{notice}</p> : null}
       {invoice ? (
-        <div style={{ border: '1px solid #7D132A', padding: '24px', marginBottom: '28px' }}>
+        <div style={{ border: '1px solid var(--mrs-burgundy)', padding: '24px', marginBottom: '28px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <h2 style={{ fontFamily: 'var(--font-serif)', fontSize: '22px', margin: 0 }}>Tax Invoice — Order #{invoice.order?.orderNumber}</h2>
             <span>
@@ -217,13 +217,13 @@ export default function CustomerAccountPage() {
           <h2 style={{ fontFamily: 'var(--font-serif)', fontSize: '24px', margin: '0 0 16px 0' }}>Order History & Purchase-Time Price Snapshots</h2>
           {loading ? <p>Loading your orders…</p> : orders.length === 0 ? <p style={{ color: '#6B5B5B' }}>No orders are associated with this account.</p> : orders.map((order) => (
             <div key={order.id} style={{ border: '1px solid #E6E0DE', padding: '20px', marginBottom: '16px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}><strong style={{ color: '#7D132A' }}>Order #{order.orderNumber}</strong><span style={{ fontSize: '12px', background: '#FBE8DB', padding: '2px 8px' }}>{order.fulfillmentStatus}</span></div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}><strong style={{ color: 'var(--mrs-burgundy)' }}>Order #{order.orderNumber}</strong><span style={{ fontSize: '12px', background: '#FBE8DB', padding: '2px 8px' }}>{order.fulfillmentStatus}</span></div>
               {order.lineItems.map((item, index) => <div key={`${item.sku}-${index}`} style={{ fontSize: '14px', fontWeight: 500 }}>{item.title} ({item.metalPurity}) × {item.quantity}</div>)}
               <div style={{ fontSize: '12px', color: '#6B5B5B', margin: '8px 0 12px' }}>{new Date(order.placedAt).toLocaleDateString()} • {order.financialStatus} • {formatInr(order.totalPriceInr)}</div>
-              <Link href={`/pages/order-tracking?orderNumber=${encodeURIComponent(order.orderNumber)}`} style={{ fontSize: '12px', color: '#7D132A', textDecoration: 'underline' }}>Track Shipment</Link>
-              <button type="button" disabled={busyOrderId === order.id} onClick={() => loadInvoice(order.id)} style={{ marginLeft: 16, fontSize: '12px', color: '#7D132A', background: 'none', border: 'none', textDecoration: 'underline', cursor: 'pointer' }}>{busyOrderId === order.id ? 'Working…' : 'View Invoice'}</button>
+              <Link href={`/pages/order-tracking?orderNumber=${encodeURIComponent(order.orderNumber)}`} style={{ fontSize: '12px', color: 'var(--mrs-burgundy)', textDecoration: 'underline' }}>Track Shipment</Link>
+              <button type="button" disabled={busyOrderId === order.id} onClick={() => loadInvoice(order.id)} style={{ marginLeft: 16, fontSize: '12px', color: 'var(--mrs-burgundy)', background: 'none', border: 'none', textDecoration: 'underline', cursor: 'pointer' }}>{busyOrderId === order.id ? 'Working…' : 'View Invoice'}</button>
               {order.fulfillmentStatus === 'UNFULFILLED' ? (
-                <button type="button" disabled={busyOrderId === order.id} onClick={() => cancelOrder(order)} style={{ marginLeft: 16, fontSize: '12px', color: '#991B1B', background: 'none', border: 'none', textDecoration: 'underline', cursor: 'pointer' }}>Cancel Order</button>
+                <button type="button" disabled={busyOrderId === order.id} onClick={() => cancelOrder(order)} style={{ marginLeft: 16, fontSize: '12px', color: 'var(--mrs-error)', background: 'none', border: 'none', textDecoration: 'underline', cursor: 'pointer' }}>Cancel Order</button>
               ) : null}
             </div>
           ))}
@@ -247,7 +247,7 @@ export default function CustomerAccountPage() {
             {designs.map((d) => (
               <div key={d.id} style={{ border: '1px solid #E6E0DE', padding: '18px', background: '#FFFFFF' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: '6px' }}>
-                  <strong style={{ color: '#7D132A', fontSize: '15px' }}>{d.name}</strong>
+                  <strong style={{ color: 'var(--mrs-burgundy)', fontSize: '15px' }}>{d.name}</strong>
                   <span style={{ fontWeight: 600, fontSize: '14px' }}>{formatInr(d.lastQuotedPriceInr)}</span>
                 </div>
                 <div style={{ fontSize: '12px', color: '#6B5B5B', marginBottom: '10px' }}>
@@ -266,7 +266,7 @@ export default function CustomerAccountPage() {
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', fontSize: '12px' }}>
                   <Link
                     href={`/products/${encodeURIComponent(d.productHandle)}?designId=${encodeURIComponent(d.id)}`}
-                    style={{ color: '#7D132A', textDecoration: 'underline' }}
+                    style={{ color: 'var(--mrs-burgundy)', textDecoration: 'underline' }}
                   >
                     Reopen &amp; Edit
                   </Link>
@@ -274,7 +274,7 @@ export default function CustomerAccountPage() {
                     type="button"
                     disabled={busyDesignId === d.id}
                     onClick={() => handleAddDesignToCart(d)}
-                    style={{ background: 'none', border: 0, color: '#7D132A', textDecoration: 'underline', cursor: 'pointer', padding: 0 }}
+                    style={{ background: 'none', border: 0, color: 'var(--mrs-burgundy)', textDecoration: 'underline', cursor: 'pointer', padding: 0 }}
                   >
                     Add to Bag
                   </button>
@@ -290,7 +290,7 @@ export default function CustomerAccountPage() {
                     type="button"
                     disabled={busyDesignId === d.id}
                     onClick={() => handleDeleteDesign(d.id)}
-                    style={{ background: 'none', border: 0, color: '#991B1B', textDecoration: 'underline', cursor: 'pointer', padding: 0 }}
+                    style={{ background: 'none', border: 0, color: 'var(--mrs-error)', textDecoration: 'underline', cursor: 'pointer', padding: 0 }}
                   >
                     Delete
                   </button>
