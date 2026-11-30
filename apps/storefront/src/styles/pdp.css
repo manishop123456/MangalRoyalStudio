@@ -34,7 +34,8 @@
 .pdp-gallery__desktop {
   display: none;
 }
-@media (min-width: 768px) {
+/* The hero + grid gallery only pairs with the two-column layout; narrower screens swipe. */
+@media (min-width: 1024px) {
   .pdp-gallery__desktop {
     display: grid;
     gap: var(--space-4);
@@ -108,10 +109,16 @@
   height: 36px;
 }
 
-/* Mobile swipe gallery */
+/* Mobile / tablet swipe gallery */
 .pdp-gallery__mobile {
   position: relative;
   margin: 0 calc(-1 * var(--gutter));
+}
+@media (min-width: 768px) and (max-width: 1023px) {
+  .pdp-gallery__mobile {
+    max-width: 560px;
+    margin: 0 auto;
+  }
 }
 .pdp-gallery__track {
   display: flex;
