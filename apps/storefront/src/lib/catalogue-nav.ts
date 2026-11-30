@@ -109,14 +109,19 @@ export interface MenuLink {
   external?: boolean;
 }
 
-/** "Shop by style" links built only from real data: the category itself and its bestsellers (if any). */
+/** A bestsellers link is only offered once a category has at least this many bestsellers. */
+export const BESTSELLER_LINK_MIN = 4;
+/** A dropdown (desktop panel or drawer accordion) is only offered when it would show at least this many links. */
+export const MIN_DROPDOWN_LINKS = 3;
+
+/** "Shop by style" links built only from real data: the category itself and its bestsellers (if enough). */
 export function styleLinksFor(cat: NavCategory, products: readonly JewelleryProductSpec[]): MenuLink[] {
   const inCat = products.filter((p) => categoryHandleOf(p) === cat.handle);
   const links: MenuLink[] = [
     { label: `All ${cat.label}`, href: `/collections/${cat.handle}`, count: inCat.length || undefined },
   ];
   const best = inCat.filter((p) => p.isFeaturedBestseller).length;
-  if (best > 0) {
+  if (best >= BESTSELLER_LINK_MIN) {
     links.push({ label: `${cat.label} Bestsellers`, href: `/collections/best-sellers?category=${cat.handle}`, count: best });
   }
   links.push({ label: 'All Jewellery', href: '/collections/all' });
@@ -130,4 +135,14 @@ export function shapeLinksFor(cat: NavCategory, products: readonly JewelleryProd
     label: s.name,
     href: `${shapeCollectionHref(s.code).replace('/collections/all', `/collections/${cat.handle}`)}`,
   }));
+}
+
+/** Links a desktop mega-menu panel would show (style + shape + studio). Below MIN_DROPDOWN_LINKS: plain nav link. */
+export function megaPanelLinkCount(cat: NavCategory, products: readonly JewelleryProductSpec[]): number {
+  return styleLinksFor(cat, products).length + shapeLinksFor(cat, products).length + STUDIO_LINKS.length;
+}
+
+/** Links a mobile drawer accordion would show (style + shape). Below MIN_DROPDOWN_LINKS: plain drawer link. */
+export function drawerLinkCount(cat: NavCategory, products: readonly JewelleryProductSpec[]): number {
+  return styleLinksFor(cat, products).length + shapeLinksFor(cat, products).length;
 }

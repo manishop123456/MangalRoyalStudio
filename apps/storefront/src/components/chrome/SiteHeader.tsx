@@ -11,6 +11,10 @@ import { CUSTOMIZE_HREF, whatsappHref } from '../../lib/site-links';
 import { BUSINESS_INFO } from '../../lib/business-info';
 import {
   categoryTileImage,
+  countByCategory,
+  drawerLinkCount,
+  megaPanelLinkCount,
+  MIN_DROPDOWN_LINKS,
   shapeLinksFor,
   STUDIO_LINKS,
   styleLinksFor,
@@ -95,6 +99,7 @@ function MenuColumn({ title, links }: { title: string; links: MenuLink[] }) {
 function MegaPanel({ cat, id, open }: { cat: NavCategory; id: string; open: boolean }) {
   const { products } = useStorefront();
   const shapes = shapeLinksFor(cat, products);
+  const count = countByCategory(products).get(cat.handle) || 0;
   return (
     <div id={id} className={`mrs-mega ${open ? 'is-open' : ''}`} role="region" aria-label={`${cat.label} menu`}>
       <div className={`mrs-mega__inner ${shapes.length ? 'has-shapes' : ''}`}>
@@ -103,18 +108,22 @@ function MegaPanel({ cat, id, open }: { cat: NavCategory; id: string; open: bool
         {shapes.length > 0 && <MenuColumn title="Shop by shape" links={shapes} />}
         <MenuColumn title="The Studio" links={STUDIO_LINKS} />
         <Link href={`/collections/${cat.handle}`} className="mrs-mega__promo" tabIndex={open ? 0 : -1}>
-          <SafeImage
-            src={categoryTileImage(cat, products)}
-            alt=""
-            width={320}
-            height={320}
-            loading="lazy"
-            decoding="async"
-            className="mrs-mega__promo-img"
-          />
-          <span className="mrs-mega__promo-scrim">
+          <span className="mrs-mega__promo-media">
+            <SafeImage
+              src={categoryTileImage(cat, products)}
+              alt=""
+              width={200}
+              height={200}
+              loading="lazy"
+              decoding="async"
+              className="mrs-mega__promo-img"
+            />
+          </span>
+          <span className="mrs-mega__promo-body">
             <span className="mrs-mega__promo-eyebrow">Explore the collection</span>
             <span className="mrs-mega__promo-title">{cat.label}</span>
+            {count > 0 && <span className="mrs-mega__promo-count">{count} designs</span>}
+            <span className="mrs-mega__promo-cta">View all {cat.label.toLowerCase()}</span>
           </span>
         </Link>
       </div>
@@ -176,6 +185,16 @@ function MobileDrawer({ onClose }: { onClose: () => void }) {
           {cats.map((cat) => {
             const isOpen = openCat === cat.handle;
             const panelId = `drawer-${cat.handle}`;
+            // An accordion that would open onto fewer than MIN_DROPDOWN_LINKS links is a plain link instead.
+            if (drawerLinkCount(cat, products) < MIN_DROPDOWN_LINKS) {
+              return (
+                <li key={cat.handle} className="mrs-drawer__item">
+                  <Link href={`/collections/${cat.handle}`} onClick={onClose} className="mrs-drawer__toggle">
+                    <span>{cat.label}</span>
+                  </Link>
+                </li>
+              );
+            }
             return (
               <li key={cat.handle} className="mrs-drawer__item">
                 <button
@@ -381,6 +400,19 @@ export function SiteHeader() {
               {cats.map((cat) => {
                 const panelId = `${baseId}-${cat.handle}`;
                 const open = openMenu === cat.handle;
+                const navLink = (
+                  <Link href={`/collections/${cat.handle}`} className={`mrs-nav__link ${isActive(`/collections/${cat.handle}`) ? 'is-active' : ''}`}>
+                    {cat.label}
+                  </Link>
+                );
+                // A panel that would show fewer than MIN_DROPDOWN_LINKS links is not offered: plain link, no chevron.
+                if (megaPanelLinkCount(cat, products) < MIN_DROPDOWN_LINKS) {
+                  return (
+                    <li key={cat.handle} className="mrs-nav__item">
+                      {navLink}
+                    </li>
+                  );
+                }
                 return (
                   <li
                     key={cat.handle}
@@ -400,9 +432,7 @@ export function SiteHeader() {
                       if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOpenMenu(null);
                     }}
                   >
-                    <Link href={`/collections/${cat.handle}`} className={`mrs-nav__link ${isActive(`/collections/${cat.handle}`) ? 'is-active' : ''}`}>
-                      {cat.label}
-                    </Link>
+                    {navLink}
                     <button
                       type="button"
                       className="mrs-nav__toggle"
