@@ -4,7 +4,7 @@ import React, { Suspense, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useStorefront } from '../../components/StorefrontShell';
-import { ProductCard } from '../../components/ProductCard';
+import { ProductCard, ProductCardSkeleton } from '../../components/ProductCard';
 import { SuggestedCollections } from '../../components/SuggestedCollections';
 import { searchProducts } from '../../lib/storefront-helpers';
 
@@ -15,7 +15,9 @@ function SearchContent() {
   const urlQ = searchParams?.get('q') || '';
   const [query, setQuery] = useState(urlQ);
   const [page, setPage] = useState(1);
-  const { products } = useStorefront();
+  const { products, productsLoading } = useStorefront();
+  // Until the catalogue arrives, reserve the grid (no "nothing matched" message, no footer jump).
+  const loading = productsLoading && products.length === 0;
 
   // Follow ?q= when a new search is submitted from the header while already on /search.
   useEffect(() => {
@@ -50,10 +52,16 @@ function SearchContent() {
       </div>
 
       <div style={{ marginBottom: '20px', fontSize: '13px', color: '#6B5B5B' }}>
-        Showing {results.length} matching {results.length === 1 ? 'creation' : 'creations'}
+        {loading ? 'Searching the catalogue…' : `Showing ${results.length} matching ${results.length === 1 ? 'creation' : 'creations'}`}
       </div>
 
-      {results.length === 0 ? (
+      {loading ? (
+        <div className="mrs-grid" aria-busy="true">
+          {Array.from({ length: 8 }).map((_, i) => (
+            <ProductCardSkeleton key={i} />
+          ))}
+        </div>
+      ) : results.length === 0 ? (
         <div style={{ textAlign: 'center', padding: '56px 20px', background: '#FAF6F2', border: '1px solid #E6E0DE' }}>
           <p style={{ fontSize: '16px', color: '#6B5B5B', marginBottom: '8px' }}>
             No jewellery pieces matched &ldquo;{query}&rdquo;.
