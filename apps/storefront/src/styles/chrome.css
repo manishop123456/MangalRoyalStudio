@@ -583,14 +583,14 @@ html[data-announce-dismissed] .mrs-announce {
   background: #25d366; /* WhatsApp's own brand green, required for the recognisable chat button */
   color: var(--mrs-white);
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
-  transition: transform var(--dur-fast) ease-out, bottom var(--dur-base) ease-out;
+  transition: transform var(--dur-fast) ease-out, translate var(--dur-base) ease-out;
 }
 .mrs-whatsapp-fab:hover {
   transform: translateY(-2px);
 }
 /* Raised above the product page's sticky enquiry bar while it is showing. */
 body.has-sticky-bar .mrs-whatsapp-fab {
-  bottom: calc(84px + env(safe-area-inset-bottom));
+  translate: 0 -64px;
 }
 
 /* ---------- Footer ---------- */

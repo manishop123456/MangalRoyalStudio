@@ -383,7 +383,7 @@
     padding-bottom: 56px;
   }
   body.has-sticky-bar--mobile .mrs-whatsapp-fab {
-    bottom: calc(76px + env(safe-area-inset-bottom));
+    translate: 0 -56px;
   }
 }
 
