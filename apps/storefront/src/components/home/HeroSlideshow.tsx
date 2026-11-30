@@ -15,7 +15,7 @@ const SLIDES = [
     eyebrow: 'Tradition in trust',
     title: 'Brilliance for today',
     text: 'Every creation is designed to reflect modern elegance while carrying forward a legacy of trust.',
-    pictured: { label: 'Design PDG00025', href: '/products/skupdg00025' },
+    pictured: 'Design PDG00025',
     position: 'pdg',
   },
   {
@@ -25,7 +25,7 @@ const SLIDES = [
     eyebrow: 'Since 1975',
     title: 'Rooted in legacy, built for today',
     text: 'A unit of Mangal Royal Jewels Pvt Ltd — five decades of hallmarked craftsmanship.',
-    pictured: { label: 'Design DNG00012', href: '/products/skudng00012' },
+    pictured: 'Design DNG00012',
     position: 'dng',
   },
 ];
@@ -78,6 +78,10 @@ export function HeroSlideshow() {
               decoding={i === 0 ? 'sync' : 'async'}
             />
             <div className="mrs-hero__scrim" aria-hidden="true" />
+            {/* Photo credit, tablet/desktop: a small caption in the bottom-right corner of the photograph. Not a link. */}
+            <p className="mrs-hero__pictured mrs-hero__pictured--corner">
+              Pictured: {s.pictured}
+            </p>
             <div className="mrs-hero__content mrs-container">
               <div className="mrs-hero__copy">
                 <p className="mrs-hero__eyebrow">{s.eyebrow}</p>
@@ -86,9 +90,8 @@ export function HeroSlideshow() {
                 <Link href="/collections/all" className="mrs-btn mrs-btn--primary mrs-hero__cta" tabIndex={isActive ? 0 : -1}>
                   Explore the collection
                 </Link>
-                <Link href={s.pictured.href} className="mrs-hero__pictured" tabIndex={isActive ? 0 : -1}>
-                  Pictured: {s.pictured.label}
-                </Link>
+                {/* Photo credit, mobile: a plain caption under the button (desktop copy sits in the corner). */}
+                <p className="mrs-hero__pictured mrs-hero__pictured--inline">Pictured: {s.pictured}</p>
               </div>
             </div>
           </div>
