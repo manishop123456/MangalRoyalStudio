@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { Cormorant_Garamond, DM_Sans, Great_Vibes, Inter } from 'next/font/google';
 import './tokens.css';
 import './globals.css';
+import '../styles/chrome.css';
 import { StorefrontShell } from '../components/StorefrontShell';
 import { getSiteUrl } from '../lib/site-url';
 import { absoluteUrl, DEFAULT_OG_IMAGE_PATH } from '../lib/page-metadata';
