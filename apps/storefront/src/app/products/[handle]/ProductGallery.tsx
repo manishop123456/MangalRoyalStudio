@@ -53,8 +53,7 @@ export function ProductGallery({
           <button type="button" className="pdp-gallery__card mrs-shimmer" onClick={() => setLightbox(0)} aria-label={`Enlarge photograph 1 of ${images.length}`}>
             <SafeImage
               src={withShopifyImageWidth(images[0], 1600)}
-              srcSet={buildShopifyImageSrcSet(images[0])}
-              sizes="(min-width: 1024px) 58vw, 100vw"
+              {...galleryImageSources(images[0]!, '(min-width: 1024px) 58vw, 100vw')}
               alt={title}
               width={800}
               height={800}
@@ -80,8 +79,7 @@ export function ProductGallery({
               >
                 <SafeImage
                   src={withShopifyImageWidth(src, 1000)}
-                  srcSet={buildShopifyImageSrcSet(src, [400, 800, 1200])}
-                  sizes="(min-width: 1024px) 29vw, 50vw"
+                  {...galleryImageSources(src, '(min-width: 1024px) 29vw, 50vw', [400, 800, 1200])}
                   alt={`${title} — view ${i + 2}`}
                   width={600}
                   height={600}
@@ -108,8 +106,7 @@ export function ProductGallery({
             >
               <SafeImage
                 src={withShopifyImageWidth(src, 1000)}
-                srcSet={buildShopifyImageSrcSet(src, [400, 800, 1200])}
-                sizes="100vw"
+                {...galleryImageSources(src, '100vw', [400, 800, 1200])}
                 alt={i === 0 ? title : `${title} — view ${i + 1}`}
                 width={600}
                 height={600}
@@ -148,6 +145,22 @@ export function zoomVariantUrl(src: string): string | null {
   const [path, query] = src.split('?');
   if (!/\.png$/i.test(path!) || /_zoom\.[a-z]+$/i.test(path!)) return null;
   return path!.replace(/\.png$/i, '_zoom.webp') + (query ? `?${query}` : '');
+}
+
+/**
+ * srcSet/sizes for a gallery photograph. Studio photographs: the base `.png` as 1x and its `_zoom.webp` (the
+ * lightbox file) as 2x for high-DPI screens; `src` stays the `.png` fallback. Shopify CDN images keep their
+ * width-descriptor srcSet. Anything else gets no srcSet.
+ */
+export function galleryImageSources(
+  src: string,
+  sizes: string,
+  shopifyWidths?: readonly number[]
+): { srcSet?: string; sizes?: string } {
+  const zoom = zoomVariantUrl(src);
+  if (zoom && !/[\s,]/.test(src + zoom)) return { srcSet: `${src} 1x, ${zoom} 2x` };
+  const shopify = buildShopifyImageSrcSet(src, shopifyWidths);
+  return shopify ? { srcSet: shopify, sizes } : {};
 }
 
 /** Most the lightbox will magnify; it also never magnifies past the photograph's natural pixels. */

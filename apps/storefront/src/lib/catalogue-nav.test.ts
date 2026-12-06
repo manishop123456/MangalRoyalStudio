@@ -3,7 +3,7 @@ import type { JewelleryProductSpec } from '@mrs/shared';
 import { linesFor, NAV_CATEGORIES, PRODUCT_LINES, productFolderOf, styleLinksFor } from './catalogue-nav';
 import { filterCollection, isCategoryHandle } from './collection-filter';
 import { collectionTitleForHandle } from './collection-titles';
-import { zoomVariantUrl } from '../app/products/[handle]/ProductGallery';
+import { galleryImageSources, zoomVariantUrl } from '../app/products/[handle]/ProductGallery';
 
 const p = (sku: string, category: string, folder: string) =>
   ({ sku, handle: sku.toLowerCase(), title: sku, category, imageUrl: `/api/public/product-images/${folder}/${sku}/${sku}_p01_r1c1.png`, diamondComponents: [] }) as unknown as JewelleryProductSpec;
@@ -53,5 +53,21 @@ describe('lightbox zoom variant', () => {
     expect(zoomVariantUrl('https://i1dtfi-iv.myshopify.com/cdn/shop/files/a.png')).toBeNull();
     expect(zoomVariantUrl('/api/public/product-images/X/Y/Y_p01_zoom.webp')).toBeNull();
     expect(zoomVariantUrl('data:image/svg+xml;charset=utf-8,x')).toBeNull();
+  });
+});
+
+describe('gallery high-DPI sources', () => {
+  it('serves the studio PNG as 1x and its _zoom.webp as 2x, without sizes', () => {
+    const png = '/api/public/product-images/BRACLET/SKUBGG00002/SKUBGG00002_p01_r1c1.png';
+    expect(galleryImageSources(png, '100vw')).toEqual({
+      srcSet: `${png} 1x, /api/public/product-images/BRACLET/SKUBGG00002/SKUBGG00002_p01_r1c1_zoom.webp 2x`,
+    });
+  });
+  it('keeps the width srcSet for Shopify images and nothing for other URLs', () => {
+    const cdn = 'https://i1dtfi-iv.myshopify.com/cdn/shop/files/a.png';
+    const shopify = galleryImageSources(cdn, '50vw', [400]);
+    expect(shopify.sizes).toBe('50vw');
+    expect(shopify.srcSet).toMatch(/width=400 400w$/);
+    expect(galleryImageSources('data:image/svg+xml;charset=utf-8,x', '50vw')).toEqual({});
   });
 });
