@@ -232,8 +232,36 @@ html[data-announce-dismissed] .mrs-announce {
   padding: 0;
   list-style: none;
 }
-/* Nine top-level items: tighter spacing until there is room for the full gap. */
-@media (min-width: 1100px) and (max-width: 1359px) {
+/* Nine top-level items: the logo never shrinks, and the nav tightens until there is room for the full gap. */
+@media (min-width: 1100px) {
+  .mrs-header__logo {
+    flex-shrink: 0;
+    min-width: 124px;
+  }
+  .mrs-header__logo img {
+    min-width: 124px;
+  }
+}
+@media (min-width: 1100px) and (max-width: 1279px) {
+  .mrs-header__bar {
+    column-gap: var(--space-4);
+  }
+  .mrs-header__logo img {
+    width: 124px;
+  }
+  .mrs-nav__list {
+    gap: 12px;
+  }
+  .mrs-nav .mrs-nav__link {
+    font-size: 12px;
+    letter-spacing: 0.04em;
+  }
+  .mrs-nav .mrs-nav__toggle {
+    width: 14px;
+    margin-left: 0;
+  }
+}
+@media (min-width: 1280px) and (max-width: 1359px) {
   .mrs-nav__list {
     gap: var(--space-3);
   }
