@@ -12,7 +12,8 @@ import { BUSINESS_INFO } from '../../lib/business-info';
 import {
   categoryTileImage,
   countByCategory,
-  drawerLinkCount,
+  linesFor,
+  MEGA_COLUMN_VISIBLE,
   megaPanelLinkCount,
   MIN_DROPDOWN_LINKS,
   shapeLinksFor,
@@ -29,9 +30,7 @@ import {
   CloseIcon,
   HeartIcon,
   MenuIcon,
-  MinusIcon,
   PhoneIcon,
-  PlusIcon,
   SearchIcon,
   WhatsAppIcon,
 } from './icons';
@@ -73,11 +72,16 @@ export function AnnouncementBar() {
 /* ---------------------------------------------------------------- Mega menu panel */
 
 function MenuColumn({ title, links }: { title: string; links: MenuLink[] }) {
+  // A long column shows its first MEGA_COLUMN_VISIBLE links and a "See more" toggle for the rest: nothing is dropped.
+  const [expanded, setExpanded] = useState(false);
+  const listId = useId();
+  const overflow = links.length > MEGA_COLUMN_VISIBLE;
+  const shown = overflow && !expanded ? links.slice(0, MEGA_COLUMN_VISIBLE - 1) : links;
   return (
     <div className="mrs-mega__col">
       <p className="mrs-mega__heading">{title}</p>
-      <ul className="mrs-mega__list">
-        {links.map((l) => (
+      <ul className="mrs-mega__list" id={listId}>
+        {shown.map((l) => (
           <li key={l.href + l.label}>
             {l.external ? (
               <a href={l.href} target="_blank" rel="noopener noreferrer" className="mrs-mega__link">
@@ -92,6 +96,17 @@ function MenuColumn({ title, links }: { title: string; links: MenuLink[] }) {
           </li>
         ))}
       </ul>
+      {overflow && (
+        <button
+          type="button"
+          className="mrs-mega__more"
+          aria-expanded={expanded}
+          aria-controls={listId}
+          onClick={() => setExpanded((e) => !e)}
+        >
+          {expanded ? 'See less' : `See more (${links.length - (MEGA_COLUMN_VISIBLE - 1)})`}
+        </button>
+      )}
     </div>
   );
 }
@@ -136,7 +151,6 @@ function MegaPanel({ cat, id, open }: { cat: NavCategory; id: string; open: bool
 function MobileDrawer({ onClose }: { onClose: () => void }) {
   const { products, productsLoading, customer } = useStorefront();
   const cats = visibleCategories(products, !productsLoading);
-  const [openCat, setOpenCat] = useState<string | null>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
 
@@ -180,50 +194,41 @@ function MobileDrawer({ onClose }: { onClose: () => void }) {
       </div>
 
       <nav className="mrs-drawer__body" aria-label="Mobile">
+        <ul className="mrs-drawer__list">
+          <li className="mrs-drawer__item">
+            <Link href="/" onClick={onClose} className="mrs-drawer__toggle">
+              <span>Home</span>
+            </Link>
+          </li>
+          <li className="mrs-drawer__item">
+            <Link href="/collections/all" onClick={onClose} className="mrs-drawer__toggle">
+              <span>All Jewellery</span>
+            </Link>
+          </li>
+        </ul>
+
         <p className="mrs-eyebrow mrs-drawer__label">Jewellery</p>
+        {/* Flat links, no accordions: each category, then its product lines (always visible, indented). */}
         <ul className="mrs-drawer__list">
           {cats.map((cat) => {
-            const isOpen = openCat === cat.handle;
-            const panelId = `drawer-${cat.handle}`;
-            // An accordion that would open onto fewer than MIN_DROPDOWN_LINKS links is a plain link instead.
-            if (drawerLinkCount(cat, products) < MIN_DROPDOWN_LINKS) {
-              return (
-                <li key={cat.handle} className="mrs-drawer__item">
-                  <Link href={`/collections/${cat.handle}`} onClick={onClose} className="mrs-drawer__toggle">
-                    <span>{cat.label}</span>
-                  </Link>
-                </li>
-              );
-            }
+            const lines = [...linesFor(cat, products), ...shapeLinksFor(cat, products)];
             return (
               <li key={cat.handle} className="mrs-drawer__item">
-                <button
-                  type="button"
-                  className="mrs-drawer__toggle"
-                  aria-expanded={isOpen}
-                  aria-controls={panelId}
-                  onClick={() => setOpenCat(isOpen ? null : cat.handle)}
-                >
+                <Link href={`/collections/${cat.handle}`} onClick={onClose} className="mrs-drawer__toggle">
                   <span>{cat.label}</span>
-                  {isOpen ? <MinusIcon size={18} /> : <PlusIcon size={18} />}
-                </button>
-                <ul id={panelId} className="mrs-drawer__sub" hidden={!isOpen}>
-                  {styleLinksFor(cat, products).map((l) => (
-                    <li key={l.href}>
-                      <Link href={l.href} onClick={onClose} className="mrs-drawer__sublink">
-                        {l.label}
-                        {l.count ? <span className="mrs-mega__count">{l.count}</span> : null}
-                      </Link>
-                    </li>
-                  ))}
-                  {shapeLinksFor(cat, products).map((l) => (
-                    <li key={l.href}>
-                      <Link href={l.href} onClick={onClose} className="mrs-drawer__sublink">
-                        {l.label}
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
+                </Link>
+                {lines.length > 0 && (
+                  <ul className="mrs-drawer__sub mrs-drawer__sub--lines">
+                    {lines.map((l) => (
+                      <li key={l.href}>
+                        <Link href={l.href} onClick={onClose} className="mrs-drawer__sublink">
+                          {l.label}
+                          {l.count ? <span className="mrs-mega__count">{l.count}</span> : null}
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </li>
             );
           })}
@@ -397,6 +402,16 @@ export function SiteHeader() {
 
           <nav className="mrs-nav" aria-label="Main">
             <ul className="mrs-nav__list">
+              <li className="mrs-nav__item">
+                <Link href="/" className={`mrs-nav__link ${pathname === '/' ? 'is-active' : ''}`}>
+                  Home
+                </Link>
+              </li>
+              <li className="mrs-nav__item">
+                <Link href="/collections/all" className={`mrs-nav__link ${isActive('/collections/all') ? 'is-active' : ''}`}>
+                  All Jewellery
+                </Link>
+              </li>
               {cats.map((cat) => {
                 const panelId = `${baseId}-${cat.handle}`;
                 const open = openMenu === cat.handle;

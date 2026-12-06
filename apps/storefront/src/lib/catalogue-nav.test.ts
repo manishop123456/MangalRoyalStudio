@@ -1,0 +1,57 @@
+import { describe, expect, it } from 'vitest';
+import type { JewelleryProductSpec } from '@mrs/shared';
+import { linesFor, NAV_CATEGORIES, PRODUCT_LINES, productFolderOf, styleLinksFor } from './catalogue-nav';
+import { filterCollection, isCategoryHandle } from './collection-filter';
+import { collectionTitleForHandle } from './collection-titles';
+import { zoomVariantUrl } from '../app/products/[handle]/ProductGallery';
+
+const p = (sku: string, category: string, folder: string) =>
+  ({ sku, handle: sku.toLowerCase(), title: sku, category, imageUrl: `/api/public/product-images/${folder}/${sku}/${sku}_p01_r1c1.png`, diamondComponents: [] }) as unknown as JewelleryProductSpec;
+
+const catalogue = [
+  p('SKUDRG00038', 'Rings', 'WOMEN_RINGS'),
+  p('SKUDRG00033', 'Rings', 'MEN_RING'),
+  p('SKURIGO0909', 'Rings', 'ITALIAN_RINGS'),
+  p('SKUDTG00001', 'Earrings', 'EARING'),
+  p('SKUDNG00001', 'Necklaces', 'FULL_SET'),
+];
+const q = (handle: string) => ({ handle, categories: [], shape: 'ALL', purity: 'ALL', sort: 'featured' as const });
+
+describe('product lines (backend folders) in nav and collections', () => {
+  it('reads the folder from the image URL', () => {
+    expect(productFolderOf(catalogue[1]!)).toBe('MEN_RING');
+    expect(productFolderOf({ imageUrl: 'https://cdn.example/x.png' })).toBe('');
+  });
+
+  it('a line collection holds exactly the pieces from its folder, and is not treated as a category', () => {
+    expect(isCategoryHandle('mens-rings')).toBe(false);
+    expect(filterCollection(catalogue, q('mens-rings')).map((x) => x.sku)).toEqual(['SKUDRG00033']);
+    expect(filterCollection(catalogue, q('rings'))).toHaveLength(3);
+    expect(filterCollection(catalogue, q('all'))).toHaveLength(5);
+    expect(collectionTitleForHandle('italian-style-rings')).toBe('Italian-Style Rings');
+  });
+
+  it('lists lines under their category and drops empty lines once the catalogue has loaded', () => {
+    const rings = NAV_CATEGORIES.find((c) => c.handle === 'rings')!;
+    const pendants = NAV_CATEGORIES.find((c) => c.handle === 'pendants')!;
+    expect(linesFor(rings, catalogue).map((l) => l.href)).toEqual([
+      '/collections/womens-rings',
+      '/collections/mens-rings',
+      '/collections/italian-style-rings',
+    ]);
+    expect(linesFor(pendants, catalogue)).toEqual([]); // no pendant pieces in this catalogue
+    expect(linesFor(pendants, []).length).toBe(PRODUCT_LINES.filter((l) => l.parent === 'pendants').length); // before load
+    expect(styleLinksFor(rings, catalogue).map((l) => l.label)).toContain("Men's Rings");
+  });
+});
+
+describe('lightbox zoom variant', () => {
+  it('maps a studio PNG to its _zoom.webp and leaves anything else alone', () => {
+    expect(zoomVariantUrl('/api/public/product-images/WOMEN_RINGS/SKUDRG00038/SKUDRG00038_p01_r1c1.png')).toBe(
+      '/api/public/product-images/WOMEN_RINGS/SKUDRG00038/SKUDRG00038_p01_r1c1_zoom.webp'
+    );
+    expect(zoomVariantUrl('https://i1dtfi-iv.myshopify.com/cdn/shop/files/a.png')).toBeNull();
+    expect(zoomVariantUrl('/api/public/product-images/X/Y/Y_p01_zoom.webp')).toBeNull();
+    expect(zoomVariantUrl('data:image/svg+xml;charset=utf-8,x')).toBeNull();
+  });
+});

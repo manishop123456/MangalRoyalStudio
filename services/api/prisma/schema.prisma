@@ -131,6 +131,8 @@ model ProductMetadata {
   status                 String                  @default("ACTIVE")
   isFeatured             Boolean                 @default(false)
   isBestseller           Boolean                 @default(false)
+  /// Future link to ProductPricingSpec.skuTag (owner-confirmed mapping). Null = no spec section on the PDP.
+  pricingSpecSku         String?
   collections            CollectionProduct[]
   variants               ProductVariant[]
   images                 ProductImage[]
@@ -148,6 +150,63 @@ model ProductMetadata {
 
   @@index([categoryId, status])
   @@index([isBestseller, status])
+}
+
+/// One row of the owner's product workbook (MANGAL JEWELLERY.xlsx), imported read-only. Facts only: no
+/// price is ever computed from these rows (there is no gold rate or per-carat rate). A product shows this
+/// data only when ProductMetadata.pricingSpecSku is set AND matches exactly one row's skuTag.
+/// Columns the workbook does not carry (title, handle, making charge, wastage, certification fee, diamond
+/// quality / sieve, hallmark, stock, image) stay null and are never displayed.
+model ProductPricingSpec {
+  id                  String   @id @default(uuid())
+  sourceFile          String
+  sourceSheet         String
+  sourceRow           Int
+  serialNumber        String?
+  skuTag              String?
+  productTag          String?
+  title               String?
+  handle              String?
+  category            String?
+  metalType           String?
+  metalPurity         String?
+  metalColor          String?
+  ringSize            String?
+  grossWeightG        Decimal? @db.Decimal(10, 3)
+  netWeightG          Decimal? @db.Decimal(10, 3)
+  diamondTotalCarat   Decimal? @db.Decimal(10, 3)
+  makingChargeMode    String?
+  makingChargeValue   Decimal? @db.Decimal(14, 2)
+  wastageMode         String?
+  wastagePercent      Decimal? @db.Decimal(10, 3)
+  certificationFeeInr Decimal? @db.Decimal(14, 2)
+  diamond1Shape       String?
+  diamond1Quality     String?
+  diamond1Sieve       String?
+  diamond1Pieces      Int?
+  diamond1Carat       Decimal? @db.Decimal(10, 3)
+  diamond2Shape       String?
+  diamond2Quality     String?
+  diamond2Sieve       String?
+  diamond2Pieces      Int?
+  diamond2Carat       Decimal? @db.Decimal(10, 3)
+  diamond3Shape       String?
+  diamond3Pieces      Int?
+  diamond3Carat       Decimal? @db.Decimal(10, 3)
+  diamond4Shape       String?
+  diamond4Pieces      Int?
+  diamond4Carat       Decimal? @db.Decimal(10, 3)
+  diamond5Shape       String?
+  diamond5Pieces      Int?
+  diamond5Carat       Decimal? @db.Decimal(10, 3)
+  hallmarked          Boolean?
+  stockQty            Int?
+  /// Reference only, never rendered.
+  sourceImageUrl      String?
+  importedAt          DateTime @default(now())
+
+  @@unique([sourceFile, sourceSheet, sourceRow])
+  @@index([skuTag])
 }
 
 model ProductVariant {

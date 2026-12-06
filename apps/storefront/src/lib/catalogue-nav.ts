@@ -59,7 +59,58 @@ export const NAV_CATEGORIES: NavCategory[] = [
   },
 ];
 
-export const STUDIO_LINKS: { label: string; href: string; external?: boolean }[] = [
+/**
+ * Product lines: the studio's backend catalogue folders, shown as sub-collections of a shop category.
+ * A product's line is the folder its photographs live in (/product-images/<FOLDER>/...), which is how the
+ * catalogue was supplied. Labels follow the live product titles ("Royal Studio Men's Ring — …").
+ * Folders with no products (ITALIAN_FULL_SET, DIAMOND, GOLDCOIN: unnamed photographs, no SKUs) are not lines.
+ * EARING and BRACLET are not listed: each is the whole of its category (Earrings, Bracelets).
+ */
+export interface ProductLine {
+  label: string;
+  handle: string;
+  /** NavCategory.handle this line belongs to. */
+  parent: string;
+  folder: string;
+}
+
+export const PRODUCT_LINES: ProductLine[] = [
+  { label: "Women's Rings", handle: 'womens-rings', parent: 'rings', folder: 'WOMEN_RINGS' },
+  { label: "Men's Rings", handle: 'mens-rings', parent: 'rings', folder: 'MEN_RING' },
+  { label: 'Italian-Style Rings', handle: 'italian-style-rings', parent: 'rings', folder: 'ITALIAN_RINGS' },
+  { label: 'Bridal Jewellery Sets', handle: 'bridal-sets', parent: 'necklaces', folder: 'FULL_SET' },
+  { label: 'Statement Jewellery Sets', handle: 'statement-sets', parent: 'pendants', folder: 'SET_2_0' },
+  { label: 'Pendant Jewellery Sets', handle: 'pendant-sets', parent: 'pendants', folder: 'SET_2_0_PENDENT' },
+];
+
+export function productLineByHandle(handle: string): ProductLine | undefined {
+  return PRODUCT_LINES.find((l) => l.handle === handle);
+}
+
+/** Backend folder of a product's photographs, e.g. "WOMEN_RINGS"; '' when it has no studio photograph. */
+export function productFolderOf(product: Pick<JewelleryProductSpec, 'imageUrl'>): string {
+  const m = /\/product-images\/([A-Za-z0-9_-]+)\//.exec(product.imageUrl || '');
+  return m ? m[1]! : '';
+}
+
+/**
+ * Lines of a category. Before the catalogue has loaded every configured line is listed (same rule as
+ * visibleCategories); once loaded, lines with no ACTIVE pieces drop out.
+ */
+export function linesFor(cat: NavCategory, products: readonly JewelleryProductSpec[]): MenuLink[] {
+  return PRODUCT_LINES.filter((l) => l.parent === cat.handle)
+    .map((l) => ({
+      label: l.label,
+      href: `/collections/${l.handle}`,
+      count: products.filter((p) => productFolderOf(p) === l.folder).length || undefined,
+    }))
+    .filter((l) => products.length === 0 || l.count);
+}
+
+/** Desktop mega-menu columns show at most this many links; the rest sit behind "See more". */
+export const MEGA_COLUMN_VISIBLE = 5;
+
+export const STUDIO_LINKS:{ label: string; href: string; external?: boolean }[] = [
   { label: 'Book a Consultation', href: APPOINTMENT_HREF },
   { label: 'Customize', href: CUSTOMIZE_HREF },
   { label: 'Visit Store', href: STORE_MAPS_HREF, external: true },
@@ -119,6 +170,7 @@ export function styleLinksFor(cat: NavCategory, products: readonly JewelleryProd
   const inCat = products.filter((p) => categoryHandleOf(p) === cat.handle);
   const links: MenuLink[] = [
     { label: `All ${cat.label}`, href: `/collections/${cat.handle}`, count: inCat.length || undefined },
+    ...linesFor(cat, products),
   ];
   const best = inCat.filter((p) => p.isFeaturedBestseller).length;
   if (best >= BESTSELLER_LINK_MIN) {

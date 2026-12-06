@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { SafeImage } from '../../../components/SafeImage';
-import { buildShopifyImageSrcSet, withShopifyImageWidth } from '../../../lib/storefront-data';
+import { buildShopifyImageSrcSet, PRODUCT_IMAGE_PLACEHOLDER, withShopifyImageWidth } from '../../../lib/storefront-data';
 import { ChevronLeftIcon, ChevronRightIcon, CloseIcon, HeartIcon, ZoomIcon } from '../../../components/chrome/icons';
 
 /**
@@ -139,15 +139,57 @@ export function ProductGallery({
   );
 }
 
+/**
+ * Dedicated zoom file for a studio product photograph: `<name>.png` -> `<name>_zoom.webp` in the same folder
+ * (long edge 1800px, Lanczos3 + unsharp mask). Null for any other URL (e.g. Shopify CDN), which zooms as is.
+ */
+export function zoomVariantUrl(src: string): string | null {
+  if (!src || !src.includes('/product-images/')) return null;
+  const [path, query] = src.split('?');
+  if (!/\.png$/i.test(path!) || /_zoom\.[a-z]+$/i.test(path!)) return null;
+  return path!.replace(/\.png$/i, '_zoom.webp') + (query ? `?${query}` : '');
+}
+
+/** Most the lightbox will magnify; it also never magnifies past the photograph's natural pixels. */
+const MAX_ZOOM = 2.5;
+
+/** Magnification that shows the photograph at 1:1 natural pixels (object-fit: contain), capped at MAX_ZOOM. */
+function naturalZoomFor(img: HTMLImageElement): number {
+  const cs = getComputedStyle(img);
+  const boxW = img.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  const boxH = img.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+  if (!img.naturalWidth || !img.naturalHeight || boxW <= 0 || boxH <= 0) return 1;
+  const fit = Math.min(boxW / img.naturalWidth, boxH / img.naturalHeight);
+  return Math.max(1, Math.min(MAX_ZOOM, 1 / fit));
+}
+
 function Lightbox({ images, title, start, onClose }: { images: string[]; title: string; start: number; onClose: () => void }) {
   const [index, setIndex] = useState(start);
   const [zoomed, setZoomed] = useState(false);
   const [origin, setOrigin] = useState('50% 50%');
+  const [zoomFailed, setZoomFailed] = useState<Record<number, boolean>>({});
+  const [maxZoom, setMaxZoom] = useState(1);
   const closeRef = useRef<HTMLButtonElement>(null);
+  const imgRef = useRef<HTMLImageElement | null>(null);
+
+  const [displayFailed, setDisplayFailed] = useState<Record<number, boolean>>({});
+  const display = displayFailed[index] ? PRODUCT_IMAGE_PLACEHOLDER : images[index]!;
+  const zoomSrc = zoomFailed[index] ? null : zoomVariantUrl(display);
+  const canZoom = maxZoom > 1.05;
+
+  const measure = useCallback(() => {
+    if (imgRef.current) setMaxZoom(naturalZoomFor(imgRef.current));
+  }, []);
+
+  useEffect(() => {
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [measure]);
 
   const go = useCallback(
     (delta: number) => {
       setZoomed(false);
+      setMaxZoom(1);
       setIndex((i) => (i + delta + images.length) % images.length);
     },
     [images.length]
@@ -187,22 +229,33 @@ function Lightbox({ images, title, start, onClose }: { images: string[]; title: 
         </button>
       </div>
       <div
-        className={`pdp-lightbox__stage ${zoomed ? 'is-zoomed' : ''}`}
+        className={`pdp-lightbox__stage ${zoomed ? 'is-zoomed' : ''} ${canZoom ? '' : 'no-zoom'}`}
         onClick={(e) => {
+          if (!canZoom) return;
           pointAt(e);
           setZoomed((z) => !z);
         }}
         onMouseMove={(e) => zoomed && pointAt(e)}
       >
-        <SafeImage
-          key={images[index]}
-          src={images[index]}
+        <img
+          key={zoomSrc || display}
+          ref={imgRef}
+          src={zoomSrc || display}
           alt={`${title} — view ${index + 1}`}
           className="pdp-lightbox__img"
-          style={{ transformOrigin: origin }}
+          data-zoom-variant={zoomSrc ? '' : undefined}
+          style={{ transformOrigin: origin, transform: zoomed ? `scale(${maxZoom})` : undefined }}
+          onLoad={measure}
+          onError={() => {
+            // No zoom file for this photograph: fall back to the display image (still capped at its natural size).
+            if (zoomSrc) setZoomFailed((f) => ({ ...f, [index]: true }));
+            else if (!displayFailed[index]) setDisplayFailed((f) => ({ ...f, [index]: true }));
+          }}
         />
       </div>
-      <p className="pdp-lightbox__hint">{zoomed ? 'Click to zoom out' : 'Click the photograph to zoom'}</p>
+      <p className="pdp-lightbox__hint">
+        {!canZoom ? ' ' : zoomed ? 'Click to zoom out' : 'Click the photograph to zoom'}
+      </p>
       {images.length > 1 && (
         <>
           <button type="button" className="pdp-lightbox__nav pdp-lightbox__nav--prev" onClick={() => go(-1)} aria-label="Previous photograph">

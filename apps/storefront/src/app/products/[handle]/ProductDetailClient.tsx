@@ -30,6 +30,7 @@ import { enquiryHref, productWhatsappMessage, whatsappHref } from '../../../lib/
 import { UNVERIFIED_SPEC_NOTE, verifiedSpecRows } from '../../../lib/product-specs';
 import { categoryHandleOf } from '../../../lib/catalogue-nav';
 import ProductCustomizer from '../../../components/ProductCustomizer';
+import { PricingSpecSection } from './PricingSpecSection';
 import { ProductGallery } from './ProductGallery';
 import {
   CheckIcon,
@@ -68,6 +69,8 @@ export default function ProductDetailClient({
     return products.find(matches) || (initialProduct && matches(initialProduct) ? initialProduct : null);
   }, [products, handle, initialProduct]);
   const product = matchedProduct;
+  // Workbook specifications come only with the server's product detail (never with the catalogue list).
+  const pricingSpec = initialProduct && product && initialProduct.sku === product.sku ? initialProduct.pricingSpec ?? null : null;
 
   const [selectedPurity, setSelectedPurity] = useState<MetalPurity>(product?.metalPurity || '18K');
   const [selectedColor, setSelectedColor] = useState<string>(
@@ -566,6 +569,9 @@ export default function ProductDetailClient({
               {product.description && <p className="pdp-specs__desc">{product.description}</p>}
             </div>
           </section>
+
+          {/* Workbook facts (no price): only for a product linked to exactly one ProductPricingSpec row. */}
+          {pricingSpec && <PricingSpecSection spec={pricingSpec} />}
 
           {/* Server-computed price breakup: only when the piece has an approved live price. */}
           {!isPriceOnRequest && (

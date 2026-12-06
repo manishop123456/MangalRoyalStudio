@@ -1,5 +1,5 @@
 import type { JewelleryProductSpec } from '@mrs/shared';
-import { categoryHandleOf, NAV_CATEGORIES } from './catalogue-nav';
+import { categoryHandleOf, NAV_CATEGORIES, productFolderOf, productLineByHandle } from './catalogue-nav';
 
 export const COLLECTION_PAGE_SIZE = 24;
 
@@ -18,7 +18,7 @@ export interface CollectionQuery {
 }
 
 export function isCategoryHandle(handle: string): boolean {
-  return !NON_CATEGORY_HANDLES.includes(handle);
+  return !NON_CATEGORY_HANDLES.includes(handle) && !productLineByHandle(handle);
 }
 
 /** Category handles in effect: the route's own category, or the ?category= selection on all / best-sellers. */
@@ -37,7 +37,10 @@ const isPor = (p: JewelleryProductSpec) => Boolean(p.priceOnRequest ?? p.priceBr
 
 /** Products in the collection before facet filters (route handle only). */
 export function baseCollection(products: readonly JewelleryProductSpec[], handle: string): JewelleryProductSpec[] {
+  const line = productLineByHandle(handle);
   return products.filter((p) => {
+    // Product-line sub-collection (e.g. /collections/mens-rings): pieces photographed in that backend folder.
+    if (line && productFolderOf(p) !== line.folder) return false;
     if (handle === 'best-sellers' && !p.isFeaturedBestseller) return false;
     // Price bands only exist when prices are live (they redirect to /collections/all in enquiry mode).
     if (isPor(p) && PRICE_BAND_HANDLES.includes(handle)) return false;

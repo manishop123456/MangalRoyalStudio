@@ -205,8 +205,9 @@
   mix-blend-mode: multiply;
   transition: transform var(--dur-base) ease-out;
 }
-.pdp-lightbox__stage.is-zoomed .pdp-lightbox__img {
-  transform: scale(2.2);
+/* Zoom amount is set inline by ProductGallery: never past the photograph's natural pixels (max 2.5x). */
+.pdp-lightbox__stage.no-zoom {
+  cursor: default;
 }
 .pdp-lightbox__hint {
   margin: 0;
