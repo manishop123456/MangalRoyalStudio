@@ -148,9 +148,20 @@ export function zoomVariantUrl(src: string): string | null {
 }
 
 /**
- * srcSet/sizes for a gallery photograph. Studio photographs: the base `.png` as 1x and its `_zoom.webp` (the
- * lightbox file) as 2x for high-DPI screens; `src` stays the `.png` fallback. Shopify CDN images keep their
- * width-descriptor srcSet. Anything else gets no srcSet.
+ * Same-size WebP of a studio product photograph: `<name>.png` -> `<name>.webp` (800px, about 75% smaller).
+ * Null for any other URL.
+ */
+export function webpVariantUrl(src: string): string | null {
+  if (!src || !src.includes('/product-images/')) return null;
+  const [path, query] = src.split('?');
+  if (!/\.png$/i.test(path!) || /_zoom\.[a-z]+$/i.test(path!)) return null;
+  return path!.replace(/\.png$/i, '.webp') + (query ? `?${query}` : '');
+}
+
+/**
+ * srcSet/sizes for a gallery photograph. Studio photographs: the 800px `.webp` as 1x and the `_zoom.webp` (the
+ * lightbox file) as 2x for high-DPI screens; `src` stays the `.png`, which SafeImage retries if the chosen
+ * srcSet candidate fails. Shopify CDN images keep their width-descriptor srcSet. Anything else gets no srcSet.
  */
 export function galleryImageSources(
   src: string,
@@ -158,7 +169,8 @@ export function galleryImageSources(
   shopifyWidths?: readonly number[]
 ): { srcSet?: string; sizes?: string } {
   const zoom = zoomVariantUrl(src);
-  if (zoom && !/[\s,]/.test(src + zoom)) return { srcSet: `${src} 1x, ${zoom} 2x` };
+  const webp = webpVariantUrl(src);
+  if (zoom && webp && !/[\s,]/.test(src + zoom + webp)) return { srcSet: `${webp} 1x, ${zoom} 2x` };
   const shopify = buildShopifyImageSrcSet(src, shopifyWidths);
   return shopify ? { srcSet: shopify, sizes } : {};
 }
