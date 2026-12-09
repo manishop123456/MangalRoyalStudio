@@ -6,6 +6,7 @@ import { resolveProductImageUrl } from '@mrs/shared';
 import { API_ORIGIN, formatInr } from '../../lib/storefront-data';
 import { useStorefront } from '../../components/StorefrontShell';
 import { SafeImage } from '../../components/SafeImage';
+import { productThumbnailSources } from '../../lib/product-image-sources';
 import { CHECKOUT_ENABLED } from '../../lib/commerce-mode';
 
 export default function CartPage() {
@@ -80,6 +81,7 @@ export default function CartPage() {
               >
                 <SafeImage
                   src={resolveProductImageUrl(item.imageUrl, API_ORIGIN)}
+                  {...productThumbnailSources(resolveProductImageUrl(item.imageUrl, API_ORIGIN), '84px')}
                   alt={item.title}
                   style={{ width: '84px', height: '105px', objectFit: 'cover', background: '#F6F3F1' }}
                 />

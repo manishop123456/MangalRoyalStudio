@@ -3,7 +3,7 @@ import type { JewelleryProductSpec } from '@mrs/shared';
 import { linesFor, NAV_CATEGORIES, PRODUCT_LINES, productFolderOf, styleLinksFor } from './catalogue-nav';
 import { filterCollection, isCategoryHandle } from './collection-filter';
 import { collectionTitleForHandle } from './collection-titles';
-import { productImageSources, webpVariantUrl, zoomVariantUrl } from './product-image-sources';
+import { productImageSources, productThumbnailSources, webpVariantUrl, zoomVariantUrl } from './product-image-sources';
 
 const p = (sku: string, category: string, folder: string) =>
   ({ sku, handle: sku.toLowerCase(), title: sku, category, imageUrl: `/api/public/product-images/${folder}/${sku}/${sku}_p01_r1c1.png`, diamondComponents: [] }) as unknown as JewelleryProductSpec;
@@ -76,5 +76,20 @@ describe('gallery high-DPI sources', () => {
     expect(shopify.sizes).toBe('50vw');
     expect(shopify.srcSet).toMatch(/width=400 400w$/);
     expect(productImageSources('data:image/svg+xml;charset=utf-8,x', '50vw')).toEqual({});
+  });
+});
+
+describe('thumbnail sources', () => {
+  it('serves the studio .webp alone, never the 1800px _zoom.webp', () => {
+    const png = '/api/public/product-images/BRACLET/SKUBGG00002/SKUBGG00002_p01_r1c1.png';
+    expect(productThumbnailSources(png, '84px')).toEqual({
+      srcSet: '/api/public/product-images/BRACLET/SKUBGG00002/SKUBGG00002_p01_r1c1.webp 1x',
+    });
+  });
+  it('gives Shopify images a small width srcSet and other URLs nothing', () => {
+    const shopify = productThumbnailSources('https://i1dtfi-iv.myshopify.com/cdn/shop/files/a.png', '76px');
+    expect(shopify.sizes).toBe('76px');
+    expect(shopify.srcSet).toMatch(/width=100 100w, .*width=200 200w$/);
+    expect(productThumbnailSources('', '44px')).toEqual({});
   });
 });

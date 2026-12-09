@@ -5,6 +5,9 @@ import Link from 'next/link';
 import { SafeImage } from '../../components/SafeImage';
 import { useStorefront } from '../../components/StorefrontShell';
 import { categoryTileImage, countByCategory, visibleCategories } from '../../lib/catalogue-nav';
+import { productImageSources } from '../../lib/product-image-sources';
+
+const TILE_SIZES = '(min-width: 1024px) 25vw, 50vw';
 
 /** Collections index: only categories with ACTIVE pieces, with their real piece counts. */
 export default function CollectionsIndexPage() {
@@ -32,6 +35,7 @@ export default function CollectionsIndexPage() {
               <span className="mrs-cat-tile__media mrs-shimmer">
                 <SafeImage
                   src={categoryTileImage(cat, products)}
+                  {...productImageSources(categoryTileImage(cat, products), TILE_SIZES)}
                   alt=""
                   width={400}
                   height={533}

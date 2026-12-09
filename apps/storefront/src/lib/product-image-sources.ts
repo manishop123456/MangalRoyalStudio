@@ -37,3 +37,19 @@ export function productImageSources(
   const shopify = buildShopifyImageSrcSet(src, shopifyWidths);
   return shopify ? { srcSet: shopify, sizes } : {};
 }
+
+/**
+ * srcSet/sizes for a small thumbnail (cart lines, PDP sticky bar). Studio photographs: the 800px `.webp` only,
+ * with no `_zoom.webp` 2x (1800px is overkill at ~44-100 CSS px); `src` stays the `.png` fallback. Shopify CDN
+ * images get a small width-descriptor srcSet with `sizes`. Anything else: none.
+ */
+export function productThumbnailSources(
+  src: string,
+  sizes: string,
+  shopifyWidths: readonly number[] = [100, 200]
+): { srcSet?: string; sizes?: string } {
+  const webp = webpVariantUrl(src);
+  if (webp && !/[\s,]/.test(src + webp)) return { srcSet: `${webp} 1x` };
+  const shopify = buildShopifyImageSrcSet(src, shopifyWidths);
+  return shopify ? { srcSet: shopify, sizes } : {};
+}

@@ -19,6 +19,7 @@ import {
 } from '../../../lib/storefront-data';
 import { useStorefront } from '../../../components/StorefrontShell';
 import { SafeImage } from '../../../components/SafeImage';
+import { productImageSources } from '../../../lib/product-image-sources';
 import ProductCustomizer from '../../../components/ProductCustomizer';
 import { CustomerFacingError, friendlyApiError, friendlyThrown } from '../../../lib/customer-messages';
 
@@ -185,6 +186,7 @@ function CustomizeProductContent() {
             <div style={{ background: '#F6F3F1', border: '1px solid #E6E0DE', aspectRatio: '1 / 1', overflow: 'hidden' }}>
               <SafeImage
                 src={resolveProductImageUrl(product.imageUrl, API_ORIGIN)}
+                {...productImageSources(resolveProductImageUrl(product.imageUrl, API_ORIGIN), '(min-width: 800px) 50vw, 100vw')}
                 alt={product.title}
                 style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
               />

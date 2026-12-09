@@ -13,6 +13,7 @@ import { CHECKOUT_ENABLED } from '../../lib/commerce-mode';
 import { APPOINTMENT_HREF, STORE_MAPS_HREF } from '../../lib/site-links';
 import { BUSINESS_INFO } from '../../lib/business-info';
 import { categoryTileImage, NAV_CATEGORIES, visibleCategories } from '../../lib/catalogue-nav';
+import { productImageSources } from '../../lib/product-image-sources';
 import { DiamondLineIcon, HallmarkLineIcon, MapPinIcon, ReturnLineIcon } from '../chrome/icons';
 
 /** Real catalogue photograph used beside the studio details (SKUDNG00003, necklace and earring set). */
@@ -87,6 +88,7 @@ export function HomeClient({
                   <span className="mrs-cat-tile__media mrs-shimmer">
                     <SafeImage
                       src={categoryTileImage(cat, products)}
+                      {...productImageSources(categoryTileImage(cat, products), '(min-width: 1024px) 25vw, 50vw')}
                       alt=""
                       width={400}
                       height={533}

@@ -29,6 +29,7 @@ import { BUSINESS_INFO } from '../../../lib/business-info';
 import { enquiryHref, productWhatsappMessage, whatsappHref } from '../../../lib/site-links';
 import { UNVERIFIED_SPEC_NOTE, verifiedSpecRows } from '../../../lib/product-specs';
 import { categoryHandleOf } from '../../../lib/catalogue-nav';
+import { productThumbnailSources } from '../../../lib/product-image-sources';
 import ProductCustomizer from '../../../components/ProductCustomizer';
 import { PricingSpecSection } from './PricingSpecSection';
 import { ProductGallery } from './ProductGallery';
@@ -651,7 +652,14 @@ export default function ProductDetailClient({
       <div className={`pdp-sticky ${showStickyBar ? 'is-visible' : ''}`} role="region" aria-label="Enquire about this piece" aria-hidden={!showStickyBar}>
         <div className="mrs-container pdp-sticky__inner">
           <div className="pdp-sticky__item">
-            <SafeImage src={gallery[0]} alt="" width={44} height={44} className="pdp-sticky__thumb" />
+            <SafeImage
+              src={gallery[0]}
+              {...productThumbnailSources(gallery[0] ?? '', '44px')}
+              alt=""
+              width={44}
+              height={44}
+              className="pdp-sticky__thumb"
+            />
             <div className="pdp-sticky__text">
               <span className="pdp-sticky__name">{product.title}</span>
               <span className="pdp-sticky__price">{isPriceOnRequest ? 'Price on request' : formatInr(effectivePrice)}</span>

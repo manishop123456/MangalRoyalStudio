@@ -18,6 +18,7 @@ import {
   storefrontFetch,
 } from '../lib/storefront-data';
 import { SafeImage } from './SafeImage';
+import { productThumbnailSources } from '../lib/product-image-sources';
 import { hasCustomerSessionHint, setCustomerSessionHint } from '../lib/customer-messages';
 import { CHECKOUT_ENABLED } from '../lib/commerce-mode';
 import { productWhatsappMessage, whatsappHref } from '../lib/site-links';
@@ -429,6 +430,7 @@ export function StorefrontShell({ children }: { children: React.ReactNode }) {
                     >
                       <SafeImage
                         src={resolveProductImageUrl(item.imageUrl, API_ORIGIN)}
+                        {...productThumbnailSources(resolveProductImageUrl(item.imageUrl, API_ORIGIN), '76px')}
                         alt={item.title}
                         style={{
                           width: '76px',

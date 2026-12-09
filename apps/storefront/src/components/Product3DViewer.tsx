@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { friendlyThrown } from '../lib/customer-messages';
 import { SafeImage } from './SafeImage';
+import { productImageSources } from '../lib/product-image-sources';
 
 export interface Product3DViewerProps {
   modelUrl: string;
@@ -393,6 +394,7 @@ export default function Product3DViewer({
         {posterImageUrl ? (
           <SafeImage
             src={posterImageUrl}
+            {...productImageSources(posterImageUrl, '288px')}
             alt={productTitle}
             className="mx-auto mb-4 max-h-72 rounded object-contain"
           />
