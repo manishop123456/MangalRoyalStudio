@@ -6,7 +6,6 @@ import { useRouter } from 'next/navigation';
 import { resolveProductImageUrl, type JewelleryProductSpec } from '@mrs/shared';
 import {
   API_ORIGIN,
-  buildShopifyImageSrcSet,
   formatInr,
   formatProductPrice,
   PRODUCT_IMAGE_PLACEHOLDER,
@@ -14,6 +13,7 @@ import {
 } from '../lib/storefront-data';
 import { useStorefront } from './StorefrontShell';
 import { SafeImage } from './SafeImage';
+import { productImageSources } from '../lib/product-image-sources';
 import { CHECKOUT_ENABLED } from '../lib/commerce-mode';
 import { enquiryHref } from '../lib/site-links';
 import { HeartIcon } from './chrome/icons';
@@ -33,8 +33,9 @@ export function ProductCard({ product, priority = false }: { product: JewelleryP
   // Hover image: the product's own second photograph (gallery image 2), never another SKU's.
   const rawAltImg = resolveProductImageUrl(product.galleryImages?.[1] || product.altImageUrl, API_ORIGIN);
   const altImg = rawAltImg && rawAltImg !== rawMainImg ? withShopifyImageWidth(rawAltImg, 1200) : '';
-  const mainSrcSet = buildShopifyImageSrcSet(rawMainImg);
-  const altSrcSet = altImg ? buildShopifyImageSrcSet(rawAltImg) : undefined;
+  // Studio photos: .webp 1x, _zoom.webp 2x, .png src as SafeImage's fallback. Shopify: width srcSet + sizes.
+  const mainSources = productImageSources(rawMainImg, CARD_SIZES);
+  const altSources = altImg && rawAltImg ? productImageSources(rawAltImg, CARD_SIZES) : {};
 
   const isPriceOnRequest = Boolean(product.priceOnRequest || product.priceBreakup?.priceOnRequest);
   const canBuyOnline = CHECKOUT_ENABLED && !isPriceOnRequest;
@@ -52,8 +53,7 @@ export function ProductCard({ product, priority = false }: { product: JewelleryP
         <Link href={href} className="pc__media-link" tabIndex={-1} aria-hidden="true">
           <SafeImage
             src={withShopifyImageWidth(rawMainImg, 1200)}
-            srcSet={mainSrcSet}
-            sizes={mainSrcSet ? CARD_SIZES : undefined}
+            {...mainSources}
             alt=""
             width={600}
             height={600}
@@ -65,8 +65,7 @@ export function ProductCard({ product, priority = false }: { product: JewelleryP
           {altImg && (
             <SafeImage
               src={altImg}
-              srcSet={altSrcSet}
-              sizes={altSrcSet ? CARD_SIZES : undefined}
+              {...altSources}
               alt=""
               width={600}
               height={600}

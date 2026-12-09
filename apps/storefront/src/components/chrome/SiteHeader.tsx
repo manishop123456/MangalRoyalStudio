@@ -6,6 +6,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useStorefront } from '../StorefrontShell';
 import { SafeImage } from '../SafeImage';
 import { THEME_IMAGES } from '../../lib/storefront-data';
+import { productImageSources } from '../../lib/product-image-sources';
 import { CHECKOUT_ENABLED } from '../../lib/commerce-mode';
 import { CUSTOMIZE_HREF, whatsappHref } from '../../lib/site-links';
 import { BUSINESS_INFO } from '../../lib/business-info';
@@ -115,6 +116,7 @@ function MegaPanel({ cat, id, open }: { cat: NavCategory; id: string; open: bool
   const { products } = useStorefront();
   const shapes = shapeLinksFor(cat, products);
   const count = countByCategory(products).get(cat.handle) || 0;
+  const promoSrc = categoryTileImage(cat, products);
   return (
     <div id={id} className={`mrs-mega ${open ? 'is-open' : ''}`} role="region" aria-label={`${cat.label} menu`}>
       <div className={`mrs-mega__inner ${shapes.length ? 'has-shapes' : ''}`}>
@@ -125,7 +127,8 @@ function MegaPanel({ cat, id, open }: { cat: NavCategory; id: string; open: bool
         <Link href={`/collections/${cat.handle}`} className="mrs-mega__promo" tabIndex={open ? 0 : -1}>
           <span className="mrs-mega__promo-media">
             <SafeImage
-              src={categoryTileImage(cat, products)}
+              src={promoSrc}
+              {...productImageSources(promoSrc, '200px', [200, 400])}
               alt=""
               width={200}
               height={200}

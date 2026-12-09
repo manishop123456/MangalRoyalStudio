@@ -2,7 +2,8 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { SafeImage } from '../../../components/SafeImage';
-import { buildShopifyImageSrcSet, PRODUCT_IMAGE_PLACEHOLDER, withShopifyImageWidth } from '../../../lib/storefront-data';
+import { PRODUCT_IMAGE_PLACEHOLDER, withShopifyImageWidth } from '../../../lib/storefront-data';
+import { productImageSources, zoomVariantUrl } from '../../../lib/product-image-sources';
 import { ChevronLeftIcon, ChevronRightIcon, CloseIcon, HeartIcon, ZoomIcon } from '../../../components/chrome/icons';
 
 /**
@@ -53,7 +54,7 @@ export function ProductGallery({
           <button type="button" className="pdp-gallery__card mrs-shimmer" onClick={() => setLightbox(0)} aria-label={`Enlarge photograph 1 of ${images.length}`}>
             <SafeImage
               src={withShopifyImageWidth(images[0], 1600)}
-              {...galleryImageSources(images[0]!, '(min-width: 1024px) 58vw, 100vw')}
+              {...productImageSources(images[0]!, '(min-width: 1024px) 58vw, 100vw')}
               alt={title}
               width={800}
               height={800}
@@ -79,7 +80,7 @@ export function ProductGallery({
               >
                 <SafeImage
                   src={withShopifyImageWidth(src, 1000)}
-                  {...galleryImageSources(src, '(min-width: 1024px) 29vw, 50vw', [400, 800, 1200])}
+                  {...productImageSources(src, '(min-width: 1024px) 29vw, 50vw', [400, 800, 1200])}
                   alt={`${title} — view ${i + 2}`}
                   width={600}
                   height={600}
@@ -106,7 +107,7 @@ export function ProductGallery({
             >
               <SafeImage
                 src={withShopifyImageWidth(src, 1000)}
-                {...galleryImageSources(src, '100vw', [400, 800, 1200])}
+                {...productImageSources(src, '100vw', [400, 800, 1200])}
                 alt={i === 0 ? title : `${title} — view ${i + 1}`}
                 width={600}
                 height={600}
@@ -134,45 +135,6 @@ export function ProductGallery({
       )}
     </div>
   );
-}
-
-/**
- * Dedicated zoom file for a studio product photograph: `<name>.png` -> `<name>_zoom.webp` in the same folder
- * (long edge 1800px, Lanczos3 + unsharp mask). Null for any other URL (e.g. Shopify CDN), which zooms as is.
- */
-export function zoomVariantUrl(src: string): string | null {
-  if (!src || !src.includes('/product-images/')) return null;
-  const [path, query] = src.split('?');
-  if (!/\.png$/i.test(path!) || /_zoom\.[a-z]+$/i.test(path!)) return null;
-  return path!.replace(/\.png$/i, '_zoom.webp') + (query ? `?${query}` : '');
-}
-
-/**
- * Same-size WebP of a studio product photograph: `<name>.png` -> `<name>.webp` (800px, about 75% smaller).
- * Null for any other URL.
- */
-export function webpVariantUrl(src: string): string | null {
-  if (!src || !src.includes('/product-images/')) return null;
-  const [path, query] = src.split('?');
-  if (!/\.png$/i.test(path!) || /_zoom\.[a-z]+$/i.test(path!)) return null;
-  return path!.replace(/\.png$/i, '.webp') + (query ? `?${query}` : '');
-}
-
-/**
- * srcSet/sizes for a gallery photograph. Studio photographs: the 800px `.webp` as 1x and the `_zoom.webp` (the
- * lightbox file) as 2x for high-DPI screens; `src` stays the `.png`, which SafeImage retries if the chosen
- * srcSet candidate fails. Shopify CDN images keep their width-descriptor srcSet. Anything else gets no srcSet.
- */
-export function galleryImageSources(
-  src: string,
-  sizes: string,
-  shopifyWidths?: readonly number[]
-): { srcSet?: string; sizes?: string } {
-  const zoom = zoomVariantUrl(src);
-  const webp = webpVariantUrl(src);
-  if (zoom && webp && !/[\s,]/.test(src + zoom + webp)) return { srcSet: `${webp} 1x, ${zoom} 2x` };
-  const shopify = buildShopifyImageSrcSet(src, shopifyWidths);
-  return shopify ? { srcSet: shopify, sizes } : {};
 }
 
 /** Most the lightbox will magnify; it also never magnifies past the photograph's natural pixels. */
