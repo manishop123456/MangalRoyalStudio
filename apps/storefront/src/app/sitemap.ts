@@ -1,5 +1,6 @@
 import type { MetadataRoute } from 'next';
 import { getSiteUrl } from '../lib/site-url';
+import { PRODUCT_LINES } from '../lib/catalogue-nav';
 
 export const dynamic = 'force-dynamic';
 
@@ -47,6 +48,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${siteUrl}/collections/necklaces`, lastModified: now, changeFrequency: 'weekly', priority: 0.8 },
     { url: `${siteUrl}/collections/bracelets`, lastModified: now, changeFrequency: 'weekly', priority: 0.8 },
     { url: `${siteUrl}/collections/pendants`, lastModified: now, changeFrequency: 'weekly', priority: 0.8 },
+    ...PRODUCT_LINES.map((l) => ({ url: `${siteUrl}/collections/${l.handle}`, lastModified: now, changeFrequency: 'weekly' as const, priority: 0.7 })),
     { url: `${siteUrl}/about-us`, lastModified: now, changeFrequency: 'monthly', priority: 0.6 },
     { url: `${siteUrl}/contact`, lastModified: now, changeFrequency: 'monthly', priority: 0.7 },
   ];

@@ -88,7 +88,7 @@ export default function OrderTrackingPage() {
           marginBottom: '32px',
         }}
       >
-        {errorMessage ? <div role="alert" style={{ gridColumn: '1 / -1', color: '#991B1B', fontSize: '13px' }}>{errorMessage}</div> : null}
+        {errorMessage ? <div role="alert" style={{ gridColumn: '1 / -1', color: 'var(--mrs-error)', fontSize: '13px' }}>{errorMessage}</div> : null}
         <input
           type="text"
           required
@@ -108,7 +108,7 @@ export default function OrderTrackingPage() {
           type="submit"
           style={{
             padding: '12px 24px',
-            background: '#7D132A',
+            background: 'var(--mrs-burgundy)',
             color: '#FFFFFF',
             border: 0,
             fontSize: '12px',
@@ -134,7 +134,7 @@ export default function OrderTrackingPage() {
           }}
         >
           <div>
-            <div style={{ fontSize: '12px', color: '#7D132A', fontWeight: 600 }}>
+            <div style={{ fontSize: '12px', color: 'var(--mrs-burgundy)', fontWeight: 600 }}>
               ORDER #{trackingResult.orderNumber} • AWB: {trackingResult.awbCode}
             </div>
             <h2 style={{ fontFamily: 'var(--font-serif)', fontSize: '26px', margin: '4px 0' }}>
@@ -148,7 +148,7 @@ export default function OrderTrackingPage() {
             style={{
               alignSelf: 'flex-start',
               padding: '6px 14px',
-              background: '#7D132A',
+              background: 'var(--mrs-burgundy)',
               color: '#FFFFFF',
               fontSize: '11px',
               letterSpacing: '1px',
@@ -164,10 +164,10 @@ export default function OrderTrackingPage() {
               key={idx}
               style={{
                 paddingLeft: '16px',
-                borderLeft: '2px solid #7D132A',
+                borderLeft: '2px solid var(--mrs-burgundy)',
               }}
             >
-              <div style={{ fontSize: '12px', color: '#7D132A', fontWeight: 600 }}>
+              <div style={{ fontSize: '12px', color: 'var(--mrs-burgundy)', fontWeight: 600 }}>
                 {step.status} — {step.timestamp}
               </div>
               <div style={{ fontSize: '14px', fontWeight: 500 }}>{step.status}</div>

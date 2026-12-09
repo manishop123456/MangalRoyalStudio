@@ -98,7 +98,7 @@ export default function AboutUsPage() {
               style={{
                 display: 'inline-block',
                 padding: '14px 32px',
-                background: '#7D132A',
+                background: 'var(--mrs-burgundy)',
                 color: '#FFFFFF',
                 fontSize: '12px',
                 fontWeight: 600,
@@ -172,7 +172,7 @@ export default function AboutUsPage() {
               style={{
                 margin: 0,
                 paddingLeft: '16px',
-                borderLeft: '3px solid #7D132A',
+                borderLeft: '3px solid var(--mrs-burgundy)',
                 fontFamily: 'var(--font-serif)',
                 fontSize: '20px',
                 fontStyle: 'italic',
@@ -187,7 +187,7 @@ export default function AboutUsPage() {
       </section>
 
       {/* 3. OUR CORE VALUES */}
-      <section style={{ background: '#7D132A', color: '#FFFFFF', padding: '72px clamp(16px, 4vw, 36px)' }}>
+      <section style={{ background: 'var(--mrs-burgundy)', color: '#FFFFFF', padding: '72px clamp(16px, 4vw, 36px)' }}>
         <div style={{ maxWidth: '1280px', margin: '0 auto' }}>
           <div style={{ textAlign: 'center', marginBottom: '44px' }}>
             <p
@@ -282,7 +282,7 @@ export default function AboutUsPage() {
                       fontSize: '11px',
                       fontWeight: 600,
                       letterSpacing: '1.2px',
-                      color: '#7D132A',
+                      color: 'var(--mrs-burgundy)',
                       padding: '6px 14px',
                       background: '#F8E1CF',
                     }}
@@ -326,7 +326,7 @@ export default function AboutUsPage() {
                       fontSize: '11px',
                       fontWeight: 600,
                       letterSpacing: '1.2px',
-                      color: '#7D132A',
+                      color: 'var(--mrs-burgundy)',
                       padding: '6px 14px',
                       background: '#F8E1CF',
                     }}
@@ -341,7 +341,7 @@ export default function AboutUsPage() {
       </section>
 
       {/* 5. BRAND PROMISE */}
-      <section style={{ background: '#7D132A', color: '#FFFFFF', padding: '72px clamp(16px, 4vw, 36px)' }}>
+      <section style={{ background: 'var(--mrs-burgundy)', color: '#FFFFFF', padding: '72px clamp(16px, 4vw, 36px)' }}>
         <div
           style={{
             maxWidth: '1140px',
@@ -388,7 +388,7 @@ export default function AboutUsPage() {
                 display: 'inline-block',
                 padding: '14px 32px',
                 background: '#F8E1CF',
-                color: '#7D132A',
+                color: 'var(--mrs-burgundy)',
                 fontSize: '12px',
                 fontWeight: 600,
                 letterSpacing: '1.2px',

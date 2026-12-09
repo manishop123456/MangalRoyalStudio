@@ -1,0 +1,85 @@
+/* ============================================================================
+   MANGAL ROYAL STUDIO — DESIGN TOKENS (single source of truth)
+   Every colour used by the storefront is defined here and nowhere else. Components reference these
+   variables; no raw burgundy hex value may appear outside this file.
+   ============================================================================ */
+:root {
+  /* Brand colour — exactly two burgundies */
+  --mrs-burgundy: #7D132A;       /* primary: headings, filled CTAs */
+  --mrs-burgundy-dark: #5E0E20;  /* hover / pressed / deep surfaces / footer */
+  --mrs-gold: #C9A227;           /* accents, hairlines, icon strokes, eyebrows */
+  --mrs-peach: #F8E1CF;          /* section bands, spec-card headers */
+  --mrs-peach-warm: #FBE8DB;     /* alternate warm band */
+  --mrs-card-bg: #F6F3F1;        /* product image backing, card surfaces */
+  --mrs-border: #E6E0DE;         /* hairlines, dividers, card borders */
+  --mrs-ink: #190303;            /* primary text */
+  --mrs-charcoal: #2D2021;       /* headings */
+  --mrs-body: #3E3E3E;           /* body text */
+  --mrs-muted: #6B5B5B;          /* secondary text */
+  --mrs-white: #FFFFFF;
+  /* Form-error state (not a brand colour) */
+  --mrs-error: #991B1B;
+
+  /* Fonts. Begum / Gotham / Battlemade are named first so they are used wherever they are installed; the
+     next/font variables (set on <html> in layout.tsx) are the self-hosted, latin-subset web fallbacks. */
+  --font-serif: 'Begum', var(--font-cormorant, 'Cormorant Garamond'), Georgia, serif;
+  --font-sans: 'Gotham', var(--font-inter, 'Inter'), -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-script: 'Battlemade', var(--font-great-vibes, 'Great Vibes'), cursive;
+  --font-pdp-sans: var(--font-dm-sans, 'DM Sans'), -apple-system, BlinkMacSystemFont, sans-serif;
+
+  /* Radii */
+  --r-sm: 4px;
+  --r-md: 8px;
+  --r-lg: 12px;
+
+  /* Shadows */
+  --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.06);
+  --shadow-hover: 0 8px 24px rgba(125, 19, 42, 0.1);
+
+  /* Spacing scale */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 64px;
+  --space-9: 96px;
+
+  /* Layout */
+  --container-max: 1440px;
+  --gutter: 24px;
+  --section-pad: 64px;
+  --header-h: 56px;
+  --announce-h: 40px;
+
+  /* Type scale (mobile values; desktop overrides below) */
+  --fs-h1: 24px;
+  --fs-h2: 28px;
+  --fs-h3: 13px;
+  --fs-body: 15px;
+  --fs-eyebrow: 12px;
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.22, 0.61, 0.36, 1);
+  --dur-fast: 180ms;
+  --dur-base: 240ms;
+}
+
+@media (min-width: 1024px) {
+  :root {
+    --gutter: 48px;
+    --section-pad: 96px;
+    --fs-h1: 32px;
+    --fs-h2: 40px;
+    --fs-h3: 14px;
+    --fs-body: 16px;
+  }
+}
+
+@media (min-width: 1100px) {
+  :root {
+    --header-h: 88px;
+  }
+}

@@ -223,6 +223,12 @@ export interface JewelleryProductSpec {
   metalType: MetalType;
   metalPurity: MetalPurity;
   metalColor: 'YELLOW_GOLD' | 'ROSE_GOLD' | 'WHITE_GOLD' | 'TWO_TONE' | 'PLATINUM' | 'SILVER';
+  /**
+   * True only when metalType / metalPurity / metalColor come from a stored jewellery specification. When false
+   * or absent, those fields are placeholder defaults (e.g. YELLOW_GOLD / 18K) and must not be shown to
+   * customers as facts.
+   */
+  specificationVerified?: boolean;
   ringSize?: string;
   grossWeightGrams: string;
   netMetalWeightGrams: string;
@@ -256,6 +262,39 @@ export interface JewelleryProductSpec {
   rateCardLabel?: string;
   rateCardUpdatedAt?: string;
   updatedAt: string;
+  /**
+   * Workbook facts for this piece (ProductPricingSpec), present only on product detail and only when the
+   * product's pricingSpecSku matches exactly one workbook row. Read-only facts: never used to compute a price.
+   */
+  pricingSpec?: ProductPricingSpecFacts | null;
+}
+
+/** One diamond group from the product workbook. Every field is optional: only what the workbook states. */
+export interface PricingSpecDiamond {
+  shape?: string;
+  quality?: string;
+  sieve?: string;
+  pieces?: number;
+  carat?: string;
+}
+
+/** Read-only workbook facts for a product (see ProductPricingSpec). Absent fields are unknown, not zero. */
+export interface ProductPricingSpecFacts {
+  skuTag: string;
+  metalType?: string;
+  metalPurity?: string;
+  metalColor?: string;
+  ringSize?: string;
+  grossWeightG?: string;
+  netWeightG?: string;
+  diamondTotalCarat?: string;
+  makingChargeMode?: string;
+  makingChargeValue?: string;
+  wastageMode?: string;
+  wastagePercent?: string;
+  certificationFeeInr?: string;
+  hallmarked?: boolean;
+  diamonds: PricingSpecDiamond[];
 }
 
 export interface PricingFormulaRule {

@@ -6,7 +6,6 @@ import { useRouter } from 'next/navigation';
 import { resolveProductImageUrl, type JewelleryProductSpec } from '@mrs/shared';
 import {
   API_ORIGIN,
-  buildShopifyImageSrcSet,
   formatInr,
   formatProductPrice,
   PRODUCT_IMAGE_PLACEHOLDER,
@@ -14,155 +13,123 @@ import {
 } from '../lib/storefront-data';
 import { useStorefront } from './StorefrontShell';
 import { SafeImage } from './SafeImage';
+import { productImageSources } from '../lib/product-image-sources';
+import { CHECKOUT_ENABLED } from '../lib/commerce-mode';
+import { enquiryHref } from '../lib/site-links';
+import { HeartIcon } from './chrome/icons';
 
-export function ProductCard({
-  product,
-  customBadge,
-  priority = false,
-}: {
-  product: JewelleryProductSpec;
-  customBadge?: string;
-  priority?: boolean;
-}) {
+const CARD_SIZES = '(min-width: 1440px) 320px, (min-width: 1024px) 25vw, (min-width: 768px) 33vw, 50vw';
+
+/**
+ * The one product card used everywhere (homepage, collections, search, wishlist, related pieces).
+ * No metal swatches, carat figures or certificate numbers: the catalogue has no verified data for them.
+ */
+export function ProductCard({ product, priority = false }: { product: JewelleryProductSpec; priority?: boolean }) {
   const router = useRouter();
   const { addToCart, wishlistHandles, toggleWishlist } = useStorefront();
   const isWished = wishlistHandles.includes(product.handle);
 
   const rawMainImg = resolveProductImageUrl(product.imageUrl, API_ORIGIN) || PRODUCT_IMAGE_PLACEHOLDER;
-  const rawAltImg = resolveProductImageUrl(product.altImageUrl, API_ORIGIN);
-  const mainImg = withShopifyImageWidth(rawMainImg, 1200);
-  const mainSrcSet = buildShopifyImageSrcSet(rawMainImg);
-  const altImg = rawAltImg ? withShopifyImageWidth(rawAltImg, 1200) : '';
-  const altSrcSet = rawAltImg ? buildShopifyImageSrcSet(rawAltImg) : undefined;
-  const cardSizes = '(min-width: 1200px) 320px, (min-width: 750px) 33vw, 50vw';
+  // Hover image: the product's own second photograph (gallery image 2), never another SKU's.
+  const rawAltImg = resolveProductImageUrl(product.galleryImages?.[1] || product.altImageUrl, API_ORIGIN);
+  const altImg = rawAltImg && rawAltImg !== rawMainImg ? withShopifyImageWidth(rawAltImg, 1200) : '';
+  // Studio photos: .webp 1x, _zoom.webp 2x, .png src as SafeImage's fallback. Shopify: width srcSet + sizes.
+  const mainSources = productImageSources(rawMainImg, CARD_SIZES);
+  const altSources = altImg && rawAltImg ? productImageSources(rawAltImg, CARD_SIZES) : {};
+
   const isPriceOnRequest = Boolean(product.priceOnRequest || product.priceBreakup?.priceOnRequest);
-  const displayPrice = formatProductPrice(product);
+  const canBuyOnline = CHECKOUT_ENABLED && !isPriceOnRequest;
+  const displayPrice = canBuyOnline ? formatProductPrice(product) : 'Price on request';
   const effectiveNumericPrice = Number(
-    product.priceBreakup?.finalProposedPriceInr ||
-      product.effectivePriceInr ||
-      product.currentShopifyPriceInr
+    product.priceBreakup?.finalProposedPriceInr || product.effectivePriceInr || product.currentShopifyPriceInr
   );
   const hasCompare =
-    !isPriceOnRequest &&
-    product.compareAtPriceInr &&
-    Number(product.compareAtPriceInr) > effectiveNumericPrice;
+    canBuyOnline && product.compareAtPriceInr && Number(product.compareAtPriceInr) > effectiveNumericPrice;
+  const href = `/products/${product.handle}`;
 
   return (
-    <div className="pc-card">
-      <Link href={`/products/${product.handle}`} className="pc-card__media">
-        <SafeImage
-          src={mainImg}
-          srcSet={mainSrcSet}
-          sizes={mainSrcSet ? cardSizes : undefined}
-          alt={product.title}
-          className={`pc-card__img pc-card__img--main ${altImg ? 'pc-has-alt' : ''}`}
-          loading={priority ? 'eager' : 'lazy'}
-          fetchPriority={priority ? 'high' : undefined}
-          decoding="async"
-        />
-        {altImg && (
+    <article className="pc">
+      <div className="pc__media mrs-shimmer">
+        <Link href={href} className="pc__media-link" tabIndex={-1} aria-hidden="true">
           <SafeImage
-            src={altImg}
-            srcSet={altSrcSet}
-            sizes={altSrcSet ? cardSizes : undefined}
+            src={withShopifyImageWidth(rawMainImg, 1200)}
+            {...mainSources}
             alt=""
-            aria-hidden="true"
-            hideOnError
-            className="pc-card__img pc-card__img--alt"
-            loading="lazy"
+            width={600}
+            height={600}
+            className={`pc__img pc__img--main ${altImg ? 'has-alt' : ''}`}
+            loading={priority ? 'eager' : 'lazy'}
+            fetchPriority={priority ? 'high' : undefined}
             decoding="async"
           />
-        )}
-        {(customBadge || product.isFeaturedBestseller) && (
-          <div className="pc-card__badges">
-            <span className="pc-badge">{customBadge || 'BEST SELLER'}</span>
-          </div>
-        )}
-      </Link>
-
-      <div className="pc-card__info">
-        <Link href={`/products/${product.handle}`} className="pc-card__title">
-          {product.title}
+          {altImg && (
+            <SafeImage
+              src={altImg}
+              {...altSources}
+              alt=""
+              width={600}
+              height={600}
+              hideOnError
+              className="pc__img pc__img--alt"
+              loading="lazy"
+              decoding="async"
+            />
+          )}
         </Link>
-
-        <div className="pc-card__meta">
-          <div className="pc-card__price">
-            <span className="pc-price">{displayPrice}</span>
-            {hasCompare && (
-              <s className="pc-price pc-price--compare">
-                {formatInr(product.compareAtPriceInr)}
-              </s>
-            )}
-          </div>
-
-          <div className="pc-card__actions">
-            {!isPriceOnRequest && (
-              <button
-                type="button"
-                className="pc-icon-btn"
-                onClick={() => addToCart(product)}
-                aria-label="Add to cart"
-                title="Add to Bag"
-              >
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.3"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <path d="M2.6 4.9h2.1l1.4 9.6a1.6 1.6 0 0 0 1.6 1.4h8.9a1.6 1.6 0 0 0 1.6-1.3l1.2-6.5H6.1" />
-                  <circle cx="9.3" cy="19.3" r="1.5" />
-                  <circle cx="17.3" cy="19.3" r="1.5" />
-                  <path d="M9.7 11.2h6.4" />
-                </svg>
-              </button>
-            )}
-
-            <button
-              type="button"
-              className={`pc-icon-btn pc-wish ${isWished ? 'is-active' : ''}`}
-              onClick={() => toggleWishlist(product.handle)}
-              aria-pressed={isWished}
-              aria-label="Add to wishlist"
-              title="Save to Wishlist"
-            >
-              <svg viewBox="0 0 24 24">
-                <path
-                  className="pc-heart-line"
-                  d="M12 20.6 4.3 13a4.7 4.7 0 0 1 0-6.7 4.7 4.7 0 0 1 6.7 0l1 1 1-1a4.7 4.7 0 0 1 6.7 0 4.7 4.7 0 0 1 0 6.7Z"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.3"
-                  strokeLinejoin="round"
-                />
-                <path
-                  className="pc-heart-fill"
-                  d="M12 20.6 4.3 13a4.7 4.7 0 0 1 0-6.7 4.7 4.7 0 0 1 6.7 0l1 1 1-1a4.7 4.7 0 0 1 6.7 0 4.7 4.7 0 0 1 0 6.7Z"
-                  fill="currentColor"
-                />
-              </svg>
-            </button>
-          </div>
-        </div>
-
+        {product.isFeaturedBestseller && <span className="pc__label">Best Seller</span>}
         <button
           type="button"
-          className="pc-buy"
-          onClick={() => {
-            if (isPriceOnRequest) {
-              router.push(`/products/${product.handle}`);
-              return;
-            }
-            addToCart(product, { openDrawer: false });
-            router.push('/checkout');
-          }}
+          className={`pc__wish ${isWished ? 'is-active' : ''}`}
+          onClick={() => toggleWishlist(product.handle)}
+          aria-pressed={isWished}
+          aria-label={isWished ? `Remove ${product.title} from wishlist` : `Save ${product.title} to wishlist`}
         >
-          {isPriceOnRequest ? 'Price on Request — Inquire' : 'Buy Now'}
+          <span className="pc__wish-dot">
+            <HeartIcon size={18} filled={isWished} />
+          </span>
         </button>
+      </div>
+
+      <div className="pc__body">
+        <p className="pc__price">
+          {displayPrice}
+          {hasCompare && <s className="pc__compare">{formatInr(product.compareAtPriceInr)}</s>}
+        </p>
+        <h3 className="pc__title">
+          <Link href={href}>{product.title}</Link>
+        </h3>
+        {canBuyOnline ? (
+          <button
+            type="button"
+            className="pc__cta"
+            onClick={() => {
+              addToCart(product, { openDrawer: false });
+              router.push('/checkout');
+            }}
+          >
+            Buy Now
+          </button>
+        ) : (
+          <Link href={enquiryHref(product.sku)} className="pc__cta" aria-label={`Enquire about ${product.title}`}>
+            Enquire
+          </Link>
+        )}
+      </div>
+    </article>
+  );
+}
+
+/** Loading placeholder with the same footprint as a card (prevents layout shift when the grid fills). */
+export function ProductCardSkeleton() {
+  return (
+    <div className="pc pc--skeleton" aria-hidden="true">
+      <div className="pc__media mrs-shimmer" />
+      <div className="pc__body">
+        <span className="pc-skel-line mrs-shimmer" style={{ width: '45%' }} />
+        <span className="pc-skel-line mrs-shimmer" style={{ width: '90%' }} />
+        <span className="pc-skel-line mrs-shimmer" style={{ width: '70%' }} />
+        <span className="pc-skel-cta mrs-shimmer" />
       </div>
     </div>
   );
 }
-

@@ -14,6 +14,8 @@ export const BUSINESS_INFO = {
     email: 'panavjain006@gmail.com',
     phone: '7043197111',
   },
+  /** Return & exchange window in calendar days. Read by the Returns policy AND the product-page trust badge. */
+  returnWindowDays: 7,
   effectiveDate: '26 November 2026',
   version: '1.0',
   jurisdiction: 'Mumbai, Maharashtra',

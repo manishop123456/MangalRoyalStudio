@@ -20,12 +20,34 @@ const rawInternalOrigin =
 const internalApiOrigin = rawInternalOrigin.replace(/\/$/, '');
 const useInternalApiRewrite = normalizedStorefrontApiUrl.startsWith('/');
 
+// Catalogue & Studio Enquiry mode (same flag as src/lib/commerce-mode.ts). While prices are not live, the
+// price-band collections have nothing honest to show, so they redirect (temporarily) to the full catalogue.
+const checkoutEnabled = process.env.NEXT_PUBLIC_ONLINE_CHECKOUT_ENABLED === 'true';
+// Canonical handles used by the storefront code, plus the short forms customers/links also use.
+const PRICE_BAND_COLLECTION_HANDLES = [
+  'under-15k',
+  '15k-to-25k',
+  '25k-to-50k',
+  '50k-and-above',
+  '15k-25k',
+  '25k-50k',
+  'above-50k',
+];
+
 const nextConfig: NextConfig = {
   // Optional separate build directory (e.g. verification builds next to a running `next dev`). Default unchanged.
   distDir: process.env.NEXT_DIST_DIR || '.next',
   reactStrictMode: true,
   env: {
     NEXT_PUBLIC_API_BASE_URL: normalizedStorefrontApiUrl,
+  },
+  async redirects() {
+    if (checkoutEnabled) return [];
+    return PRICE_BAND_COLLECTION_HANDLES.map((handle) => ({
+      source: `/collections/${handle}`,
+      destination: '/collections/all',
+      permanent: false,
+    }));
   },
   async rewrites() {
     return useInternalApiRewrite

@@ -6,6 +6,7 @@ import type { CustomerDesignRecord } from '@mrs/shared';
 import { API_BASE_URL, formatInr, storefrontFetch } from '../../../lib/storefront-data';
 import { useStorefront } from '../../../components/StorefrontShell';
 import { CustomerFacingError, friendlyApiError, friendlyThrown } from '../../../lib/customer-messages';
+import { CUSTOMIZE_HREF } from '../../../lib/site-links';
 
 export default function AccountDesignsPage() {
   const { customer, products, addToCart } = useStorefront();
@@ -135,8 +136,8 @@ export default function AccountDesignsPage() {
             href="/account/orders"
             style={{
               padding: '10px 18px',
-              border: '1px solid #7D132A',
-              color: '#7D132A',
+              border: '1px solid var(--mrs-burgundy)',
+              color: 'var(--mrs-burgundy)',
               fontSize: '12px',
               letterSpacing: '1px',
               textTransform: 'uppercase',
@@ -145,10 +146,10 @@ export default function AccountDesignsPage() {
             Order History
           </Link>
           <Link
-            href="/customize/MRS-RNG-1001"
+            href={CUSTOMIZE_HREF}
             style={{
               padding: '10px 18px',
-              background: '#7D132A',
+              background: 'var(--mrs-burgundy)',
               color: '#FFFFFF',
               fontSize: '12px',
               letterSpacing: '1px',
@@ -173,7 +174,7 @@ export default function AccountDesignsPage() {
             style={{
               display: 'inline-block',
               padding: '12px 28px',
-              background: '#7D132A',
+              background: 'var(--mrs-burgundy)',
               color: '#FFFFFF',
               fontSize: '12px',
               letterSpacing: '1.2px',
@@ -196,7 +197,7 @@ export default function AccountDesignsPage() {
                 padding: '12px 16px',
                 background: '#FDECEC',
                 border: '1px solid #F5C2C7',
-                color: '#A61B2B',
+                color: 'var(--mrs-error)',
                 marginBottom: '16px',
                 fontSize: '13px',
               }}
@@ -226,14 +227,14 @@ export default function AccountDesignsPage() {
                 No saved bespoke designs yet
               </h2>
               <p style={{ color: '#6B5B5B', fontSize: '14px', marginBottom: '20px' }}>
-                Open our Bespoke Customizer to configure metal purity, diamond quality, and engraving.
+                Book a studio consultation to design a bespoke piece — metal purity, diamond quality, and engraving.
               </p>
               <Link
-                href="/customize/MRS-RNG-1001"
+                href={CUSTOMIZE_HREF}
                 style={{
                   display: 'inline-block',
                   padding: '12px 28px',
-                  background: '#7D132A',
+                  background: 'var(--mrs-burgundy)',
                   color: '#FFFFFF',
                   fontSize: '12px',
                   letterSpacing: '1.2px',
@@ -265,7 +266,7 @@ export default function AccountDesignsPage() {
                   }}
                 >
                   <div>
-                    <div style={{ fontSize: '11px', color: '#7D132A', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.8px' }}>
+                    <div style={{ fontSize: '11px', color: 'var(--mrs-burgundy)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.8px' }}>
                       {design.productSku}
                     </div>
                     <h2 style={{ fontFamily: 'var(--font-serif)', fontSize: '22px', margin: '4px 0' }}>
@@ -292,7 +293,7 @@ export default function AccountDesignsPage() {
                       style={{
                         flex: 1,
                         padding: '9px 12px',
-                        background: '#7D132A',
+                        background: 'var(--mrs-burgundy)',
                         color: '#FFFFFF',
                         border: 0,
                         fontSize: '11.5px',
@@ -308,8 +309,8 @@ export default function AccountDesignsPage() {
                       href={`/customize/${encodeURIComponent(design.productHandle || design.productSku)}?designId=${encodeURIComponent(design.id)}`}
                       style={{
                         padding: '9px 12px',
-                        border: '1px solid #7D132A',
-                        color: '#7D132A',
+                        border: '1px solid var(--mrs-burgundy)',
+                        color: 'var(--mrs-burgundy)',
                         fontSize: '11.5px',
                         fontWeight: 600,
                         textTransform: 'uppercase',
@@ -339,7 +340,7 @@ export default function AccountDesignsPage() {
                         padding: '9px 10px',
                         border: '1px solid #F5C2C7',
                         background: '#FDECEC',
-                        color: '#A61B2B',
+                        color: 'var(--mrs-error)',
                         fontSize: '11.5px',
                         cursor: 'pointer',
                       }}

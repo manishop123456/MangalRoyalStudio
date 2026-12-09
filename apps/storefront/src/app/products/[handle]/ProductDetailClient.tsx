@@ -1,0 +1,681 @@
+'use client';
+
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
+import Link from 'next/link';
+import { SafeImage } from '../../../components/SafeImage';
+import {
+  resolveProductImageUrl,
+  type CustomizationProfileRecord,
+  type JewelleryProductSpec,
+  type MetalPurity,
+  type ProductCustomizationAssignmentRecord,
+  type ProductModelAssetRecord,
+} from '@mrs/shared';
+import {
+  API_BASE_URL,
+  API_ORIGIN,
+  computeLiveProductBreakup,
+  formatInr,
+  PRODUCT_IMAGE_PLACEHOLDER,
+  storefrontFetch,
+} from '../../../lib/storefront-data';
+import { CustomerFacingError, friendlyApiError } from '../../../lib/customer-messages';
+import { useStorefront } from '../../../components/StorefrontShell';
+import { ProductCard } from '../../../components/ProductCard';
+import { CHECKOUT_ENABLED } from '../../../lib/commerce-mode';
+import { BUSINESS_INFO } from '../../../lib/business-info';
+import { enquiryHref, productWhatsappMessage, whatsappHref } from '../../../lib/site-links';
+import { UNVERIFIED_SPEC_NOTE, verifiedSpecRows } from '../../../lib/product-specs';
+import { categoryHandleOf } from '../../../lib/catalogue-nav';
+import { productThumbnailSources } from '../../../lib/product-image-sources';
+import ProductCustomizer from '../../../components/ProductCustomizer';
+import { PricingSpecSection } from './PricingSpecSection';
+import { ProductGallery } from './ProductGallery';
+import {
+  CheckIcon,
+  CopyIcon,
+  DiamondLineIcon,
+  HallmarkLineIcon,
+  PhoneIcon,
+  ReturnLineIcon,
+  WhatsAppIcon,
+} from '../../../components/chrome/icons';
+
+const Product3DViewer = dynamic(() => import('../../../components/Product3DViewer'), { ssr: false });
+
+const RING_SIZES = ['10', '11', '12', '13', '14', '15', '16', '17', '18'];
+const PHONE_DISPLAY = BUSINESS_INFO.supportPhone.replace(/^(\d{5})(\d{5})$/, '$1 $2');
+
+/**
+ * `initialProduct` is resolved on the server (page.tsx), so the first HTML response already contains the real
+ * product instead of a not-found placeholder. Once the client catalogue loads, its copy of the same product is
+ * used (same public API data).
+ */
+export default function ProductDetailClient({
+  initialProduct = null,
+}: {
+  initialProduct?: JewelleryProductSpec | null;
+}) {
+  const params = useParams<{ handle: string }>();
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const designIdParam = searchParams.get('designId');
+  const handle = decodeURIComponent(String(params?.handle || '')).toLowerCase();
+  const { products, productsLoading, addToCart, wishlistHandles, toggleWishlist, customer } = useStorefront();
+
+  const matchedProduct = useMemo(() => {
+    const matches = (p: JewelleryProductSpec) => p.handle.toLowerCase() === handle || p.sku.toLowerCase() === handle;
+    return products.find(matches) || (initialProduct && matches(initialProduct) ? initialProduct : null);
+  }, [products, handle, initialProduct]);
+  const product = matchedProduct;
+  // Workbook specifications come only with the server's product detail (never with the catalogue list).
+  const pricingSpec = initialProduct && product && initialProduct.sku === product.sku ? initialProduct.pricingSpec ?? null : null;
+
+  const [selectedPurity, setSelectedPurity] = useState<MetalPurity>(product?.metalPurity || '18K');
+  const [selectedColor, setSelectedColor] = useState<string>(
+    (product?.metalColor || 'YELLOW_GOLD').replace('_', ' ')
+  );
+  const [selectedRingSize, setSelectedRingSize] = useState<string>(product?.ringSize || '12');
+
+  // Reset selections only when the product itself changes (not when the server copy is swapped for the
+  // identical catalogue copy, which would discard a choice made before the catalogue loaded).
+  const matchedSku = matchedProduct?.sku;
+  useEffect(() => {
+    if (!matchedProduct) return;
+    setSelectedPurity(matchedProduct.metalPurity);
+    setSelectedColor(matchedProduct.metalColor.replace('_', ' '));
+    setSelectedRingSize(matchedProduct.ringSize || '12');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [matchedSku]);
+  const [pincode, setPincode] = useState<string>('');
+  // No courier serviceability API is wired up, so the checker validates format only and never names a courier
+  // or promises a timeline.
+  const [pincodeMessage, setPincodeMessage] = useState<string>('Secure, tracked delivery across India.');
+  const [skuCopied, setSkuCopied] = useState(false);
+  const [mediaMode, setMediaMode] = useState<'GALLERY' | '3D'>('GALLERY');
+  const [customConfig, setCustomConfig] = useState<{
+    eligible: boolean;
+    profile: CustomizationProfileRecord | null;
+    assignment: ProductCustomizationAssignmentRecord | null;
+    modelAsset: ProductModelAssetRecord | null;
+  } | null>(null);
+  const [customMode, setCustomMode] = useState<boolean>(Boolean(designIdParam));
+  const [prefillDesign, setPrefillDesign] = useState<{
+    id: string;
+    name: string;
+    selections: Record<string, string>;
+  } | null>(null);
+  const [activeMetalSwatchHex, setActiveMetalSwatchHex] = useState<string | undefined>(undefined);
+  const ctaRef = useRef<HTMLDivElement>(null);
+  const [showStickyBar, setShowStickyBar] = useState(false);
+
+  useEffect(() => {
+    if (!product?.sku) return;
+    let cancelled = false;
+    fetch(`${API_BASE_URL}/public/products/${encodeURIComponent(product.sku)}/customization`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!cancelled && data) {
+          setCustomConfig({
+            eligible: Boolean(data.eligible),
+            profile: data.profile ?? null,
+            assignment: data.assignment ?? null,
+            modelAsset: data.modelAsset ?? null,
+          });
+          if (data.eligible && data.profile) {
+            setCustomMode(true);
+          }
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [product?.sku]);
+
+  useEffect(() => {
+    if (!designIdParam || !customer) return;
+    let cancelled = false;
+    storefrontFetch(`${API_BASE_URL}/customer/designs/${encodeURIComponent(designIdParam)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!cancelled && data?.design) {
+          setPrefillDesign({
+            id: data.design.id,
+            name: data.design.name,
+            selections: data.design.selections || {},
+          });
+          setCustomMode(true);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [designIdParam, customer]);
+
+  // Sticky enquiry bar: shown once the main CTAs have scrolled up out of view.
+  const hasProduct = Boolean(product);
+  useEffect(() => {
+    const el = ctaRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver(([entry]) => {
+      setShowStickyBar(!entry.isIntersecting && entry.boundingClientRect.top < 0);
+    });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [hasProduct]);
+  useEffect(() => {
+    document.body.classList.toggle('has-sticky-bar', showStickyBar);
+    return () => document.body.classList.remove('has-sticky-bar');
+  }, [showStickyBar]);
+
+  const gallery = useMemo(() => {
+    if (!product) return [];
+    if (product.galleryImages && product.galleryImages.length > 0) {
+      return product.galleryImages.map((u) => resolveProductImageUrl(u, API_ORIGIN));
+    }
+    const fallbackImgs = [
+      resolveProductImageUrl(product.imageUrl, API_ORIGIN),
+      resolveProductImageUrl(product.altImageUrl, API_ORIGIN),
+    ].filter(Boolean);
+    return fallbackImgs.length > 0 ? fallbackImgs : [PRODUCT_IMAGE_PLACEHOLDER];
+  }, [product]);
+
+  const supportedPurities = useMemo<MetalPurity[]>(() => {
+    if (!product) return [];
+    if (product.variants && product.variants.length > 0) {
+      return Array.from(new Set(product.variants.map((v) => v.metalPurity)));
+    }
+    return [product.metalPurity];
+  }, [product]);
+
+  const supportedColors = useMemo<string[]>(() => {
+    if (!product) return [];
+    if (product.variants && product.variants.length > 0) {
+      return Array.from(new Set(product.variants.map((v) => v.metalColor.replace('_', ' '))));
+    }
+    return [product.metalColor.replace('_', ' ')];
+  }, [product]);
+
+  const breakup = useMemo(
+    () => (product ? computeLiveProductBreakup(product, selectedPurity) : null),
+    [product, selectedPurity]
+  );
+
+  const isPriceOnRequest = Boolean(breakup?.priceOnRequest);
+  // Add-to-bag / Buy-now only when online checkout is live AND the piece has an approved price.
+  const canBuyOnline = CHECKOUT_ENABLED && !isPriceOnRequest;
+  const effectivePrice =
+    !product || !breakup || isPriceOnRequest
+      ? 0
+      : Number(breakup.finalProposedPriceInr || product.currentShopifyPriceInr);
+
+  const isWished = product ? wishlistHandles.includes(product.handle) : false;
+  // "Pairs beautifully with": up to 4 other ACTIVE pieces from the same category. (Catalogue pieces are made to
+  // order and carry inventoryQuantity 0, so stock is not used as a filter.)
+  const relatedProducts = useMemo(() => {
+    if (!product) return [];
+    return products
+      .filter(
+        (p) =>
+          p.sku !== product.sku &&
+          p.category === product.category &&
+          (p.status === undefined || p.status === 'ACTIVE')
+      )
+      .slice(0, 4);
+  }, [product, products]);
+
+  // Only reachable without a server-resolved product (e.g. the API was briefly unreachable during SSR): wait for
+  // the client catalogue rather than claiming the piece does not exist.
+  if (!product && productsLoading) {
+    return (
+      <div className="mrs-section-pad pdp-status" aria-busy="true">
+        Loading this piece…
+      </div>
+    );
+  }
+
+  if (!matchedProduct || !product || !breakup) {
+    return (
+      <div className="mrs-section-pad pdp-status">
+        <h1 className="mrs-h2">Creation Not Found</h1>
+        <p>We could not locate a jewellery piece matching &ldquo;{handle}&rdquo;.</p>
+        <Link href="/collections/all" className="mrs-btn mrs-btn--primary">
+          Browse all jewellery
+        </Link>
+      </div>
+    );
+  }
+
+  const categoryHandle = categoryHandleOf(product);
+  const isRing = product.category === 'Rings' || product.category === 'Solitaires';
+  // Ring sizes are offered only for rings that carry a stored size (no active ring has one today).
+  const showRingSizes = isRing && Boolean(product.ringSize);
+  const specRows = verifiedSpecRows(product);
+  const waLink = whatsappHref(productWhatsappMessage(product.title, product.sku));
+  const showCustomizer = Boolean(customMode && customConfig?.eligible && customConfig.profile);
+
+  const copySku = async () => {
+    try {
+      await navigator.clipboard.writeText(product.sku);
+      setSkuCopied(true);
+      setTimeout(() => setSkuCopied(false), 2000);
+    } catch {
+      // Clipboard unavailable (e.g. insecure context): the SKU stays visible to copy by hand.
+    }
+  };
+
+  const addCurrentToBag = (openDrawer = true) =>
+    addToCart(product, {
+      metalPurity: selectedPurity,
+      metalColor: selectedColor,
+      ringSize: selectedRingSize,
+      unitPriceInr: effectivePrice,
+      openDrawer,
+    });
+
+  const optionButton = (active: boolean) => `pdp-option ${active ? 'is-active' : ''}`;
+
+  return (
+    <div className="pdp">
+      <div className="mrs-container pdp__grid">
+        {/* LEFT: photographs (or the optional 3D viewer) */}
+        <div className="pdp__media">
+          {customConfig?.modelAsset ? (
+            <div className="pdp-media-toggle" role="group" aria-label="Media">
+              <button type="button" className={optionButton(mediaMode === 'GALLERY')} onClick={() => setMediaMode('GALLERY')}>
+                Photographs
+              </button>
+              <button type="button" className={optionButton(mediaMode === '3D')} onClick={() => setMediaMode('3D')}>
+                Interactive 3D view
+              </button>
+            </div>
+          ) : null}
+          {mediaMode === '3D' && customConfig?.modelAsset ? (
+            <Product3DViewer
+              modelUrl={
+                customConfig.modelAsset.assetUrl.startsWith('http')
+                  ? customConfig.modelAsset.assetUrl
+                  : `${API_BASE_URL.replace(/\/api(\/v1)?$/, '')}${customConfig.modelAsset.assetUrl}`
+              }
+              format={customConfig.modelAsset.mimeType === 'model/gltf+json' ? 'GLTF' : 'GLB'}
+              posterImageUrl={customConfig.modelAsset.previewImageUrl || product.imageUrl}
+              productTitle={product.title}
+              metalTintHex={activeMetalSwatchHex}
+              onFallbackToGallery={() => setMediaMode('GALLERY')}
+            />
+          ) : (
+            <ProductGallery images={gallery} title={product.title} isWished={isWished} onToggleWish={() => toggleWishlist(product.handle)} />
+          )}
+        </div>
+
+        {/* RIGHT: sticky enquiry column */}
+        <div className="pdp__info">
+          <nav aria-label="Breadcrumb" className="mrs-breadcrumb">
+            <ol>
+              <li>
+                <Link href="/">Home</Link>
+              </li>
+              <li>
+                <Link href={`/collections/${categoryHandle}`}>{product.category}</Link>
+              </li>
+              <li aria-current="page" className="pdp__crumb-current">
+                {product.title}
+              </li>
+            </ol>
+          </nav>
+
+          <p className="mrs-eyebrow pdp__eyebrow">IGI-certified lab-grown diamond</p>
+          <h1 className="mrs-h1 pdp__title">{product.title}</h1>
+
+          <div className="pdp__sku">
+            <span>SKU: {product.sku}</span>
+            <button type="button" className="pdp__copy" onClick={copySku} aria-label={`Copy SKU ${product.sku}`}>
+              {skuCopied ? <CheckIcon size={14} /> : <CopyIcon size={14} />}
+            </button>
+            <span className="mrs-visually-hidden" aria-live="polite">
+              {skuCopied ? 'SKU copied' : ''}
+            </span>
+          </div>
+
+          <div className="pdp__price-block">
+            {isPriceOnRequest ? (
+              <>
+                <p className="pdp__price">Price on request</p>
+                <p className="pdp__price-note">Confirmed with your personalised quote</p>
+              </>
+            ) : (
+              <>
+                <p className="pdp__price">
+                  {formatInr(effectivePrice)}
+                  {product.compareAtPriceInr && Number(product.compareAtPriceInr) > effectivePrice && (
+                    <s className="pdp__compare">{formatInr(product.compareAtPriceInr)}</s>
+                  )}
+                </p>
+                <p className="pdp__price-note">Inclusive of {Number(breakup.gstRatePercent)}% GST</p>
+              </>
+            )}
+          </div>
+
+          {customConfig?.eligible && customConfig.profile ? (
+            <div className="pdp-media-toggle" role="group" aria-label="Design mode">
+              <button type="button" className={optionButton(customMode)} onClick={() => setCustomMode(true)}>
+                Bespoke customizer
+              </button>
+              <button type="button" className={optionButton(!customMode)} onClick={() => setCustomMode(false)}>
+                Standard design
+              </button>
+            </div>
+          ) : null}
+
+          {showCustomizer && customConfig?.profile ? (
+            <div className="pdp__block">
+              <ProductCustomizer
+                key={prefillDesign?.id || product.sku}
+                sku={product.sku}
+                productTitle={product.title}
+                productCategory={product.category}
+                profile={customConfig.profile}
+                assignment={customConfig.assignment}
+                initialSelections={prefillDesign?.selections}
+                editingDesignId={prefillDesign?.id ?? null}
+                editingDesignName={prefillDesign?.name ?? null}
+                isCustomerLoggedIn={Boolean(customer)}
+                priceAvailable={!isPriceOnRequest}
+                onSelectionsChange={(_sel, swatchHex) => setActiveMetalSwatchHex(swatchHex)}
+                onAddCustomToCart={async ({ selections, quote, customerDesignId }) => {
+                  addToCart(product, {
+                    metalPurity: quote.resolvedMetalPurity,
+                    metalColor: quote.resolvedMetalColor,
+                    ringSize: quote.resolvedRingSize || selectedRingSize,
+                    unitPriceInr: Number(quote.unitPriceInr),
+                    selections,
+                    selectionSnapshot: quote.selectionSnapshot,
+                    breakdownLines: quote.breakdownLines,
+                    customerDesignId,
+                  });
+                }}
+                onSaveDesign={async ({ name, selections, designId }) => {
+                  const endpoint = designId
+                    ? `${API_BASE_URL}/customer/designs/${encodeURIComponent(designId)}`
+                    : `${API_BASE_URL}/customer/designs`;
+                  const res = await storefrontFetch(endpoint, {
+                    method: designId ? 'PATCH' : 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(
+                      designId ? { name, selections } : { productHandleOrSku: product.sku, name, selections }
+                    ),
+                  });
+                  const data = await res.json();
+                  if (!res.ok) {
+                    throw new CustomerFacingError(friendlyApiError(res.status, data, 'Unable to save design.'));
+                  }
+                  setPrefillDesign({ id: data.design.id, name: data.design.name, selections: data.design.selections });
+                  return { id: data.design.id, name: data.design.name };
+                }}
+              />
+            </div>
+          ) : (
+            <>
+              {/* Metal purity / finish selectors only for pieces with a real stored specification. Without one the
+                  API returns placeholder defaults (18K / YELLOW_GOLD) that are often wrong, so nothing is shown. */}
+              {product.specificationVerified === true && (
+                <>
+                  <fieldset className="pdp__options">
+                    <legend className="pdp__label">
+                      Metal purity: <span>{selectedPurity === '950_PLATINUM' ? 'Pt 950' : selectedPurity}</span>
+                    </legend>
+                    {supportedPurities.map((purity) => (
+                      <button key={purity} type="button" className={optionButton(selectedPurity === purity)} onClick={() => setSelectedPurity(purity)}>
+                        {purity === '950_PLATINUM' ? 'Pt 950' : `${purity} Gold`}
+                      </button>
+                    ))}
+                  </fieldset>
+                  <fieldset className="pdp__options">
+                    <legend className="pdp__label">
+                      Metal finish: <span>{selectedColor}</span>
+                    </legend>
+                    {supportedColors.map((col) => (
+                      <button key={col} type="button" className={optionButton(selectedColor === col)} onClick={() => setSelectedColor(col)}>
+                        {col}
+                      </button>
+                    ))}
+                  </fieldset>
+                </>
+              )}
+
+              {showRingSizes && (
+                <fieldset className="pdp__options">
+                  <legend className="pdp__label">
+                    Ring size (Indian): <span>{selectedRingSize}</span>
+                  </legend>
+                  {RING_SIZES.map((sz) => (
+                    <button key={sz} type="button" className={`${optionButton(selectedRingSize === sz)} pdp-option--size`} onClick={() => setSelectedRingSize(sz)}>
+                      {sz}
+                    </button>
+                  ))}
+                </fieldset>
+              )}
+
+              <div className="pdp__ctas" ref={ctaRef}>
+                {canBuyOnline ? (
+                  <>
+                    <button type="button" className="pdp-cta pdp-cta--outline" onClick={() => addCurrentToBag(true)}>
+                      Add to bag
+                    </button>
+                    <button
+                      type="button"
+                      className="pdp-cta pdp-cta--primary"
+                      onClick={() => {
+                        addCurrentToBag(false);
+                        router.push('/checkout');
+                      }}
+                    >
+                      Buy now
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <a href={waLink} target="_blank" rel="noopener noreferrer" className="pdp-cta pdp-cta--outline">
+                      <WhatsAppIcon size={18} /> WhatsApp enquiry
+                    </a>
+                    <Link href={enquiryHref(product.sku)} className="pdp-cta pdp-cta--primary">
+                      Book consultation
+                    </Link>
+                  </>
+                )}
+              </div>
+            </>
+          )}
+
+          <div className="pdp-help">
+            <div>
+              <p className="pdp-help__title">Not sure which piece?</p>
+              <p className="pdp-help__text">Our gemologists will guide you.</p>
+            </div>
+            <a href={`tel:+91${BUSINESS_INFO.supportPhone}`} className="pdp-help__call">
+              <PhoneIcon size={16} /> {PHONE_DISPLAY}
+            </a>
+          </div>
+
+          {/* Delivery: format check only — no courier API, so no courier name or delivery promise. */}
+          <form
+            className="pdp-delivery"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const trimmedPin = pincode.trim();
+              if (/^[1-8]\d{5}$/.test(trimmedPin)) {
+                setPincodeMessage(
+                  `We deliver across India. Our team will confirm the delivery timeline for PIN ${trimmedPin} when you enquire.`
+                );
+              } else {
+                setPincodeMessage('Please enter a valid 6-digit Indian PIN code (starting with 1–8).');
+              }
+            }}
+          >
+            <label htmlFor="pdp-pincode" className="pdp__label">
+              Check delivery
+            </label>
+            <div className="pdp-delivery__row">
+              <input
+                id="pdp-pincode"
+                type="text"
+                inputMode="numeric"
+                autoComplete="postal-code"
+                maxLength={6}
+                value={pincode}
+                onChange={(e) => setPincode(e.target.value.replace(/\D/g, ''))}
+                placeholder="Enter 6-digit PIN code"
+                className="pdp-delivery__input"
+              />
+              <button type="submit" className="pdp-delivery__btn">
+                Check
+              </button>
+            </div>
+            <p className="pdp-delivery__msg" aria-live="polite">
+              {pincodeMessage}
+            </p>
+          </form>
+
+          <section className="pdp-specs" aria-labelledby="pdp-specs-title">
+            <h2 id="pdp-specs-title" className="pdp-specs__head">
+              Product details
+            </h2>
+            <div className="pdp-specs__body">
+              {specRows.length > 0 ? (
+                <dl className="pdp-specs__list">
+                  {specRows.map((row) => (
+                    <div key={row.label} className="pdp-specs__row">
+                      <dt>{row.label}</dt>
+                      <dd>{row.value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              ) : (
+                <p className="pdp-specs__note">{UNVERIFIED_SPEC_NOTE}</p>
+              )}
+              <dl className="pdp-specs__list">
+                <div className="pdp-specs__row">
+                  <dt>SKU</dt>
+                  <dd>{product.sku}</dd>
+                </div>
+                <div className="pdp-specs__row">
+                  <dt>Category</dt>
+                  <dd>{product.category}</dd>
+                </div>
+              </dl>
+              {product.description && <p className="pdp-specs__desc">{product.description}</p>}
+            </div>
+          </section>
+
+          {/* Workbook facts (no price): only for a product linked to exactly one ProductPricingSpec row. */}
+          {pricingSpec && <PricingSpecSection spec={pricingSpec} />}
+
+          {/* Server-computed price breakup: only when the piece has an approved live price. */}
+          {!isPriceOnRequest && (
+            <section className="pdp-specs" aria-labelledby="pdp-breakup-title">
+              <h2 id="pdp-breakup-title" className="pdp-specs__head">
+                Price breakup
+              </h2>
+              <div className="pdp-specs__body">
+                <dl className="pdp-specs__list">
+                  <div className="pdp-specs__row">
+                    <dt>
+                      Metal ({selectedPurity} · net {breakup.computedNetMetalWeightGrams} g @ ₹{breakup.metalRatePerGramInr}/g)
+                    </dt>
+                    <dd>{formatInr(breakup.payableMetalValueInr)}</dd>
+                  </div>
+                  <div className="pdp-specs__row">
+                    <dt>Lab-grown diamonds ({breakup.totalDiamondCarats} ct tw)</dt>
+                    <dd>{formatInr(breakup.totalDiamondValueInr)}</dd>
+                  </div>
+                  <div className="pdp-specs__row">
+                    <dt>Making charges</dt>
+                    <dd>{formatInr(breakup.makingChargeValueInr)}</dd>
+                  </div>
+                  {Number(breakup.certificationFeeInr) + Number(breakup.hallmarkFeeInr) > 0 ? (
+                    <div className="pdp-specs__row">
+                      <dt>Certification &amp; hallmark</dt>
+                      <dd>{formatInr(Number(breakup.certificationFeeInr) + Number(breakup.hallmarkFeeInr))}</dd>
+                    </div>
+                  ) : null}
+                  <div className="pdp-specs__row">
+                    <dt>GST ({Number(breakup.gstRatePercent)}%)</dt>
+                    <dd>{formatInr(breakup.gstAmountInr)}</dd>
+                  </div>
+                  <div className="pdp-specs__row pdp-specs__row--total">
+                    <dt>Final price</dt>
+                    <dd>{formatInr(effectivePrice)}</dd>
+                  </div>
+                </dl>
+              </div>
+            </section>
+          )}
+
+          <ul className="pdp-trust" aria-label="Our assurances">
+            <li>
+              <DiamondLineIcon size={28} className="pdp-trust__icon" />
+              <span>IGI Certified</span>
+            </li>
+            <li>
+              <HallmarkLineIcon size={28} className="pdp-trust__icon" />
+              <span>BIS Hallmarked</span>
+            </li>
+            <li>
+              <ReturnLineIcon size={28} className="pdp-trust__icon" />
+              <Link href="/pages/return-policy">{BUSINESS_INFO.returnWindowDays}-Day Returns</Link>
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      {relatedProducts.length > 0 && (
+        <section className="mrs-section pdp-related" aria-labelledby="pdp-related-title">
+          <div className="mrs-container">
+            <p className="mrs-eyebrow mrs-center">Complete the look</p>
+            <h2 id="pdp-related-title" className="mrs-h2 mrs-section-title">
+              Pairs Beautifully With
+            </h2>
+            <div className="mrs-grid mrs-grid--four">
+              {relatedProducts.map((rel) => (
+                <ProductCard key={rel.sku} product={rel} />
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* Sticky enquiry bar: appears once the main CTAs scroll out of view. */}
+      <div className={`pdp-sticky ${showStickyBar ? 'is-visible' : ''}`} role="region" aria-label="Enquire about this piece" aria-hidden={!showStickyBar}>
+        <div className="mrs-container pdp-sticky__inner">
+          <div className="pdp-sticky__item">
+            <SafeImage
+              src={gallery[0]}
+              {...productThumbnailSources(gallery[0] ?? '', '44px')}
+              alt=""
+              width={44}
+              height={44}
+              className="pdp-sticky__thumb"
+            />
+            <div className="pdp-sticky__text">
+              <span className="pdp-sticky__name">{product.title}</span>
+              <span className="pdp-sticky__price">{isPriceOnRequest ? 'Price on request' : formatInr(effectivePrice)}</span>
+            </div>
+          </div>
+          {canBuyOnline ? (
+            <button type="button" className="pdp-sticky__btn" onClick={() => addCurrentToBag(true)} tabIndex={showStickyBar ? 0 : -1}>
+              Add to bag
+            </button>
+          ) : (
+            <Link href={enquiryHref(product.sku)} className="pdp-sticky__btn" tabIndex={showStickyBar ? 0 : -1}>
+              Enquire
+            </Link>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

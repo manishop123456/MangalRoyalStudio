@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { friendlyThrown } from '../lib/customer-messages';
 import { SafeImage } from './SafeImage';
+import { productImageSources } from '../lib/product-image-sources';
 
 export interface Product3DViewerProps {
   modelUrl: string;
@@ -393,17 +394,18 @@ export default function Product3DViewer({
         {posterImageUrl ? (
           <SafeImage
             src={posterImageUrl}
+            {...productImageSources(posterImageUrl, '288px')}
             alt={productTitle}
             className="mx-auto mb-4 max-h-72 rounded object-contain"
           />
         ) : null}
-        <p className="text-sm font-medium text-[#7D132A]">Interactive 3D view unavailable</p>
+        <p className="text-sm font-medium text-[var(--mrs-burgundy)]">Interactive 3D view unavailable</p>
         <p className="mt-1 text-xs text-neutral-600">{errorMsg}</p>
         {onFallbackToGallery ? (
           <button
             type="button"
             onClick={onFallbackToGallery}
-            className="mt-4 rounded border border-[#7D132A] px-4 py-1.5 text-xs font-medium text-[#7D132A] hover:bg-[#7D132A] hover:text-white"
+            className="mt-4 rounded border border-[var(--mrs-burgundy)] px-4 py-1.5 text-xs font-medium text-[var(--mrs-burgundy)] hover:bg-[var(--mrs-burgundy)] hover:text-white"
           >
             Return to Photo Gallery
           </button>
@@ -441,7 +443,7 @@ export default function Product3DViewer({
 
       {status === 'loading' ? (
         <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#FAF7F5]/90">
-          <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#7D132A] border-t-transparent" />
+          <div className="h-8 w-8 animate-spin rounded-full border-2 border-[var(--mrs-burgundy)] border-t-transparent" />
           <p className="mt-3 text-xs tracking-wider text-neutral-600 uppercase">Loading 3D Studio Asset...</p>
         </div>
       ) : null}
@@ -452,7 +454,7 @@ export default function Product3DViewer({
           <button
             type="button"
             onClick={() => setAutoSpin((s) => !s)}
-            className="rounded border border-neutral-300 px-2.5 py-1 text-neutral-700 hover:border-[#7D132A] hover:text-[#7D132A]"
+            className="rounded border border-neutral-300 px-2.5 py-1 text-neutral-700 hover:border-[var(--mrs-burgundy)] hover:text-[var(--mrs-burgundy)]"
           >
             {autoSpin ? 'Pause Spin' : 'Auto Spin'}
           </button>
@@ -461,7 +463,7 @@ export default function Product3DViewer({
             onClick={() => {
               rotationRef.current = { yaw: 0.45, pitch: 0.3, zoom: 1.0, autoSpin };
             }}
-            className="rounded border border-neutral-300 px-2.5 py-1 text-neutral-700 hover:border-[#7D132A] hover:text-[#7D132A]"
+            className="rounded border border-neutral-300 px-2.5 py-1 text-neutral-700 hover:border-[var(--mrs-burgundy)] hover:text-[var(--mrs-burgundy)]"
           >
             Reset View
           </button>

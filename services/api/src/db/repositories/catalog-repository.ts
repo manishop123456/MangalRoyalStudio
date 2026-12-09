@@ -6,6 +6,8 @@ import type {
   MetalPurity,
   MetalType,
   NetWeightDerivationMode,
+  PricingSpecDiamond,
+  ProductPricingSpecFacts,
   WastageMode,
 } from '@mrs/shared';
 import type {
@@ -49,6 +51,8 @@ function mapProductToSpec(p: ProductWithRelations): JewelleryProductSpec {
     metalType: (spec?.metalType || 'GOLD') as MetalType,
     metalPurity: (spec?.metalPurity || '18K') as MetalPurity,
     metalColor: (spec?.metalColor || 'YELLOW_GOLD') as JewelleryProductSpec['metalColor'],
+    // Without a JewellerySpecification row the metal fields above are fallbacks, not product data.
+    specificationVerified: Boolean(spec),
     ringSize: spec?.ringSize || undefined,
     grossWeightGrams: spec ? spec.grossWeightGrams.toFixed(3) : '0.000',
     netMetalWeightGrams: spec ? spec.netMetalWeightGrams.toFixed(3) : '0.000',
@@ -105,6 +109,40 @@ function mapProductToSpec(p: ProductWithRelations): JewelleryProductSpec {
   };
 }
 
+type PricingSpecRow = Prisma.ProductPricingSpecGetPayload<object>;
+
+const dec = (d: Prisma.Decimal | null, places: number): string | undefined =>
+  d == null ? undefined : d.toFixed(places);
+const str = (s: string | null): string | undefined => (s && s.trim() ? s.trim() : undefined);
+
+/** Workbook row -> public facts. Null columns stay absent; nothing is defaulted or derived. */
+export function mapPricingSpecFacts(r: PricingSpecRow): ProductPricingSpecFacts {
+  const slots: PricingSpecDiamond[] = [
+    { shape: str(r.diamond1Shape), quality: str(r.diamond1Quality), sieve: str(r.diamond1Sieve), pieces: r.diamond1Pieces ?? undefined, carat: dec(r.diamond1Carat, 3) },
+    { shape: str(r.diamond2Shape), quality: str(r.diamond2Quality), sieve: str(r.diamond2Sieve), pieces: r.diamond2Pieces ?? undefined, carat: dec(r.diamond2Carat, 3) },
+    { shape: str(r.diamond3Shape), pieces: r.diamond3Pieces ?? undefined, carat: dec(r.diamond3Carat, 3) },
+    { shape: str(r.diamond4Shape), pieces: r.diamond4Pieces ?? undefined, carat: dec(r.diamond4Carat, 3) },
+    { shape: str(r.diamond5Shape), pieces: r.diamond5Pieces ?? undefined, carat: dec(r.diamond5Carat, 3) },
+  ];
+  return {
+    skuTag: r.skuTag || '',
+    metalType: str(r.metalType),
+    metalPurity: str(r.metalPurity),
+    metalColor: str(r.metalColor),
+    ringSize: str(r.ringSize),
+    grossWeightG: dec(r.grossWeightG, 3),
+    netWeightG: dec(r.netWeightG, 3),
+    diamondTotalCarat: dec(r.diamondTotalCarat, 3),
+    makingChargeMode: str(r.makingChargeMode),
+    makingChargeValue: dec(r.makingChargeValue, 2),
+    wastageMode: str(r.wastageMode),
+    wastagePercent: dec(r.wastagePercent, 3),
+    certificationFeeInr: dec(r.certificationFeeInr, 2),
+    hallmarked: r.hallmarked ?? undefined,
+    diamonds: slots.filter((d) => d.shape || d.pieces != null || d.carat),
+  };
+}
+
 export class PostgresCatalogRepository {
   constructor(private prisma: PrismaClient = getPrismaClient()) {}
 
@@ -129,7 +167,17 @@ export class PostgresCatalogRepository {
       },
       include: productInclude,
     });
-    return row ? mapProductToSpec(row) : null;
+    if (!row) return null;
+    const product = mapProductToSpec(row);
+    if (row.pricingSpecSku) {
+      // Link only on an exact, unambiguous match: the workbook repeats some SKUs, and a guess is worse than nothing.
+      const matches = await this.prisma.productPricingSpec.findMany({
+        where: { skuTag: row.pricingSpecSku },
+        take: 2,
+      });
+      product.pricingSpec = matches.length === 1 ? mapPricingSpecFacts(matches[0]!) : null;
+    }
+    return product;
   }
 
   async listCategories(): Promise<CategoryRecord[]> {

@@ -6,6 +6,7 @@ import { API_BASE_URL, formatInr, storefrontFetch } from '../../lib/storefront-d
 import { validateCheckoutInput } from '../../lib/storefront-helpers';
 import { useStorefront } from '../../components/StorefrontShell';
 import { friendlyApiError } from '../../lib/customer-messages';
+import { CHECKOUT_ENABLED } from '../../lib/commerce-mode';
 
 declare global {
   interface Window {
@@ -308,7 +309,7 @@ export default function CheckoutPage() {
     }
   };
 
-  const onlineCheckoutEnabled = process.env.NEXT_PUBLIC_ONLINE_CHECKOUT_ENABLED === 'true';
+  const onlineCheckoutEnabled = CHECKOUT_ENABLED;
 
   if (!onlineCheckoutEnabled) {
     return (
@@ -335,7 +336,7 @@ export default function CheckoutPage() {
               href="/contact"
               style={{
                 padding: '14px 32px',
-                background: '#7D132A',
+                background: 'var(--mrs-burgundy)',
                 color: '#FFFFFF',
                 fontSize: '12px',
                 letterSpacing: '1.2px',
@@ -348,8 +349,8 @@ export default function CheckoutPage() {
               href="/collections/all"
               style={{
                 padding: '14px 32px',
-                border: '1px solid #7D132A',
-                color: '#7D132A',
+                border: '1px solid var(--mrs-burgundy)',
+                color: 'var(--mrs-burgundy)',
                 fontSize: '12px',
                 letterSpacing: '1.2px',
                 textTransform: 'uppercase',
@@ -429,7 +430,7 @@ export default function CheckoutPage() {
             <div>Customer: {fullName} ({email})</div>
             <div>Delivery Address: {line1}, {city}, {stateName} — {pincode}</div>
             <div>Payment Status: {statusLabelByState[paymentState]}</div>
-            <div style={{ marginTop: '8px', fontSize: '16px', fontWeight: 700, color: '#7D132A' }}>
+            <div style={{ marginTop: '8px', fontSize: '16px', fontWeight: 700, color: 'var(--mrs-burgundy)' }}>
               {paymentState === 'SUCCESS' ? 'Total Paid' : 'Order Total'}: {formatInr(createdOrder.totalPriceInr)}
             </div>
           </div>
@@ -439,7 +440,7 @@ export default function CheckoutPage() {
               href={`/pages/order-tracking?orderNumber=${createdOrder.orderNumber}`}
               style={{
                 padding: '13px 28px',
-                background: '#7D132A',
+                background: 'var(--mrs-burgundy)',
                 color: '#FFFFFF',
                 fontSize: '12px',
                 letterSpacing: '1.2px',
@@ -452,8 +453,8 @@ export default function CheckoutPage() {
               href="/collections/all"
               style={{
                 padding: '13px 28px',
-                border: '1px solid #7D132A',
-                color: '#7D132A',
+                border: '1px solid var(--mrs-burgundy)',
+                color: 'var(--mrs-burgundy)',
                 fontSize: '12px',
                 letterSpacing: '1.2px',
                 textTransform: 'uppercase',
@@ -462,13 +463,13 @@ export default function CheckoutPage() {
               Continue Shopping
             </Link>
           </div>
-          {errorMessage ? <div role="alert" style={{ color: '#991B1B', marginTop: 18 }}>{errorMessage}</div> : null}
+          {errorMessage ? <div role="alert" style={{ color: 'var(--mrs-error)', marginTop: 18 }}>{errorMessage}</div> : null}
           {createdOrder.paymentMethod === 'RAZORPAY' && paymentState !== 'SUCCESS' && paymentState !== 'PROCESSING' ? (
             <button
               type="button"
               onClick={handleRetryPayment}
               disabled={paymentState === 'PREPARING' || paymentState === 'OPENING_CHECKOUT'}
-              style={{ marginTop: 18, padding: '12px 24px', background: '#7D132A', color: '#FFFFFF', border: 0, cursor: 'pointer' }}
+              style={{ marginTop: 18, padding: '12px 24px', background: 'var(--mrs-burgundy)', color: '#FFFFFF', border: 0, cursor: 'pointer' }}
             >
               {paymentState === 'PREPARING' ? 'Preparing Retry...' : 'Retry Payment'}
             </button>
@@ -498,7 +499,7 @@ export default function CheckoutPage() {
             1. Insured Delivery Recipient Details
           </h2>
           {errorMessage && (
-            <div role="alert" style={{ padding: '12px', background: '#FEE2E2', color: '#991B1B', fontSize: '13px' }}>{errorMessage}</div>
+            <div role="alert" style={{ padding: '12px', background: '#FEE2E2', color: 'var(--mrs-error)', fontSize: '13px' }}>{errorMessage}</div>
           )}
           <input
             type="text"
@@ -571,7 +572,7 @@ export default function CheckoutPage() {
               alignItems: 'center',
               gap: '10px',
               padding: '14px',
-              border: paymentMethod === 'RAZORPAY' ? '1.5px solid #7D132A' : '1px solid #D5CBC8',
+              border: paymentMethod === 'RAZORPAY' ? '1.5px solid var(--mrs-burgundy)' : '1px solid #D5CBC8',
               background: paymentMethod === 'RAZORPAY' ? '#FBE8DB' : '#FFFFFF',
               cursor: 'pointer',
             }}
@@ -598,7 +599,7 @@ export default function CheckoutPage() {
               gap: '10px',
               padding: '14px',
               border:
-                paymentMethod === 'COD_STUDIO_PICKUP' ? '1.5px solid #7D132A' : '1px solid #D5CBC8',
+                paymentMethod === 'COD_STUDIO_PICKUP' ? '1.5px solid var(--mrs-burgundy)' : '1px solid #D5CBC8',
               background: paymentMethod === 'COD_STUDIO_PICKUP' ? '#FBE8DB' : '#FFFFFF',
               cursor: 'pointer',
             }}
@@ -645,7 +646,7 @@ export default function CheckoutPage() {
             <span>{formatInr(subtotal)}</span>
           </div>
           {discountInr > 0 && (
-            <div style={{ display: 'flex', justifyContent: 'space-between', color: '#7D132A', fontSize: '14px', marginTop: '6px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--mrs-burgundy)', fontSize: '14px', marginTop: '6px' }}>
               <span>Privilege Discount ({discountCode})</span>
               <span>−{formatInr(discountInr)}</span>
             </div>
@@ -662,7 +663,7 @@ export default function CheckoutPage() {
             }}
           >
             <span>Total Payable (INR)</span>
-            <span style={{ color: '#7D132A' }}>{formatInr(finalTotal)}</span>
+            <span style={{ color: 'var(--mrs-burgundy)' }}>{formatInr(finalTotal)}</span>
           </div>
 
           <button
@@ -672,7 +673,7 @@ export default function CheckoutPage() {
               width: '100%',
               marginTop: '22px',
               padding: '15px',
-              background: '#7D132A',
+              background: 'var(--mrs-burgundy)',
               color: '#FFFFFF',
               border: 0,
               fontSize: '13px',

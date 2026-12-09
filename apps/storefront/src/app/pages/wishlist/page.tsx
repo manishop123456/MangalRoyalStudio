@@ -28,7 +28,7 @@ export default function WishlistPage() {
             style={{
               display: 'inline-block',
               padding: '13px 32px',
-              background: '#7D132A',
+              background: 'var(--mrs-burgundy)',
               color: '#FFFFFF',
               fontSize: '12px',
               letterSpacing: '1.2px',
@@ -39,13 +39,7 @@ export default function WishlistPage() {
           </Link>
         </div>
       ) : (
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(265px, 1fr))',
-            gap: '36px',
-          }}
-        >
+        <div className="mrs-grid">
           {wishedProducts.map((product) => (
             <ProductCard key={product.sku} product={product} />
           ))}

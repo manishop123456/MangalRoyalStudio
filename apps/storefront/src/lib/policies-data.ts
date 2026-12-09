@@ -150,13 +150,13 @@ export const POLICIES_MAP: Record<string, PolicyDocument> = {
     slug: 'return-policy',
     partLabel: 'Part III',
     title: 'Returns & Exchange Policy',
-    subtitle: `7-Day Return & Exchange Window · Effective ${B.effectiveDate}`,
+    subtitle: `${B.returnWindowDays}-Day Return & Exchange Window · Effective ${B.effectiveDate}`,
     effectiveDate: B.effectiveDate,
     blocks: [
       { type: 'heading', text: '1. Return and Exchange Window' },
       {
         type: 'paragraph',
-        text: 'You may request a return or exchange within 7 calendar days of delivery.',
+        text: `You may request a return or exchange within ${B.returnWindowDays} calendar days of delivery.`,
       },
       {
         type: 'table',
@@ -165,12 +165,12 @@ export const POLICIES_MAP: Record<string, PolicyDocument> = {
           [
             'Damaged, defective, wrong item, or materially different from description',
             'Replacement, exchange, or full refund',
-            'Report within 7 days of delivery',
+            `Report within ${B.returnWindowDays} days of delivery`,
           ],
           [
             'Change of mind on a standard, unworn product',
             'Exchange for another product, or refund as per Refund Policy',
-            'Within 7 days of delivery',
+            `Within ${B.returnWindowDays} days of delivery`,
           ],
           [
             'Manufacturing defect found later',
@@ -216,7 +216,7 @@ export const POLICIES_MAP: Record<string, PolicyDocument> = {
       { type: 'heading', text: '1. When a Refund Is Issued' },
       {
         type: 'paragraph',
-        text: 'Refunds are issued for: (a) orders cancelled before dispatch under the Cancellation Policy; (b) orders we are unable to fulfil; (c) approved returns of damaged, defective, incorrect, or misdescribed items; and (d) approved change-of-mind returns within 7 days of delivery.',
+        text: `Refunds are issued for: (a) orders cancelled before dispatch under the Cancellation Policy; (b) orders we are unable to fulfil; (c) approved returns of damaged, defective, incorrect, or misdescribed items; and (d) approved change-of-mind returns within ${B.returnWindowDays} days of delivery.`,
       },
       { type: 'heading', text: '2. Refund Method' },
       {
@@ -299,7 +299,7 @@ export const POLICIES_MAP: Record<string, PolicyDocument> = {
       },
       {
         type: 'paragraph',
-        text: 'An order cannot be cancelled once it has been dispatched (you may then use the 7-day Returns & Exchange Policy where eligible). Orders for gold and silver coins/bars, and made-to-order or customised products for which production has begun, cannot be cancelled once confirmed unless required by law.',
+        text: `An order cannot be cancelled once it has been dispatched (you may then use the ${B.returnWindowDays}-day Returns & Exchange Policy where eligible). Orders for gold and silver coins/bars, and made-to-order or customised products for which production has begun, cannot be cancelled once confirmed unless required by law.`,
       },
       { type: 'heading', text: '2. Cancellation by Us' },
       {
