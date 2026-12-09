@@ -160,6 +160,7 @@ export function HomeClient({
           <div className="mrs-studio__media mrs-shimmer">
             <SafeImage
               src={resolveProductImageUrl(STUDIO_IMAGE, API_ORIGIN)}
+              {...productImageSources(resolveProductImageUrl(STUDIO_IMAGE, API_ORIGIN), '(min-width: 1024px) 45vw, 100vw')}
               alt="Necklace and earring set displayed at Mangal Royal Studio"
               width={545}
               height={788}
