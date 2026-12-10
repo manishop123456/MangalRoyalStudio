@@ -289,8 +289,9 @@ export function toPublicProduct(enriched: JewelleryProductSpec): JewelleryProduc
     effectivePriceInr: publicPrice,
     priceOnRequest: isPor,
     displayPriceLabel: isPor ? 'Price on request' : breakup?.displayPriceLabel,
-    priceBreakup: publicBreakup,
-    purityBreakups: enriched.purityBreakups
+    // A Price-on-request piece carries no breakup at all (not even a zero-filled one).
+    priceBreakup: isPor ? undefined : publicBreakup,
+    purityBreakups: !isPor && enriched.purityBreakups
       ? Object.fromEntries(
           Object.entries(enriched.purityBreakups).map(([k, b]) => [
             k,

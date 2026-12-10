@@ -70,11 +70,14 @@ describe('Public catalogue exposure and Price-on-request enforcement', () => {
     for (const p of res.body.products) {
       expect(p.status === undefined || p.status === 'ACTIVE').toBe(true);
       for (const f of INTERNAL_FIELDS) expect(p[f], `${p.sku}.${f}`).toBeUndefined();
-      expect(p.priceBreakup.warnings).toEqual([]);
       if (p.priceOnRequest) {
         expect(p.currentShopifyPriceInr).toBe('0.00');
         expect(p.displayPriceLabel).toBe('Price on request');
+        // No breakup at all for a Price-on-request piece.
+        expect(p.priceBreakup).toBeUndefined();
+        expect(p.purityBreakups).toBeFalsy();
       } else {
+        expect(p.priceBreakup.warnings).toEqual([]);
         expect(p.currentShopifyPriceInr).toBe(p.priceBreakup.finalProposedPriceInr);
         expect(Number(p.currentShopifyPriceInr)).toBeGreaterThan(0);
       }
@@ -114,13 +117,21 @@ describe('Public catalogue exposure and Price-on-request enforcement', () => {
     const listed = list.body.products.find((p: { sku: string }) => p.sku === 'MRS-RNG-1001');
     const detail = await request(app).get('/api/products/MRS-RNG-1001');
     expect(detail.status).toBe(200);
-    expect(detail.body.priceBreakup.finalProposedPriceInr).toBe(listed.priceBreakup.finalProposedPriceInr);
-    expect(detail.body.product.purityBreakups['18K'].finalProposedPriceInr).toBe(
-      listed.priceBreakup.finalProposedPriceInr
-    );
+    expect(detail.body.product.effectivePriceInr).toBe(listed.effectivePriceInr);
+    expect(detail.body.product.priceOnRequest).toBe(listed.priceOnRequest);
     const pricing = await request(app).get('/api/public/pricing/MRS-RNG-1001');
     expect(pricing.status).toBe(200);
-    expect(pricing.body.priceBreakup.finalProposedPriceInr).toBe(listed.priceBreakup.finalProposedPriceInr);
+    if (listed.priceOnRequest) {
+      // Price on request (as in this fixture): no breakup on any of the three responses.
+      expect(listed.priceBreakup).toBeUndefined();
+      expect(detail.body.priceBreakup).toBeUndefined();
+      expect(detail.body.product.purityBreakups).toBeFalsy();
+      expect(pricing.body.priceBreakup).toBeUndefined();
+    } else {
+      expect(detail.body.priceBreakup.finalProposedPriceInr).toBe(listed.priceBreakup.finalProposedPriceInr);
+      expect(detail.body.product.purityBreakups['18K'].finalProposedPriceInr).toBe(listed.priceBreakup.finalProposedPriceInr);
+      expect(pricing.body.priceBreakup.finalProposedPriceInr).toBe(listed.priceBreakup.finalProposedPriceInr);
+    }
     for (const f of INTERNAL_FIELDS) expect(pricing.body.product[f]).toBeUndefined();
   });
 
