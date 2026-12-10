@@ -306,6 +306,13 @@
   font-size: 13px;
   color: var(--mrs-muted);
 }
+.pdp__made-to-order {
+  margin: var(--space-2) 0 0;
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--mrs-ink, inherit);
+}
 .pdp__block {
   margin-bottom: var(--space-5);
 }
@@ -540,6 +547,37 @@
   font-weight: 600;
   color: var(--mrs-burgundy);
 }
+/* Price breakup: formula lines under each label, stones by shape under Diamonds. */
+.pdp-breakup .pdp-specs__row {
+  align-items: flex-start;
+}
+.pdp-breakup__sub {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--mrs-muted);
+}
+.pdp-breakup__stones {
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--mrs-body);
+}
+.pdp-breakup__stones li::before {
+  content: "\2022\00a0";
+  color: var(--mrs-gold);
+}
+.pdp-breakup .pdp-specs__row dd {
+  white-space: nowrap;
+}
+/* The WhatsApp button (fixed, right 20px, 52px wide) sits over the right-hand 72px of the window. The total keeps
+   a right gutter wider than that, so at any scroll position the button can never cover the amount. */
+.pdp-breakup .pdp-specs__row--total {
+  padding-right: 64px;
+}
 .pdp-specs__desc {
   margin: var(--space-3) 0 0;
   font-size: 14px;
@@ -598,6 +636,10 @@
   transform: translateY(100%);
   visibility: hidden;
   transition: transform var(--dur-base) ease-out, visibility 0s linear var(--dur-base);
+}
+/* While the bar shows, the page ends above it, so no content is ever left underneath. */
+body.has-sticky-bar {
+  padding-bottom: calc(64px + env(safe-area-inset-bottom));
 }
 .pdp-sticky.is-visible {
   transform: none;

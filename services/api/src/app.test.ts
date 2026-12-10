@@ -1749,7 +1749,7 @@ describe('Mangal Royal Studio API (@mrs/api)', () => {
       try {
         const response = await invokeApp(app, {
           method: 'POST', url: '/api/auth/register',
-          body: { firstName: 'Test', lastName: 'Buyer', email, password: 'StrongPassword#2026' },
+          body: { firstName: 'Test', lastName: 'Buyer', email, phone: '9820911223', password: 'StrongPassword#2026' },
         });
         expect(response.status).toBe(503);
         expect(response.body.token).toBeUndefined();
@@ -1979,7 +1979,7 @@ describe('Mangal Royal Studio API (@mrs/api)', () => {
       sentVerificationTokens.length = 0;
       const reg = await invokeApp(app, {
         method: 'POST', url: '/api/auth/register',
-        body: { firstName: 'Verify', lastName: 'Buyer', email, password: 'StrongPassword#2026' },
+        body: { firstName: 'Verify', lastName: 'Buyer', email, phone: '9820911223', password: 'StrongPassword#2026' },
       });
       expect(reg.status).toBe(202);
       expect(reg.body.token).toBeUndefined();

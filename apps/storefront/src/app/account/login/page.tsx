@@ -86,6 +86,12 @@ export default function CustomerLoginPage() {
         </button>
       </form>
 
+      <div style={{ textAlign: 'center', marginTop: '16px', fontSize: '13px' }}>
+        <Link href="/account/forgot-password" style={{ color: 'var(--mrs-burgundy)', textDecoration: 'underline' }}>
+          Forgot your password?
+        </Link>
+      </div>
+
       <div style={{ textAlign: 'center', marginTop: '20px', fontSize: '13px' }}>
         New to Mangal Royal Studio?{' '}
         <Link href="/account/register" style={{ color: 'var(--mrs-burgundy)', textDecoration: 'underline' }}>

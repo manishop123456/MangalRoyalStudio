@@ -74,10 +74,10 @@ export default function CustomerRegisterPage() {
         </h1>
       </div>
 
-      <form onSubmit={handleRegister} style={{ display: 'grid', gap: '14px' }}>
+      <form onSubmit={handleRegister} style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: '14px' }}>
         {errorMessage ? <div role="alert" style={{ padding: '10px 12px', background: '#FDF2F2', border: '1px solid #E5B4B4', color: 'var(--mrs-burgundy)', fontSize: '13px' }}>{errorMessage}</div> : null}
         {showResend ? <button type="button" onClick={handleResendVerification} style={{ padding: '10px', border: '1px solid var(--mrs-burgundy)', color: 'var(--mrs-burgundy)', background: '#FFFFFF' }}>Resend verification email</button> : null}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: '12px' }}>
           <input
             type="text"
             required
@@ -108,16 +108,19 @@ export default function CustomerRegisterPage() {
           required
           value={phone}
           onChange={(e) => setPhone(e.target.value)}
-          placeholder="Mobile Number (+91)"
+          placeholder="Mobile Number (10 digits)"
+          inputMode="tel"
+          autoComplete="tel"
           style={{ padding: '12px 14px', border: '1px solid #D5CBC8' }}
         />
         <input
           type="password"
           required
-          minLength={6}
+          minLength={8}
+          maxLength={128}
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          placeholder="Create Password (min 6 characters)"
+          placeholder="Create Password (min 8 characters)"
           style={{ padding: '12px 14px', border: '1px solid #D5CBC8' }}
         />
         <button

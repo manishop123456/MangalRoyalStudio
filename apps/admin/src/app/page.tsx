@@ -16,6 +16,14 @@ import {
   type PricingFormulaRule,
 } from '@mrs/shared';
 import AdminPhase2Modules from '../components/AdminPhase2Modules';
+import {
+  CustomersModule,
+  DashboardSummaryCards,
+  DeletionRequestsModule,
+  InvoiceSettingsModule,
+  OrdersModule,
+  PurchaseTestersModule,
+} from '../components/AdminCommerceModules';
 import { getPermittedModules, resolveVisibleModule } from '../lib/admin-navigation';
 import { filterAdminProducts } from '../lib/admin-products';
 
@@ -48,7 +56,10 @@ export type AdminModuleKey =
   | 'audit-logs'
   | 'customization'
   | 'model-assets'
-  | 'customer-designs';
+  | 'customer-designs'
+  | 'purchase-testers'
+  | 'deletion-requests'
+  | 'invoice-settings';
 
 interface ModuleNavItem {
   id: AdminModuleKey;
@@ -70,6 +81,9 @@ const ADMIN_MODULES: ModuleNavItem[] = [
   { id: 'excel-import', number: 10, label: 'Bulk Excel/CSV Import', group: 'Jewellery Pricing & Import', permission: 'IMPORTS_RUN', badge: '11 Sheets' },
   { id: 'orders', number: 5, label: 'Order Management', group: 'Commerce & Logistics', permission: 'ORDERS_VIEW' },
   { id: 'customers', number: 6, label: 'Customer Management', group: 'Commerce & Logistics', permission: 'ORDERS_VIEW' },
+  { id: 'deletion-requests', number: 24, label: 'Account Deletion Requests', group: 'Commerce & Logistics', permission: 'ORDERS_VIEW' },
+  { id: 'purchase-testers', number: 23, label: 'Purchase Testers', group: 'Governance & System', permission: 'SETTINGS_MANAGE', badge: 'Test' },
+  { id: 'invoice-settings', number: 25, label: 'Invoice & GST Details', group: 'Governance & System', permission: 'ORDERS_VIEW', badge: 'GST' },
   { id: 'shipping', number: 14, label: 'Shipping (Shiprocket)', group: 'Commerce & Logistics', permission: 'SHIPMENTS_MANAGE', badge: 'AWB' },
   { id: 'payments', number: 15, label: 'Payment (Razorpay)', group: 'Commerce & Logistics', permission: 'PAYMENTS_VIEW' },
   { id: 'discounts', number: 11, label: 'Discount Management', group: 'Commerce & Logistics', permission: 'DISCOUNTS_MANAGE' },
@@ -302,6 +316,8 @@ export default function MangalRoyalAdminPage() {
   const [marketMaking, setMarketMaking] = useState<string>('2500.00');
   const [marketDiamondUnder1ct, setMarketDiamondUnder1ct] = useState<string>('30000.00');
   const [marketDiamondOver1ct, setMarketDiamondOver1ct] = useState<string>('45000.00');
+  // Blank = no owner rate for exactly 1.00 ct (those pieces stay Price on request).
+  const [marketDiamondExact1ct, setMarketDiamondExact1ct] = useState<string>('');
   const [marketConfirmPublish, setMarketConfirmPublish] = useState<boolean>(false);
 
   const liveOwnerRateCard = useMemo<OwnerMarketRateCard>(
@@ -472,6 +488,23 @@ export default function MangalRoyalAdminPage() {
       if (diamondRes?.ok) {
         const dd = await diamondRes.json();
         setDiamondRates(dd.diamondRates || []);
+      }
+      // Start the rate card form from the LIVE card, so publishing one change never reverts the other rates.
+      if (hasPerm('RATES_VIEW')) {
+        const mcRes = await safeGet('/api/admin/rates/market-card', true);
+        if (mcRes?.ok) {
+          const r = (await mcRes.json()).rateCard?.rates;
+          if (r) {
+            setMarket14k(r.gold14kPerGramInr);
+            setMarket18k(r.gold18kPerGramInr);
+            setMarket22k(r.gold22kPerGramInr);
+            setMarketPlat950(r.platinum950PerGramInr);
+            setMarketMaking(r.makingChargePerGramInr);
+            setMarketDiamondUnder1ct(r.diamondUnder1CaratPerCaratInr);
+            setMarketDiamondOver1ct(r.diamondOver1CaratPerCaratInr);
+            setMarketDiamondExact1ct(r.diamondExact1CaratPerCaratInr ?? '');
+          }
+        }
       }
       if (rulesRes?.ok) {
         const rd = await rulesRes.json();
@@ -699,6 +732,9 @@ export default function MangalRoyalAdminPage() {
           makingChargePerGramInr: Number(marketMaking).toFixed(2),
           diamondUnder1CaratPerCaratInr: Number(marketDiamondUnder1ct).toFixed(2),
           diamondOver1CaratPerCaratInr: Number(marketDiamondOver1ct).toFixed(2),
+          ...(marketDiamondExact1ct.trim()
+            ? { diamondExact1CaratPerCaratInr: Number(marketDiamondExact1ct).toFixed(2) }
+            : {}),
           confirmPublish: true,
           notes: 'Owner-updated market rates published from Admin Panel',
         }),
@@ -920,27 +956,6 @@ export default function MangalRoyalAdminPage() {
       await syncWithBackend();
     } catch (err: any) {
       showToast(`Commit Error: ${err.message}`);
-    } finally {
-      setLoadingAction(false);
-    }
-  }
-
-  async function handleTransitionOrder(orderId: string, status: string) {
-    const reason = window.prompt(`Transition order ${orderId} to ${status}? Enter reason:`, 'Status update via Admin Ops');
-    if (reason === null) return;
-    setLoadingAction(true);
-    try {
-      const res = await adminFetch(`${API_BASE}/api/admin/orders/${orderId}/transition`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status, reason }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.message || data.error || 'Failed to transition order');
-      showToast(`Order status updated to ${status}.`);
-      await syncWithBackend();
-    } catch (err: any) {
-      showToast(`Transition Error: ${err.message}`);
     } finally {
       setLoadingAction(false);
     }
@@ -1233,6 +1248,7 @@ export default function MangalRoyalAdminPage() {
           {/* MODULE 1: OVERVIEW DASHBOARD */}
           {visibleModule === 'overview' && (
             <>
+              <DashboardSummaryCards apiBase={API_BASE} adminFetch={adminFetch} permissions={authUser.permissions} />
               {/* Date Range Selector Bar */}
               <div
                 style={{
@@ -2412,8 +2428,19 @@ export default function MangalRoyalAdminPage() {
                         onChange={(e) => setMarketDiamondOver1ct(e.target.value)}
                         required
                       />
+                    </div>
+                    <div className="mrs-card">
+                      <label className="mrs-label">Diamond = 1.00 ct exactly (INR / carat)</label>
+                      <input
+                        type="number"
+                        step="100"
+                        className="mrs-input"
+                        value={marketDiamondExact1ct}
+                        onChange={(e) => setMarketDiamondExact1ct(e.target.value)}
+                        placeholder="Blank = Price on request"
+                      />
                       <div style={{ fontSize: 11, color: 'var(--mrs-muted)', marginTop: 4 }}>
-                        Note: Exact = 1.00 ct has no supplied rate (returns Price on request until separate owner input).
+                        Pieces whose diamonds total exactly 1.00 ct use this rate. Leave blank to keep them Price on request.
                       </div>
                     </div>
                   </div>
@@ -2968,137 +2995,24 @@ export default function MangalRoyalAdminPage() {
 
           {/* MODULE 5: ORDER MANAGEMENT */}
           {visibleModule === 'orders' && (
-            <div className="mrs-card">
-              <div className="mrs-card-header">
-                <h2 className="mrs-card-title">Shopify Orders & Purchase-Time Pricing Snapshots</h2>
-              </div>
-              <div className="mrs-table-wrap">
-                <table className="mrs-table">
-                  <thead>
-                    <tr>
-                      <th>Order #</th>
-                      <th>Customer</th>
-                      <th>Financial Status</th>
-                      <th>Fulfillment</th>
-                      <th>Total (INR)</th>
-                      <th>Gateway</th>
-                      <th>Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {orders
-                      .slice((orderPage - 1) * orderPageSize, orderPage * orderPageSize)
-                      .map((o) => (
-                      <tr key={o.id}>
-                        <td><strong>{o.orderNumber}</strong></td>
-                        <td>
-                          <div>{o.customerName}</div>
-                          <div style={{ fontSize: 11.5, color: 'var(--mrs-muted)' }}>{o.customerEmail}</div>
-                        </td>
-                        <td><span className="mrs-badge mrs-badge-success">{o.financialStatus}</span></td>
-                        <td>
-                          <span className={`mrs-badge ${o.fulfillmentStatus === 'FULFILLED' || o.fulfillmentStatus === 'DELIVERED' ? 'mrs-badge-success' : o.fulfillmentStatus === 'CANCELLED' ? 'mrs-badge-danger' : 'mrs-badge-warning'}`}>
-                            {o.fulfillmentStatus}
-                          </span>
-                        </td>
-                        <td><strong>{formatInr(o.totalPriceInr)}</strong></td>
-                        <td>{o.paymentGateway}</td>
-                        <td>
-                          <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                            <a
-                              href={`${API_BASE}/api/admin/orders/${o.id}/invoice`}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="mrs-btn mrs-btn-secondary"
-                              style={{ padding: '2px 8px', fontSize: 11, textDecoration: 'none' }}
-                            >
-                              GST Invoice
-                            </a>
-                            {o.fulfillmentStatus !== 'CANCELLED' && o.fulfillmentStatus !== 'DELIVERED' && (
-                              <button
-                                type="button"
-                                className="mrs-btn mrs-btn-secondary"
-                                style={{ padding: '2px 8px', fontSize: 11 }}
-                                onClick={() => {
-                                  const nextStatus =
-                                    o.fulfillmentStatus === 'UNFULFILLED'
-                                      ? 'CONFIRMED'
-                                      : o.fulfillmentStatus === 'CONFIRMED'
-                                      ? 'PROCESSING'
-                                      : 'DELIVERED';
-                                  handleTransitionOrder(o.id, nextStatus);
-                                }}
-                              >
-                                Advance →
-                              </button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-
-              <PaginationBar
-                page={orderPage}
-                pageSize={orderPageSize}
-                total={orders.length}
-                onPageChange={setOrderPage}
-                onPageSizeChange={setOrderPageSize}
-              />
-            </div>
+            <OrdersModule apiBase={API_BASE} adminFetch={adminFetch} permissions={authUser.permissions} notify={showToast} />
           )}
 
           {/* MODULE 6: CUSTOMER MANAGEMENT */}
           {visibleModule === 'customers' && (
-            <div className="mrs-card">
-              <div className="mrs-card-header">
-                <h2 className="mrs-card-title">Customer Directory & High-Value Buyer Tags</h2>
-              </div>
-              <div className="mrs-table-wrap">
-                <table className="mrs-table">
-                  <thead>
-                    <tr>
-                      <th>Customer Name</th>
-                      <th>Email / Phone</th>
-                      <th>Location</th>
-                      <th>Orders</th>
-                      <th>Lifetime Spend</th>
-                      <th>Tags</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {customers
-                      .slice((customerPage - 1) * customerPageSize, customerPage * customerPageSize)
-                      .map((c) => (
-                      <tr key={c.id}>
-                        <td><strong>{c.firstName} {c.lastName}</strong></td>
-                        <td>{c.email} • {c.phone}</td>
-                        <td>{c.city}, {c.state}</td>
-                        <td>{c.totalOrdersCount}</td>
-                        <td><strong>{formatInr(c.totalSpentInr)}</strong></td>
-                        <td>
-                          {c.tags?.map((t: string) => (
-                            <span key={t} className="mrs-badge mrs-badge-burgundy" style={{ marginRight: 4 }}>
-                              {t}
-                            </span>
-                          ))}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+            <CustomersModule apiBase={API_BASE} adminFetch={adminFetch} permissions={authUser.permissions} notify={showToast} />
+          )}
 
-              <PaginationBar
-                page={customerPage}
-                pageSize={customerPageSize}
-                total={customers.length}
-                onPageChange={setCustomerPage}
-                onPageSizeChange={setCustomerPageSize}
-              />
-            </div>
+          {visibleModule === 'deletion-requests' && (
+            <DeletionRequestsModule apiBase={API_BASE} adminFetch={adminFetch} permissions={authUser.permissions} notify={showToast} />
+          )}
+
+          {visibleModule === 'purchase-testers' && (
+            <PurchaseTestersModule apiBase={API_BASE} adminFetch={adminFetch} permissions={authUser.permissions} notify={showToast} />
+          )}
+
+          {visibleModule === 'invoice-settings' && (
+            <InvoiceSettingsModule apiBase={API_BASE} adminFetch={adminFetch} permissions={authUser.permissions} notify={showToast} />
           )}
 
           {/* MODULE 14: SHIPPING MANAGEMENT (SHIPROCKET) */}

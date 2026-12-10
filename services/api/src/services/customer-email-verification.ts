@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { isEmailConfigured, renderEmail, sendEmail } from './mailer.js';
 
 export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
@@ -31,47 +32,34 @@ export function hashEmailVerificationToken(token: string): string {
   return crypto.createHash('sha256').update(token).digest('hex');
 }
 
-export function isEmailVerificationConfigured(): boolean {
-  const apiKey = process.env.RESEND_API_KEY?.trim() || '';
-  const from = process.env.EMAIL_FROM?.trim() || '';
-  const storefrontUrl = process.env.STOREFRONT_PUBLIC_URL?.trim() || '';
+/** Public storefront origin used in emailed links (STOREFRONT_PUBLIC_URL), without a trailing slash. */
+export function storefrontPublicUrl(env: NodeJS.ProcessEnv = process.env): string | null {
+  const raw = env.STOREFRONT_PUBLIC_URL?.trim() || '';
   try {
-    const parsedUrl = new URL(storefrontUrl);
-    return Boolean(
-      apiKey && !apiKey.toLowerCase().startsWith('replace_me') &&
-        from.includes('@') && !from.toLowerCase().includes('example.com') &&
-        ['https:', 'http:'].includes(parsedUrl.protocol)
-    );
+    const parsed = new URL(raw);
+    return ['https:', 'http:'].includes(parsed.protocol) ? raw.replace(/\/+$/, '') : null;
   } catch {
-    return false;
+    return null;
   }
 }
 
+export function isEmailVerificationConfigured(): boolean {
+  return isEmailConfigured() && storefrontPublicUrl() !== null;
+}
+
 export async function sendEmailVerification(email: string, token: string): Promise<void> {
-  const apiKey = process.env.RESEND_API_KEY?.trim();
-  const from = process.env.EMAIL_FROM?.trim();
-  const storefrontUrl = process.env.STOREFRONT_PUBLIC_URL?.trim().replace(/\/$/, '');
-  if (!isEmailVerificationConfigured() || !apiKey || !from || !storefrontUrl) {
+  const storefrontUrl = storefrontPublicUrl();
+  if (!isEmailVerificationConfigured() || !storefrontUrl) {
     throw new Error('Email verification is not configured.');
   }
-
   const verificationUrl = `${storefrontUrl}/account/verify-email#token=${encodeURIComponent(token)}`;
-  const response = await fetch('https://api.resend.com/emails', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      'Content-Type': 'application/json',
-    },
-    signal: AbortSignal.timeout(10_000),
-    body: JSON.stringify({
-      from,
-      to: [email],
-      subject: 'Verify your Mangal Royal Studio email address',
-      html: `<p>Verify your email to activate your Mangal Royal Studio account.</p><p><a href="${verificationUrl}">Verify email address</a></p><p>This link expires in 30 minutes. If you did not request this, you can ignore this message.</p>`,
-    }),
+  const { html, text } = renderEmail({
+    heading: 'Verify your email address',
+    paragraphs: [
+      'Verify your email to activate your Mangal Royal Studio account.',
+      'This link expires in 30 minutes. If you did not create an account, you can ignore this message.',
+    ],
+    action: { label: 'Verify email address', url: verificationUrl },
   });
-
-  if (!response.ok) {
-    throw new Error(`Email provider rejected the verification message (${response.status}).`);
-  }
+  await sendEmail({ to: email, subject: 'Verify your Mangal Royal Studio email address', html, text });
 }

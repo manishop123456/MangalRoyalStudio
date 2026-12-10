@@ -282,16 +282,56 @@ export function StorefrontShell({ children }: { children: React.ReactNode }) {
     };
   };
 
-  const toggleWishlist = (handle: string) => {
-    const exists = wishlistHandles.includes(handle);
-    const next = exists
-      ? wishlistHandles.filter((h) => h !== handle)
-      : [...wishlistHandles, handle];
+  const storeWishlist = (next: string[]) => {
     setWishlistHandles(next);
     try {
       localStorage.setItem('mangal-wishlist', JSON.stringify(next));
     } catch {
       // Ignore
+    }
+  };
+
+  // Signed-in customers keep their wishlist on the account: on sign-in the browser's list is merged into it,
+  // and every toggle is saved. Signed-out visitors keep the browser-only list.
+  const customerId = customer?.id ?? null;
+  useEffect(() => {
+    if (!customerId) return;
+    let local: string[] = [];
+    try {
+      const parsed = JSON.parse(localStorage.getItem('mangal-wishlist') || '[]');
+      if (Array.isArray(parsed)) local = parsed.filter((x): x is string => typeof x === 'string');
+    } catch {
+      // Ignore
+    }
+    storefrontFetch(`${API_BASE_URL}/account/wishlist`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ add: local }),
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data && Array.isArray(data.handles)) storeWishlist(data.handles);
+      })
+      .catch(() => undefined);
+  }, [customerId]);
+
+  const toggleWishlist = (handle: string) => {
+    const exists = wishlistHandles.includes(handle);
+    const next = exists
+      ? wishlistHandles.filter((h) => h !== handle)
+      : [...wishlistHandles, handle];
+    storeWishlist(next);
+    if (customerId) {
+      storefrontFetch(`${API_BASE_URL}/account/wishlist`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(exists ? { remove: [handle] } : { add: [handle] }),
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (data && Array.isArray(data.handles)) storeWishlist(data.handles);
+        })
+        .catch(() => undefined);
     }
   };
 

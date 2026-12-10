@@ -6,6 +6,7 @@ import type { CustomerDesignRecord } from '@mrs/shared';
 import { API_BASE_URL, formatInr, storefrontFetch } from '../../lib/storefront-data';
 import { useStorefront } from '../../components/StorefrontShell';
 import { CustomerFacingError, friendlyApiError, friendlyThrown } from '../../lib/customer-messages';
+import AccountSettings from './AccountSettings';
 
 interface AccountOrder {
   id: string;
@@ -13,6 +14,10 @@ interface AccountOrder {
   totalPriceInr: string;
   financialStatus: string;
   fulfillmentStatus: string;
+  /** Customer-facing status from the API, e.g. "Pending payment", "In production", "Shipped". */
+  status?: string;
+  trackingNumber?: string | null;
+  carrier?: string | null;
   placedAt: string;
   lineItems: Array<{ sku: string; title: string; quantity: number; purchaseTimePriceInr: string; metalPurity: string }>;
 }
@@ -132,7 +137,7 @@ export default function CustomerAccountPage() {
       const response = await storefrontFetch(`${API_BASE_URL}/orders/${encodeURIComponent(order.id)}/cancel`, { method: 'POST' });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new CustomerFacingError(friendlyApiError(response.status, data, 'This order could not be cancelled.'));
-      setOrders((current) => current.map((entry) => (entry.id === order.id ? { ...entry, fulfillmentStatus: 'CANCELLED' } : entry)));
+      setOrders((current) => current.map((entry) => (entry.id === order.id ? { ...entry, fulfillmentStatus: 'CANCELLED', status: 'Cancelled' } : entry)));
       setNotice(`Order #${order.orderNumber} has been cancelled.`);
     } catch (reason) {
       setError(friendlyThrown(reason, 'This order could not be cancelled.'));
@@ -147,7 +152,7 @@ export default function CustomerAccountPage() {
       setLoading(false);
       return;
     }
-    storefrontFetch(`${API_BASE_URL}/auth/customer/me`)
+    storefrontFetch(`${API_BASE_URL}/account/orders`)
       .then(async (response) => {
         const data = await response.json().catch(() => ({}));
         if (response.status === 401 || response.status === 403) {
@@ -200,7 +205,7 @@ export default function CustomerAccountPage() {
               <button type="button" onClick={() => setInvoice(null)} style={{ padding: '6px 14px', cursor: 'pointer' }}>Close</button>
             </span>
           </div>
-          <p style={{ fontSize: '13px', color: '#6B5B5B' }}>{invoice.seller?.legalName} • GSTIN {invoice.seller?.gstin}<br />{invoice.seller?.registeredAddress}</p>
+          <p style={{ fontSize: '13px', color: '#6B5B5B' }}>Seller: {invoice.seller?.legalName || 'pending'} • GSTIN: {invoice.seller?.gstin || 'pending'}<br />{invoice.seller?.registeredAddress || ''}</p>
           <p style={{ fontSize: '13px' }}>Billed to: {invoice.buyer?.name} ({invoice.buyer?.email})</p>
           {invoice.order?.lineItems.map((item, index) => (
             <div key={`${item.sku}-${index}`} style={{ fontSize: '14px' }}>{item.title} ({item.metalPurity}) × {item.quantity} — {formatInr(item.purchaseTimePriceInr)}</div>
@@ -214,24 +219,21 @@ export default function CustomerAccountPage() {
       ) : null}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))', gap: '36px' }}>
         <div>
-          <h2 style={{ fontFamily: 'var(--font-serif)', fontSize: '24px', margin: '0 0 16px 0' }}>Order History & Purchase-Time Price Snapshots</h2>
+          <h2 style={{ fontFamily: 'var(--font-serif)', fontSize: '24px', margin: '0 0 16px 0' }}>My orders</h2>
           {loading ? <p>Loading your orders…</p> : orders.length === 0 ? <p style={{ color: '#6B5B5B' }}>No orders are associated with this account.</p> : orders.map((order) => (
             <div key={order.id} style={{ border: '1px solid #E6E0DE', padding: '20px', marginBottom: '16px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}><strong style={{ color: 'var(--mrs-burgundy)' }}>Order #{order.orderNumber}</strong><span style={{ fontSize: '12px', background: '#FBE8DB', padding: '2px 8px' }}>{order.fulfillmentStatus}</span></div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}><strong style={{ color: 'var(--mrs-burgundy)' }}>Order #{order.orderNumber}</strong><span data-testid="order-status" style={{ fontSize: '12px', background: '#FBE8DB', padding: '2px 8px' }}>{order.status || order.fulfillmentStatus}</span></div>
               {order.lineItems.map((item, index) => <div key={`${item.sku}-${index}`} style={{ fontSize: '14px', fontWeight: 500 }}>{item.title} ({item.metalPurity}) × {item.quantity}</div>)}
-              <div style={{ fontSize: '12px', color: '#6B5B5B', margin: '8px 0 12px' }}>{new Date(order.placedAt).toLocaleDateString()} • {order.financialStatus} • {formatInr(order.totalPriceInr)}</div>
+              <div style={{ fontSize: '12px', color: '#6B5B5B', margin: '8px 0 12px' }}>{new Date(order.placedAt).toLocaleDateString('en-IN', { dateStyle: 'medium' })} • {formatInr(order.totalPriceInr)}{order.trackingNumber ? <> • Tracking: <strong>{order.trackingNumber}</strong>{order.carrier ? ` (${order.carrier})` : ''}</> : null}</div>
               <Link href={`/pages/order-tracking?orderNumber=${encodeURIComponent(order.orderNumber)}`} style={{ fontSize: '12px', color: 'var(--mrs-burgundy)', textDecoration: 'underline' }}>Track Shipment</Link>
               <button type="button" disabled={busyOrderId === order.id} onClick={() => loadInvoice(order.id)} style={{ marginLeft: 16, fontSize: '12px', color: 'var(--mrs-burgundy)', background: 'none', border: 'none', textDecoration: 'underline', cursor: 'pointer' }}>{busyOrderId === order.id ? 'Working…' : 'View Invoice'}</button>
-              {order.fulfillmentStatus === 'UNFULFILLED' ? (
+              {(order.status ?? '') === 'Pending payment' ? (
                 <button type="button" disabled={busyOrderId === order.id} onClick={() => cancelOrder(order)} style={{ marginLeft: 16, fontSize: '12px', color: 'var(--mrs-error)', background: 'none', border: 'none', textDecoration: 'underline', cursor: 'pointer' }}>Cancel Order</button>
               ) : null}
             </div>
           ))}
         </div>
-        <div style={{ background: '#FAF7F4', border: '1px solid #E6E0DE', padding: '24px' }}>
-          <h2 style={{ fontFamily: 'var(--font-serif)', fontSize: '24px', margin: '0 0 14px 0' }}>Profile</h2>
-          <p style={{ fontSize: '14px', lineHeight: 1.7, margin: 0 }}><strong>{customer.firstName} {customer.lastName}</strong><br />Email: {customer.email}{customer.phone ? <><br />Phone: {customer.phone}</> : null}{customer.city || customer.state ? <><br />Location: {[customer.city, customer.state].filter(Boolean).join(', ')}</> : null}</p>
-        </div>
+        <AccountSettings />
       </div>
 
       <div style={{ marginTop: '40px' }}>

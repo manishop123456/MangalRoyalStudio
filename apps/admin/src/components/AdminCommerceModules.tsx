@@ -1,0 +1,913 @@
+'use client';
+
+import React, { useCallback, useEffect, useState } from 'react';
+
+/**
+ * Admin screens for customer accounts and orders: order list/detail with the forward-only status flow,
+ * customer directory with profile detail, purchase testers, account deletion requests, invoice (GST)
+ * settings and the today / this-month dashboard summary. Every write goes to an audited API route.
+ */
+
+type AdminFetch = (input: string, init?: RequestInit) => Promise<Response>;
+
+interface CommonProps {
+  apiBase: string;
+  adminFetch: AdminFetch;
+  permissions: readonly string[];
+  notify: (message: string) => void;
+}
+
+const STATUS_LABELS: Record<string, string> = {
+  CONFIRMED: 'Confirmed',
+  IN_PRODUCTION: 'In production',
+  READY: 'Ready',
+  SHIPPED: 'Shipped',
+  DELIVERED: 'Delivered',
+  CANCELLED: 'Cancelled',
+};
+
+function inr(value: unknown): string {
+  const n = Number(value ?? 0);
+  return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(
+    Number.isFinite(n) ? n : 0
+  );
+}
+
+function when(value: unknown): string {
+  if (typeof value !== 'string' || !value) return '—';
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
+}
+
+async function readJson(res: Response): Promise<any> {
+  try {
+    return await res.json();
+  } catch {
+    return {};
+  }
+}
+
+function errorText(data: any, fallback: string): string {
+  if (data?.fieldErrors && typeof data.fieldErrors === 'object') {
+    return Object.entries(data.fieldErrors)
+      .map(([k, v]) => `${k}: ${v}`)
+      .join('; ');
+  }
+  return data?.message || data?.error || fallback;
+}
+
+function statusBadgeClass(status: string): string {
+  if (/Delivered|Paid|Confirmed|Shipped|Ready|In production/.test(status)) return 'mrs-badge-success';
+  if (/Cancelled|Refunded|failed/i.test(status)) return 'mrs-badge-danger';
+  return 'mrs-badge-warning';
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Dashboard summary (today / this month, India time)
+// ---------------------------------------------------------------------------------------------------------------
+
+export function DashboardSummaryCards({ apiBase, adminFetch, permissions }: Omit<CommonProps, 'notify'>) {
+  const [summary, setSummary] = useState<any>(null);
+  const [error, setError] = useState<string | null>(null);
+  const allowed = permissions.includes('ORDERS_VIEW');
+
+  useEffect(() => {
+    if (!allowed) return;
+    adminFetch(`${apiBase}/api/admin/dashboard/summary`)
+      .then(async (res) => {
+        const data = await readJson(res);
+        if (!res.ok) throw new Error(errorText(data, 'Could not load the summary.'));
+        setSummary(data);
+      })
+      .catch((err: Error) => setError(err.message));
+  }, [allowed, apiBase, adminFetch]);
+
+  if (!allowed) return null;
+  const periods: Array<[string, any]> = [
+    ['Today', summary?.today],
+    ['This month', summary?.thisMonth],
+  ];
+  return (
+    <div className="mrs-card" data-testid="dashboard-summary" style={{ marginBottom: 16 }}>
+      <div className="mrs-card-header">
+        <h2 className="mrs-card-title">Orders, revenue & new customers</h2>
+        <span style={{ fontSize: 12, color: 'var(--mrs-muted)' }}>India time · revenue counts paid orders only</span>
+      </div>
+      {error ? (
+        <p role="alert" style={{ color: 'var(--mrs-danger)' }}>{error}</p>
+      ) : (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12 }}>
+          {periods.flatMap(([label, p]) => [
+            <Kpi key={`${label}-o`} label={`${label}: orders`} value={p ? String(p.orders) : '…'} sub={p ? `${p.paidOrders} paid` : ''} />,
+            <Kpi key={`${label}-r`} label={`${label}: revenue`} value={p ? inr(p.revenueInr) : '…'} />,
+            <Kpi key={`${label}-c`} label={`${label}: new customers`} value={p ? String(p.newCustomers) : '…'} />,
+          ])}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Kpi({ label, value, sub }: { label: string; value: string; sub?: string }) {
+  return (
+    <div style={{ padding: 14, border: '1px solid var(--mrs-border)', borderRadius: 10, background: 'var(--mrs-card-bg)' }}>
+      <div style={{ fontSize: 11.5, color: 'var(--mrs-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>{label}</div>
+      <div style={{ fontSize: 22, fontWeight: 700, marginTop: 4 }}>{value}</div>
+      {sub ? <div style={{ fontSize: 11.5, color: 'var(--mrs-muted)' }}>{sub}</div> : null}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Orders
+// ---------------------------------------------------------------------------------------------------------------
+
+export function OrdersModule({ apiBase, adminFetch, permissions, notify }: CommonProps) {
+  const [orders, setOrders] = useState<any[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const [search, setSearch] = useState('');
+  const [status, setStatus] = useState('');
+  const [payment, setPayment] = useState('');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const pageSize = 25;
+
+  const load = useCallback(async () => {
+    const q = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
+    if (search.trim()) q.set('search', search.trim());
+    if (status) q.set('status', status);
+    if (payment) q.set('paymentStatus', payment);
+    if (dateFrom) q.set('dateFrom', new Date(`${dateFrom}T00:00:00+05:30`).toISOString());
+    if (dateTo) q.set('dateTo', new Date(`${dateTo}T23:59:59+05:30`).toISOString());
+    const res = await adminFetch(`${apiBase}/api/admin/orders?${q}`);
+    const data = await readJson(res);
+    if (!res.ok) {
+      setError(errorText(data, 'Could not load orders.'));
+      return;
+    }
+    setError(null);
+    setOrders(data.orders || []);
+    setTotal(Number(data.total ?? data.totalItems ?? (data.orders || []).length));
+  }, [adminFetch, apiBase, page, search, status, payment, dateFrom, dateTo]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const pages = Math.max(1, Math.ceil(total / pageSize));
+  return (
+    <div className="mrs-card" data-testid="orders-module">
+      <div className="mrs-card-header">
+        <h2 className="mrs-card-title">Orders</h2>
+      </div>
+      <form
+        style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}
+        onSubmit={(e) => {
+          e.preventDefault();
+          setPage(1);
+          load();
+        }}
+      >
+        <input className="mrs-input" style={{ maxWidth: 240 }} placeholder="Order #, name or email" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search orders" />
+        <select className="mrs-input" style={{ maxWidth: 170 }} value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }} aria-label="Fulfilment status">
+          <option value="">All fulfilment</option>
+          {['UNFULFILLED', 'CONFIRMED', 'IN_PRODUCTION', 'READY', 'SHIPPED', 'DELIVERED', 'CANCELLED'].map((s) => (
+            <option key={s} value={s}>{STATUS_LABELS[s] || 'Awaiting confirmation'}</option>
+          ))}
+        </select>
+        <select className="mrs-input" style={{ maxWidth: 160 }} value={payment} onChange={(e) => { setPayment(e.target.value); setPage(1); }} aria-label="Payment status">
+          <option value="">All payments</option>
+          {['PENDING', 'PAID', 'PARTIALLY_REFUNDED', 'REFUNDED'].map((s) => (
+            <option key={s} value={s}>{s.replace('_', ' ').toLowerCase()}</option>
+          ))}
+        </select>
+        <label style={{ fontSize: 12 }}>From <input className="mrs-input" type="date" value={dateFrom} onChange={(e) => { setDateFrom(e.target.value); setPage(1); }} /></label>
+        <label style={{ fontSize: 12 }}>To <input className="mrs-input" type="date" value={dateTo} onChange={(e) => { setDateTo(e.target.value); setPage(1); }} /></label>
+        <button className="mrs-btn mrs-btn-secondary" type="submit">Search</button>
+      </form>
+      {error ? <p role="alert" style={{ color: 'var(--mrs-danger)' }}>{error}</p> : null}
+      <div className="mrs-table-wrap">
+        <table className="mrs-table">
+          <thead>
+            <tr>
+              <th>Order #</th>
+              <th>Placed</th>
+              <th>Customer</th>
+              <th>Payment</th>
+              <th>Fulfilment</th>
+              <th>Total</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {orders.length === 0 ? (
+              <tr><td colSpan={7} style={{ color: 'var(--mrs-muted)' }}>No orders match.</td></tr>
+            ) : (
+              orders.map((o) => (
+                <tr key={o.id} style={selectedId === o.id ? { background: 'var(--mrs-blush)' } : undefined}>
+                  <td><strong>{o.orderNumber}</strong></td>
+                  <td>{when(o.placedAt)}</td>
+                  <td>
+                    <div>{o.customerName}</div>
+                    <div style={{ fontSize: 11.5, color: 'var(--mrs-muted)' }}>{o.customerEmail}</div>
+                  </td>
+                  <td>{o.financialStatus}</td>
+                  <td>{STATUS_LABELS[o.fulfillmentStatus] || o.fulfillmentStatus}</td>
+                  <td><strong>{inr(o.totalPriceInr)}</strong></td>
+                  <td>
+                    <button type="button" className="mrs-btn mrs-btn-secondary" style={{ padding: '2px 10px', fontSize: 11 }} onClick={() => setSelectedId(o.id)}>
+                      Open
+                    </button>
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+      <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 10, fontSize: 12 }}>
+        <button type="button" className="mrs-btn mrs-btn-secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>‹ Prev</button>
+        <span>Page {page} of {pages} · {total} orders</span>
+        <button type="button" className="mrs-btn mrs-btn-secondary" disabled={page >= pages} onClick={() => setPage(page + 1)}>Next ›</button>
+      </div>
+      {selectedId ? (
+        <OrderDetail
+          key={selectedId}
+          orderId={selectedId}
+          apiBase={apiBase}
+          adminFetch={adminFetch}
+          permissions={permissions}
+          notify={notify}
+          onChanged={load}
+          onClose={() => setSelectedId(null)}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+function OrderDetail({
+  orderId,
+  apiBase,
+  adminFetch,
+  permissions,
+  notify,
+  onChanged,
+  onClose,
+}: CommonProps & { orderId: string; onChanged: () => void; onClose: () => void }) {
+  const [detail, setDetail] = useState<any>(null);
+  const [workflow, setWorkflow] = useState<any>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [nextStatus, setNextStatus] = useState('');
+  const [statusNote, setStatusNote] = useState('');
+  const [tracking, setTracking] = useState('');
+  const [carrier, setCarrier] = useState('');
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const canManage = permissions.includes('ORDERS_MANAGE');
+
+  const load = useCallback(async () => {
+    const [dRes, wRes] = await Promise.all([
+      adminFetch(`${apiBase}/api/admin/orders/${encodeURIComponent(orderId)}`),
+      adminFetch(`${apiBase}/api/admin/orders/${encodeURIComponent(orderId)}/workflow`),
+    ]);
+    const [d, w] = await Promise.all([readJson(dRes), readJson(wRes)]);
+    if (!dRes.ok || !wRes.ok) {
+      setError(errorText(dRes.ok ? w : d, 'Could not load the order.'));
+      return;
+    }
+    setDetail(d);
+    setWorkflow(w);
+    setNextStatus((w.allowedNext || []).find((s: string) => s !== 'CANCELLED') || w.allowedNext?.[0] || '');
+  }, [adminFetch, apiBase, orderId]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  async function submitStatus(e: React.FormEvent) {
+    e.preventDefault();
+    if (!nextStatus) return;
+    const label = STATUS_LABELS[nextStatus] || nextStatus;
+    if (!window.confirm(`Change order ${detail?.order?.orderNumber} to "${label}"?${nextStatus === 'SHIPPED' ? ' The customer will be emailed the tracking number.' : ''}`)) return;
+    setBusy(true);
+    try {
+      const res = await adminFetch(`${apiBase}/api/admin/orders/${encodeURIComponent(orderId)}/status`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          status: nextStatus,
+          note: statusNote.trim() || undefined,
+          trackingNumber: nextStatus === 'SHIPPED' ? tracking.trim() || undefined : undefined,
+          carrier: nextStatus === 'SHIPPED' ? carrier.trim() || undefined : undefined,
+        }),
+      });
+      const data = await readJson(res);
+      if (!res.ok) throw new Error(errorText(data, 'Status change refused.'));
+      notify(`Order status: ${data.status}${data.email ? ` (email: ${data.email})` : ''}.`);
+      setStatusNote('');
+      setTracking('');
+      setCarrier('');
+      await load();
+      onChanged();
+    } catch (err: any) {
+      notify(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submitNote(e: React.FormEvent) {
+    e.preventDefault();
+    if (!note.trim()) return;
+    setBusy(true);
+    try {
+      const res = await adminFetch(`${apiBase}/api/admin/orders/${encodeURIComponent(orderId)}/notes`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ note: note.trim() }),
+      });
+      const data = await readJson(res);
+      if (!res.ok) throw new Error(errorText(data, 'Could not add the note.'));
+      setNote('');
+      setWorkflow((w: any) => ({ ...w, events: data.events }));
+    } catch (err: any) {
+      notify(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (error) return <p role="alert" style={{ color: 'var(--mrs-danger)', marginTop: 16 }}>{error}</p>;
+  if (!detail || !workflow) return <p style={{ marginTop: 16 }}>Loading order…</p>;
+  const order = detail.order;
+  const payment = (detail.payments || [])[0];
+  return (
+    <section data-testid="order-detail" style={{ marginTop: 20, padding: 18, border: '1px solid var(--mrs-border)', borderRadius: 10 }}>
+      <div className="mrs-card-header">
+        <div>
+          <h3 className="mrs-card-title">Order {order.orderNumber}</h3>
+          <div style={{ fontSize: 12, color: 'var(--mrs-muted)' }}>Placed {when(order.placedAt)}</div>
+        </div>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <span className={`mrs-badge ${statusBadgeClass(workflow.status)}`} data-testid="admin-order-status">{workflow.status}</span>
+          <a className="mrs-btn mrs-btn-secondary" style={{ textDecoration: 'none' }} href={`${apiBase}/api/admin/orders/${encodeURIComponent(order.id)}/invoice`} target="_blank" rel="noreferrer">Invoice</a>
+          <button type="button" className="mrs-btn mrs-btn-secondary" onClick={onClose}>Close</button>
+        </div>
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12, fontSize: 13 }}>
+        <div>
+          <div className="mrs-label">Customer</div>
+          <div>{order.customerName}</div>
+          <div>{order.customerEmail}</div>
+          <div>{order.customerPhone || '—'}</div>
+        </div>
+        <div>
+          <div className="mrs-label">Shipping address</div>
+          <div>{[order.shippingCity, order.shippingState, order.shippingPincode].filter(Boolean).join(', ') || '—'}</div>
+          <div className="mrs-label" style={{ marginTop: 8 }}>Buyer PAN</div>
+          <div>{order.buyerPan || 'Not collected'}</div>
+        </div>
+        <div>
+          <div className="mrs-label">Payment</div>
+          <div>{order.financialStatus} · {order.paymentGateway || '—'}</div>
+          <div>Razorpay payment ID: <code>{order.razorpayPaymentId || payment?.providerPaymentId || '—'}</code></div>
+          <div>Razorpay order ID: <code>{order.razorpayOrderId || '—'}</code></div>
+        </div>
+        <div>
+          <div className="mrs-label">Shipping</div>
+          <div>Tracking: {workflow.tracking?.trackingNumber || '—'}{workflow.tracking?.carrier ? ` (${workflow.tracking.carrier})` : ''}</div>
+          <div>Refunds: {(detail.refunds || []).length ? (detail.refunds || []).map((r: any) => inr(r.amountInr)).join(', ') : 'none'}</div>
+        </div>
+      </div>
+
+      <h4 style={{ margin: '18px 0 8px' }}>Items and price snapshot at purchase</h4>
+      <div className="mrs-table-wrap">
+        <table className="mrs-table">
+          <thead>
+            <tr><th>SKU</th><th>Item</th><th>Qty</th><th>Metal</th><th>Diamond ct</th><th>Price at purchase</th><th>Breakup</th></tr>
+          </thead>
+          <tbody>
+            {(order.lineItems || []).map((li: any, i: number) => (
+              <tr key={`${li.sku}-${i}`}>
+                <td><code>{li.sku}</code></td>
+                <td>{li.title}</td>
+                <td>{li.quantity}</td>
+                <td>{li.metalPurity || '—'}</td>
+                <td>{li.diamondCarats || '—'}</td>
+                <td><strong>{inr(li.purchaseTimePriceInr)}</strong></td>
+                <td>
+                  {li.priceBreakup ? (
+                    <details>
+                      <summary>View</summary>
+                      <pre style={{ fontSize: 11, whiteSpace: 'pre-wrap' }}>{JSON.stringify(li.priceBreakup, null, 2)}</pre>
+                    </details>
+                  ) : (
+                    <span style={{ color: 'var(--mrs-muted)' }}>{li.pricingSnapshotId ? `snapshot ${li.pricingSnapshotId}` : '—'}</span>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div style={{ fontSize: 13, marginTop: 6 }}>
+        Subtotal {inr(order.subtotalPriceInr)} · GST {inr(order.totalTaxInr)} · <strong>Total {inr(order.totalPriceInr)}</strong>
+      </div>
+
+      {canManage ? (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 16, marginTop: 18 }}>
+          <form onSubmit={submitStatus} data-testid="status-form">
+            <h4 style={{ margin: '0 0 8px' }}>Update status</h4>
+            {workflow.allowedNext?.length ? (
+              <>
+                <select className="mrs-input" value={nextStatus} onChange={(e) => setNextStatus(e.target.value)} aria-label="Next status">
+                  {workflow.allowedNext.map((s: string) => (
+                    <option key={s} value={s}>{STATUS_LABELS[s] || s}</option>
+                  ))}
+                </select>
+                {nextStatus === 'SHIPPED' ? (
+                  <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+                    <input className="mrs-input" required placeholder="Tracking number" value={tracking} onChange={(e) => setTracking(e.target.value)} />
+                    <input className="mrs-input" placeholder="Carrier" value={carrier} onChange={(e) => setCarrier(e.target.value)} />
+                  </div>
+                ) : null}
+                <textarea className="mrs-input" style={{ marginTop: 8 }} rows={2} maxLength={500} placeholder="Note (optional)" value={statusNote} onChange={(e) => setStatusNote(e.target.value)} />
+                <button className="mrs-btn mrs-btn-gold" style={{ marginTop: 8 }} type="submit" disabled={busy}>Save status</button>
+              </>
+            ) : (
+              <p style={{ color: 'var(--mrs-muted)', fontSize: 13 }}>
+                {order.financialStatus === 'PENDING' ? 'Waiting for payment. Production steps unlock once the order is paid.' : 'No further status changes.'}
+              </p>
+            )}
+          </form>
+          <form onSubmit={submitNote}>
+            <h4 style={{ margin: '0 0 8px' }}>Add an internal note</h4>
+            <textarea className="mrs-input" rows={3} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} aria-label="Internal note" />
+            <button className="mrs-btn mrs-btn-secondary" style={{ marginTop: 8 }} type="submit" disabled={busy || !note.trim()}>Add note</button>
+          </form>
+        </div>
+      ) : null}
+
+      <h4 style={{ margin: '18px 0 8px' }}>Timeline</h4>
+      {(workflow.events || []).length === 0 ? (
+        <p style={{ color: 'var(--mrs-muted)', fontSize: 13 }}>No status changes or notes yet.</p>
+      ) : (
+        <ol style={{ fontSize: 13, paddingLeft: 18 }} data-testid="order-timeline">
+          {[...workflow.events].reverse().map((ev: any) => (
+            <li key={ev.id} style={{ marginBottom: 6 }}>
+              <strong>{when(ev.createdAt)}</strong> · {ev.actorEmail} ·{' '}
+              {ev.fromStatus === ev.toStatus ? 'Note' : `${STATUS_LABELS[ev.fromStatus] || ev.fromStatus} → ${STATUS_LABELS[ev.toStatus] || ev.toStatus}`}
+              {ev.trackingNumber ? ` · tracking ${ev.trackingNumber}${ev.carrier ? ` (${ev.carrier})` : ''}` : ''}
+              {ev.note ? <div style={{ color: 'var(--mrs-muted)' }}>{ev.note}</div> : null}
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Customers
+// ---------------------------------------------------------------------------------------------------------------
+
+export function CustomersModule({ apiBase, adminFetch, permissions, notify }: CommonProps) {
+  const [customers, setCustomers] = useState<any[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const [search, setSearch] = useState('');
+  const [selected, setSelected] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const pageSize = 25;
+
+  const load = useCallback(async () => {
+    const q = new URLSearchParams({ page: String(page), pageSize: String(pageSize), sortBy: 'createdAt' });
+    if (search.trim()) q.set('search', search.trim());
+    const res = await adminFetch(`${apiBase}/api/admin/customers?${q}`);
+    const data = await readJson(res);
+    if (!res.ok) {
+      setError(errorText(data, 'Could not load customers.'));
+      return;
+    }
+    setError(null);
+    setCustomers(data.customers || []);
+    setTotal(Number(data.total ?? data.totalItems ?? (data.customers || []).length));
+  }, [adminFetch, apiBase, page, search]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const pages = Math.max(1, Math.ceil(total / pageSize));
+  return (
+    <div className="mrs-card" data-testid="customers-module">
+      <div className="mrs-card-header">
+        <h2 className="mrs-card-title">Customers</h2>
+      </div>
+      <form style={{ display: 'flex', gap: 8, marginBottom: 12 }} onSubmit={(e) => { e.preventDefault(); setPage(1); load(); }}>
+        <input className="mrs-input" style={{ maxWidth: 300 }} placeholder="Name, email, phone or city" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search customers" />
+        <button className="mrs-btn mrs-btn-secondary" type="submit">Search</button>
+      </form>
+      {error ? <p role="alert" style={{ color: 'var(--mrs-danger)' }}>{error}</p> : null}
+      <div className="mrs-table-wrap">
+        <table className="mrs-table">
+          <thead>
+            <tr><th>Name</th><th>Email</th><th>Phone</th><th>Signed up</th><th>Email verified</th><th>Orders</th><th /></tr>
+          </thead>
+          <tbody>
+            {customers.length === 0 ? (
+              <tr><td colSpan={7} style={{ color: 'var(--mrs-muted)' }}>No customers yet.</td></tr>
+            ) : (
+              customers.map((c) => (
+                <tr key={c.id} style={selected === c.id ? { background: 'var(--mrs-blush)' } : undefined}>
+                  <td><strong>{`${c.firstName || ''} ${c.lastName || ''}`.trim() || '—'}</strong></td>
+                  <td>{c.email}</td>
+                  <td>{c.phone || '—'}</td>
+                  <td>{when(c.createdAt)}</td>
+                  <td>{c.emailVerified ? 'Yes' : 'No'}</td>
+                  <td>{c.totalOrdersCount ?? 0}</td>
+                  <td>
+                    <button type="button" className="mrs-btn mrs-btn-secondary" style={{ padding: '2px 10px', fontSize: 11 }} onClick={() => setSelected(c.id)}>Open</button>
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+      <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 10, fontSize: 12 }}>
+        <button type="button" className="mrs-btn mrs-btn-secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>‹ Prev</button>
+        <span>Page {page} of {pages} · {total} customers</span>
+        <button type="button" className="mrs-btn mrs-btn-secondary" disabled={page >= pages} onClick={() => setPage(page + 1)}>Next ›</button>
+      </div>
+      {selected ? (
+        <CustomerDetail key={selected} customerId={selected} apiBase={apiBase} adminFetch={adminFetch} permissions={permissions} notify={notify} onClose={() => setSelected(null)} />
+      ) : null}
+    </div>
+  );
+}
+
+function CustomerDetail({ customerId, apiBase, adminFetch, permissions, notify, onClose }: CommonProps & { customerId: string; onClose: () => void }) {
+  const [data, setData] = useState<any>(null);
+  const [error, setError] = useState<string | null>(null);
+  const canManageTesters = permissions.includes('SETTINGS_MANAGE') && permissions.includes('CUSTOMERS_PII_VIEW');
+
+  const load = useCallback(async () => {
+    const res = await adminFetch(`${apiBase}/api/admin/customers/${encodeURIComponent(customerId)}/profile`);
+    const body = await readJson(res);
+    if (!res.ok) setError(errorText(body, 'Could not load the customer.'));
+    else setData(body);
+  }, [adminFetch, apiBase, customerId]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  async function toggleTester() {
+    const c = data.customer;
+    const adding = !c.purchaseTester;
+    if (!window.confirm(adding ? `Let ${c.email} see online buying (test mode)?` : `Remove ${c.email} from purchase testers?`)) return;
+    const res = adding
+      ? await adminFetch(`${apiBase}/api/admin/purchase-testers`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: c.email }),
+        })
+      : await adminFetch(`${apiBase}/api/admin/purchase-testers/${encodeURIComponent(c.email)}`, { method: 'DELETE' });
+    const body = await readJson(res);
+    if (!res.ok) notify(errorText(body, 'Could not update testers.'));
+    else {
+      notify(adding ? 'Added to purchase testers.' : 'Removed from purchase testers.');
+      load();
+    }
+  }
+
+  if (error) return <p role="alert" style={{ color: 'var(--mrs-danger)', marginTop: 16 }}>{error}</p>;
+  if (!data) return <p style={{ marginTop: 16 }}>Loading customer…</p>;
+  const c = data.customer;
+  return (
+    <section data-testid="customer-detail" style={{ marginTop: 20, padding: 18, border: '1px solid var(--mrs-border)', borderRadius: 10 }}>
+      <div className="mrs-card-header">
+        <h3 className="mrs-card-title">{`${c.firstName} ${c.lastName}`.trim()}</h3>
+        <div style={{ display: 'flex', gap: 8 }}>
+          {canManageTesters ? (
+            <button type="button" className="mrs-btn mrs-btn-secondary" onClick={toggleTester}>
+              {c.purchaseTester ? 'Remove from testers' : 'Add to purchase testers'}
+            </button>
+          ) : null}
+          <button type="button" className="mrs-btn mrs-btn-secondary" onClick={onClose}>Close</button>
+        </div>
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12, fontSize: 13 }}>
+        <div><div className="mrs-label">Email</div>{c.email} {c.emailVerified ? '(verified)' : '(not verified)'}</div>
+        <div><div className="mrs-label">Phone</div>{c.phone || '—'}</div>
+        <div><div className="mrs-label">Signed up</div>{when(c.createdAt)}</div>
+        <div><div className="mrs-label">Account</div>{c.isActive ? 'Active' : 'Disabled'} · tester: {c.purchaseTester ? 'yes' : 'no'}</div>
+        <div><div className="mrs-label">PAN</div>{c.pan || 'Not on file'}</div>
+        <div><div className="mrs-label">Orders</div>{c.totalOrdersCount ?? 0}{c.totalSpentInr !== undefined ? ` · ${inr(c.totalSpentInr)}` : ''}</div>
+      </div>
+      <h4 style={{ margin: '16px 0 6px' }}>Saved addresses</h4>
+      {(data.addresses || []).length === 0 ? (
+        <p style={{ color: 'var(--mrs-muted)', fontSize: 13 }}>None saved.</p>
+      ) : (
+        <ul style={{ fontSize: 13, paddingLeft: 18 }}>
+          {data.addresses.map((a: any) => (
+            <li key={a.id}>
+              {[a.fullName, a.line1, a.line2, a.city, a.state, a.pincode].filter(Boolean).join(', ')}
+              {a.isDefault ? ' (default)' : ''}
+            </li>
+          ))}
+        </ul>
+      )}
+      <h4 style={{ margin: '16px 0 6px' }}>Orders</h4>
+      {(data.orders || []).length === 0 ? (
+        <p style={{ color: 'var(--mrs-muted)', fontSize: 13 }}>No orders.</p>
+      ) : (
+        <ul style={{ fontSize: 13, paddingLeft: 18 }}>
+          {data.orders.map((o: any) => (
+            <li key={o.id}>{o.orderNumber} · {when(o.placedAt)} · {o.status} · {inr(o.totalPriceInr)}</li>
+          ))}
+        </ul>
+      )}
+      {(data.deletionRequests || []).length ? (
+        <p style={{ fontSize: 13, color: 'var(--mrs-danger)' }}>
+          Deletion request: {data.deletionRequests.map((d: any) => `${d.status} (${when(d.requestedAt)})`).join(', ')}
+        </p>
+      ) : null}
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Purchase testers
+// ---------------------------------------------------------------------------------------------------------------
+
+export function PurchaseTestersModule({ apiBase, adminFetch, notify }: CommonProps) {
+  const [testers, setTesters] = useState<any[]>([]);
+  const [email, setEmail] = useState('');
+  const [note, setNote] = useState('');
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    const res = await adminFetch(`${apiBase}/api/admin/purchase-testers`);
+    const data = await readJson(res);
+    if (!res.ok) setError(errorText(data, 'Could not load testers.'));
+    else setTesters(data.testers || []);
+  }, [adminFetch, apiBase]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  async function add(e: React.FormEvent) {
+    e.preventDefault();
+    const res = await adminFetch(`${apiBase}/api/admin/purchase-testers`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: email.trim(), note: note.trim() || undefined }),
+    });
+    const data = await readJson(res);
+    if (!res.ok) return notify(errorText(data, 'Could not add the tester.'));
+    setTesters(data.testers || []);
+    setEmail('');
+    setNote('');
+    notify('Tester added.');
+  }
+
+  async function remove(addr: string) {
+    if (!window.confirm(`Remove ${addr} from purchase testers?`)) return;
+    const res = await adminFetch(`${apiBase}/api/admin/purchase-testers/${encodeURIComponent(addr)}`, { method: 'DELETE' });
+    const data = await readJson(res);
+    if (!res.ok) return notify(errorText(data, 'Could not remove the tester.'));
+    setTesters(data.testers || []);
+  }
+
+  return (
+    <div className="mrs-card" data-testid="testers-module">
+      <div className="mrs-card-header">
+        <div>
+          <h2 className="mrs-card-title">Purchase testers</h2>
+          <p style={{ fontSize: 13, color: 'var(--mrs-muted)', marginTop: 4 }}>
+            While online checkout is in test mode, only signed-in accounts with these emails see Add to bag / Buy now.
+            Everyone else stays in enquiry mode.
+          </p>
+        </div>
+      </div>
+      {error ? <p role="alert" style={{ color: 'var(--mrs-danger)' }}>{error}</p> : null}
+      <form onSubmit={add} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
+        <input className="mrs-input" style={{ maxWidth: 280 }} type="email" required placeholder="Account email" value={email} onChange={(e) => setEmail(e.target.value)} aria-label="Tester email" />
+        <input className="mrs-input" style={{ maxWidth: 260 }} placeholder="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} aria-label="Tester note" />
+        <button className="mrs-btn mrs-btn-gold" type="submit">Add tester</button>
+      </form>
+      <div className="mrs-table-wrap">
+        <table className="mrs-table">
+          <thead><tr><th>Email</th><th>Note</th><th>Added by</th><th>Added</th><th /></tr></thead>
+          <tbody>
+            {testers.length === 0 ? (
+              <tr><td colSpan={5} style={{ color: 'var(--mrs-muted)' }}>No testers yet.</td></tr>
+            ) : (
+              testers.map((t) => (
+                <tr key={t.email}>
+                  <td>{t.email}</td>
+                  <td>{t.note || '—'}</td>
+                  <td>{t.addedBy || '—'}</td>
+                  <td>{when(t.createdAt)}</td>
+                  <td><button type="button" className="mrs-btn mrs-btn-secondary" style={{ padding: '2px 10px', fontSize: 11 }} onClick={() => remove(t.email)}>Remove</button></td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Account deletion requests
+// ---------------------------------------------------------------------------------------------------------------
+
+export function DeletionRequestsModule({ apiBase, adminFetch, permissions, notify }: CommonProps) {
+  const [requests, setRequests] = useState<any[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const canResolve = permissions.includes('CUSTOMERS_PII_VIEW');
+
+  const load = useCallback(async () => {
+    const res = await adminFetch(`${apiBase}/api/admin/account-deletion-requests`);
+    const data = await readJson(res);
+    if (!res.ok) setError(errorText(data, 'Could not load requests.'));
+    else setRequests(data.requests || []);
+  }, [adminFetch, apiBase]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  async function resolve(id: string, status: 'COMPLETED' | 'REJECTED') {
+    const message =
+      status === 'COMPLETED'
+        ? 'Delete this account? Name, email, phone, addresses, PAN, wishlist and saved designs are removed and login is disabled. Orders are kept for tax records. This cannot be undone.'
+        : 'Reject this deletion request?';
+    if (!window.confirm(message)) return;
+    const note = window.prompt('Note for the record (optional):', '') ?? '';
+    const res = await adminFetch(`${apiBase}/api/admin/account-deletion-requests/${encodeURIComponent(id)}/resolve`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status, note: note.trim() || undefined, confirm: true }),
+    });
+    const data = await readJson(res);
+    if (!res.ok) return notify(errorText(data, 'Could not resolve the request.'));
+    notify(status === 'COMPLETED' ? 'Account deleted.' : 'Request rejected.');
+    load();
+  }
+
+  return (
+    <div className="mrs-card" data-testid="deletion-requests-module">
+      <div className="mrs-card-header">
+        <h2 className="mrs-card-title">Account deletion requests</h2>
+      </div>
+      {error ? <p role="alert" style={{ color: 'var(--mrs-danger)' }}>{error}</p> : null}
+      <div className="mrs-table-wrap">
+        <table className="mrs-table">
+          <thead><tr><th>Requested</th><th>Email</th><th>Reason</th><th>Status</th><th>Resolved</th><th /></tr></thead>
+          <tbody>
+            {requests.length === 0 ? (
+              <tr><td colSpan={6} style={{ color: 'var(--mrs-muted)' }}>No requests.</td></tr>
+            ) : (
+              requests.map((r) => (
+                <tr key={r.id}>
+                  <td>{when(r.requestedAt)}</td>
+                  <td>{r.email}</td>
+                  <td>{r.reason || '—'}</td>
+                  <td>{r.status}</td>
+                  <td>{r.resolvedAt ? `${when(r.resolvedAt)} by ${r.resolvedBy}` : '—'}</td>
+                  <td>
+                    {r.status === 'OPEN' && canResolve ? (
+                      <div style={{ display: 'flex', gap: 6 }}>
+                        <button type="button" className="mrs-btn mrs-btn-secondary" style={{ padding: '2px 10px', fontSize: 11 }} onClick={() => resolve(r.id, 'COMPLETED')}>Delete account</button>
+                        <button type="button" className="mrs-btn mrs-btn-secondary" style={{ padding: '2px 10px', fontSize: 11 }} onClick={() => resolve(r.id, 'REJECTED')}>Reject</button>
+                      </div>
+                    ) : null}
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Invoice (GST) settings
+// ---------------------------------------------------------------------------------------------------------------
+
+const INVOICE_FIELDS: Array<{ key: string; label: string; hint?: string; multiline?: boolean }> = [
+  { key: 'legalName', label: 'Legal name (as on the GST certificate)' },
+  { key: 'gstin', label: 'GSTIN', hint: '15 characters; the check digit is verified.' },
+  { key: 'registeredAddress', label: 'Registered address (as on the GST certificate)', multiline: true },
+  { key: 'state', label: 'State' },
+  { key: 'stateCode', label: 'State code', hint: 'Must match the first two digits of the GSTIN.' },
+  { key: 'hsnCode', label: 'HSN code', hint: 'Default 711319, to be confirmed with the CA.' },
+  { key: 'numberFormat', label: 'Invoice number format', hint: '{FY} = financial year (resets every 1 April), {0001} = running number.' },
+];
+
+export function InvoiceSettingsModule({ apiBase, adminFetch, permissions, notify }: CommonProps) {
+  const [form, setForm] = useState<Record<string, string> | null>(null);
+  const [state, setState] = useState<{ printedGstin: string; missing: string[]; liveSwitchAllowed: boolean } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const canEdit = permissions.includes('SETTINGS_MANAGE');
+
+  const apply = (data: any) => {
+    setForm({ ...data.settings });
+    setState({ printedGstin: data.printedGstin, missing: data.missing || [], liveSwitchAllowed: Boolean(data.liveSwitchAllowed) });
+  };
+
+  useEffect(() => {
+    adminFetch(`${apiBase}/api/admin/settings/invoice`).then(async (res) => {
+      const data = await readJson(res);
+      if (!res.ok) setError(errorText(data, 'Could not load invoice settings.'));
+      else apply(data);
+    });
+  }, [adminFetch, apiBase]);
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    if (!form) return;
+    setBusy(true);
+    try {
+      const res = await adminFetch(`${apiBase}/api/admin/settings/invoice`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(form),
+      });
+      const data = await readJson(res);
+      if (!res.ok) throw new Error(errorText(data, 'Could not save.'));
+      apply(data);
+      notify('Invoice settings saved.');
+      setError(null);
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="mrs-card" data-testid="invoice-settings-module">
+      <div className="mrs-card-header">
+        <div>
+          <h2 className="mrs-card-title">Invoice & GST details</h2>
+          <p style={{ fontSize: 13, color: 'var(--mrs-muted)', marginTop: 4 }}>
+            Printed on every tax invoice. Until GSTIN, legal name, address and state are filled in, invoices show
+            &quot;GSTIN: pending&quot; and the live payment switch stays blocked.
+          </p>
+        </div>
+      </div>
+      {state ? (
+        <div
+          role="status"
+          data-testid="invoice-settings-status"
+          style={{
+            padding: 12,
+            borderRadius: 8,
+            marginBottom: 12,
+            border: '1px solid var(--mrs-border)',
+            background: state.liveSwitchAllowed ? 'rgba(46,125,50,0.08)' : 'rgba(198,40,40,0.06)',
+          }}
+        >
+          Invoices currently print <strong>GSTIN: {state.printedGstin}</strong>.{' '}
+          {state.liveSwitchAllowed ? 'Details complete: the live switch is no longer blocked by invoice settings.' : `Missing: ${state.missing.join(', ')}. Live switch blocked.`}
+        </div>
+      ) : null}
+      {error ? <p role="alert" style={{ color: 'var(--mrs-danger)' }}>{error}</p> : null}
+      {form ? (
+        <form onSubmit={save} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 14 }}>
+          {INVOICE_FIELDS.map((f) => (
+            <div className="mrs-form-row" key={f.key} style={f.multiline ? { gridColumn: '1 / -1' } : undefined}>
+              <label className="mrs-label" htmlFor={`inv-${f.key}`}>{f.label}</label>
+              {f.multiline ? (
+                <textarea id={`inv-${f.key}`} className="mrs-input" rows={3} value={form[f.key] ?? ''} readOnly={!canEdit} onChange={(e) => setForm({ ...form, [f.key]: e.target.value })} />
+              ) : (
+                <input id={`inv-${f.key}`} className="mrs-input" value={form[f.key] ?? ''} readOnly={!canEdit} onChange={(e) => setForm({ ...form, [f.key]: f.key === 'gstin' ? e.target.value.toUpperCase() : e.target.value })} />
+              )}
+              {f.hint ? <div style={{ fontSize: 11.5, color: 'var(--mrs-muted)', marginTop: 2 }}>{f.hint}</div> : null}
+            </div>
+          ))}
+          {canEdit ? (
+            <div style={{ gridColumn: '1 / -1' }}>
+              <button className="mrs-btn mrs-btn-gold" type="submit" disabled={busy}>Save invoice settings</button>
+            </div>
+          ) : null}
+        </form>
+      ) : null}
+    </div>
+  );
+}

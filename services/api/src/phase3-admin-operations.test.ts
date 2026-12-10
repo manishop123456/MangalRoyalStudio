@@ -407,18 +407,39 @@ describe('Phase 3 Admin Business Operations & Hardening Suite', () => {
 
     it('transitions order status through allowed state machine and records audit log', async () => {
       const orders = await backend.listOrders();
-      const target = (orders.find((o) => o.fulfillmentStatus === 'UNFULFILLED') || orders[0])!;
+      const target = orders.find((o) => o.fulfillmentStatus === 'UNFULFILLED' && o.financialStatus === 'PAID')!;
+      expect(target).toBeDefined();
+
+      // Legacy step names are no longer accepted; the flow is Confirmed -> In production -> Ready -> Shipped -> Delivered.
+      const legacy = await invokeApp(app, {
+        method: 'POST',
+        url: `/api/admin/orders/${target.id}/transition`,
+        headers: { Authorization: `Bearer ${ownerToken}` },
+        body: { status: 'PROCESSING' },
+      });
+      expect(legacy.status).toBe(400);
 
       const res = await invokeApp(app, {
         method: 'POST',
         url: `/api/admin/orders/${target.id}/transition`,
         headers: { Authorization: `Bearer ${ownerToken}` },
-        body: { status: 'PROCESSING', reason: 'Order verification completed' },
+        body: { status: 'IN_PRODUCTION', note: 'Order verification completed' },
       });
 
       expect(res.status).toBe(200);
-      expect(res.body.order.fulfillmentStatus).toBe('PROCESSING');
-      expect(res.body.newStatus).toBe('PROCESSING');
+      expect(res.body.order.fulfillmentStatus).toBe('IN_PRODUCTION');
+      expect(res.body.newStatus).toBe('IN_PRODUCTION');
+      expect(res.body.status).toBe('In production');
+
+      // Never backwards.
+      const back = await invokeApp(app, {
+        method: 'POST',
+        url: `/api/admin/orders/${target.id}/status`,
+        headers: { Authorization: `Bearer ${ownerToken}` },
+        body: { status: 'CONFIRMED' },
+      });
+      expect(back.status).toBe(409);
+      expect(back.body.error).toBe('INVALID_STATE_TRANSITION');
 
       const logs = await backend.listAuditLogs();
       const log = logs.find(
@@ -913,6 +934,54 @@ describe('Phase 3 Admin Business Operations & Hardening Suite', () => {
       });
       expect(blockedSingle24kRes.status).toBe(409);
       expect(blockedSingle24kRes.body.error).toBe('24K_RATE_BLOCKED_PENDING_CONFIRMATION');
+    });
+
+    it('publishes a flat client rate card with an exactly-1.00 ct rate, skips unsupplied 22K/Pt, and retires older slabs', async () => {
+      const ratesBefore = await invokeApp(app, { method: 'GET', url: '/api/public/rates/market-card' });
+      const res = await invokeApp(app, {
+        method: 'POST',
+        url: '/api/admin/rates/market-card',
+        headers: { Authorization: `Bearer ${ownerToken}` },
+        body: {
+          gold14kPerGramInr: '8500.00',
+          gold18kPerGramInr: '10700.00',
+          makingChargePerGramInr: '5500.00',
+          diamondUnder1CaratPerCaratInr: '28000.00',
+          diamondExact1CaratPerCaratInr: '28000.00',
+          diamondOver1CaratPerCaratInr: '28000.00',
+          confirmPublish: true,
+          notes: 'Client rate card 10 Dec 2026',
+        },
+      });
+      expect(res.status).toBe(200);
+      expect(res.body.rateCard.rates.diamondExact1CaratStatus).toBe('CONFIGURED');
+      expect(res.body.rateCard.rates.diamondExact1CaratPerCaratInr).toBe('28000.00');
+      expect(res.body.rateCard.rates.makingChargePerGramInr).toBe('5500.00');
+      // 22K / Pt were not supplied: nothing new recorded for them.
+      expect(res.body.rateCard.rates.gold22kPerGramInr).toBe(ratesBefore.body.rateCard.rates.gold22kPerGramInr);
+      // Only the three ANY-shape slabs of this card remain active.
+      const active = (res.body.diamondRates as any[]).filter((d) => d.isActive);
+      expect(active).toHaveLength(3);
+      expect(active.every((d) => d.shape === 'ANY' && d.rateInr === '28000.00')).toBe(true);
+
+      // MRS-EAR-2001 is exactly 1.00 ct combined (2 x 0.50 ct): priced now that the owner supplied that rate.
+      const pdp = await invokeApp(app, { method: 'GET', url: '/api/products/MRS-EAR-2001' });
+      expect(pdp.status).toBe(200);
+      expect(pdp.body.product.priceOnRequest).toBe(false);
+      expect(pdp.body.priceBreakup.totalDiamondCarats).toBe('1.000');
+      expect(pdp.body.priceBreakup.totalDiamondValueInr).toBe('28000.00');
+
+      // The generic slab endpoint still refuses a slab that covers exactly 1.00 ct.
+      const slab = await invokeApp(app, {
+        method: 'POST',
+        url: '/api/admin/rates/diamonds',
+        headers: { Authorization: `Bearer ${ownerToken}` },
+        body: {
+          shape: 'ROUND', sizeMinCarat: '0.9000', sizeMaxCarat: '1.1000', colorGrade: 'EF', clarityGrade: 'VVS',
+          rateInr: '28000.00', isPlaceholder: false,
+        },
+      });
+      expect(slab.status).toBe(409);
     });
 
     it('updates Owner-updated market rates, records audit history, and propagates across products, PDP, cart, andoverrides', async () => {

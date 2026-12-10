@@ -17,7 +17,7 @@ import type {
 } from '../../store/data-store.js';
 import { getPrismaClient } from '../prisma.js';
 
-const productInclude = {
+export const productInclude = {
   category: true,
   collections: { include: { collection: true } },
   jewellerySpecification: { include: { diamondComponents: true } },
@@ -30,7 +30,7 @@ type ProductWithRelations = Prisma.ProductMetadataGetPayload<{
   include: typeof productInclude;
 }>;
 
-function mapProductToSpec(p: ProductWithRelations): JewelleryProductSpec {
+export function mapProductToSpec(p: ProductWithRelations): JewelleryProductSpec {
   const spec = p.jewellerySpecification;
   const inv = p.inventoryRecord;
   const gallery = p.images.map((img) => img.url);
@@ -51,8 +51,9 @@ function mapProductToSpec(p: ProductWithRelations): JewelleryProductSpec {
     metalType: (spec?.metalType || 'GOLD') as MetalType,
     metalPurity: (spec?.metalPurity || '18K') as MetalPurity,
     metalColor: (spec?.metalColor || 'YELLOW_GOLD') as JewelleryProductSpec['metalColor'],
-    // Without a JewellerySpecification row the metal fields above are fallbacks, not product data.
-    specificationVerified: Boolean(spec),
+    // Without a verified JewellerySpecification row the metal fields above are fallbacks, not product data.
+    specificationVerified: Boolean(spec?.specificationVerified),
+    metalColorStated: Boolean(spec?.specificationVerified && spec.metalColor),
     ringSize: spec?.ringSize || undefined,
     grossWeightGrams: spec ? spec.grossWeightGrams.toFixed(3) : '0.000',
     netMetalWeightGrams: spec ? spec.netMetalWeightGrams.toFixed(3) : '0.000',
@@ -169,7 +170,11 @@ export class PostgresCatalogRepository {
     });
     if (!row) return null;
     const product = mapProductToSpec(row);
-    if (row.pricingSpecSku) {
+    if (row.pricingSpecId) {
+      // Linked to one exact workbook row.
+      const linked = await this.prisma.productPricingSpec.findUnique({ where: { id: row.pricingSpecId } });
+      product.pricingSpec = linked ? mapPricingSpecFacts(linked) : null;
+    } else if (row.pricingSpecSku) {
       // Link only on an exact, unambiguous match: the workbook repeats some SKUs, and a guess is worse than nothing.
       const matches = await this.prisma.productPricingSpec.findMany({
         where: { skuTag: row.pricingSpecSku },
@@ -324,6 +329,8 @@ export class PostgresCatalogRepository {
               hallmarkFeeInr: params.hallmarkFeeInr ?? 0,
               fixedAdjustmentInr: params.fixedAdjustmentInr ?? 0,
               pricingEnabled: true,
+              // Entered by an admin: owner data, verified as before (the flag used to be implied by the row).
+              specificationVerified: true,
               diamondComponents: params.diamondComponents?.length
                 ? {
                     create: params.diamondComponents.map((dc) => ({

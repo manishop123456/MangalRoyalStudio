@@ -229,7 +229,7 @@ export default function CartPage() {
                 </div>
               )}
               <div style={{ display: 'flex', justifyContent: 'space-between', color: '#6B5B5B', fontSize: '13px' }}>
-                <span>Included 3% GST (HSN 7113)</span>
+                <span>Included 3% GST</span>
                 <span>{formatInr(gstIncluded)}</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', color: '#6B5B5B', fontSize: '13px' }}>

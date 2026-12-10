@@ -95,12 +95,13 @@ export const UpdateOwnerMarketRateCardSchema = z.object({
   gold18kPerGramInr: PositiveDecimalStringSchema.refine((v) => Number(v) > 0, {
     message: '18K gold rate must be greater than 0',
   }),
+  // Optional: a rate the owner has not supplied is left unrecorded rather than published.
   gold22kPerGramInr: PositiveDecimalStringSchema.refine((v) => Number(v) > 0, {
     message: '22K gold rate must be greater than 0',
-  }),
+  }).optional(),
   platinum950PerGramInr: PositiveDecimalStringSchema.refine((v) => Number(v) > 0, {
     message: 'Platinum (950) rate must be greater than 0',
-  }),
+  }).optional(),
   makingChargePerGramInr: PositiveDecimalStringSchema.refine((v) => Number(v) > 0, {
     message: 'Making charge per gram must be greater than 0',
   }),
@@ -111,7 +112,10 @@ export const UpdateOwnerMarketRateCardSchema = z.object({
     message: 'Diamond > 1.00 ct rate must be greater than 0',
   }),
   gold24kPerGramInr: PositiveDecimalStringSchema.optional(),
-  diamondExact1CaratPerCaratInr: PositiveDecimalStringSchema.optional(),
+  /** Owner rate for exactly 1.00 ct combined weight. Omitted = 1.00 ct stays Price on request. */
+  diamondExact1CaratPerCaratInr: PositiveDecimalStringSchema.refine((v) => Number(v) > 0, {
+    message: 'Diamond = 1.00 ct rate must be greater than 0',
+  }).optional(),
   confirmPublish: z.boolean(),
   notes: z.string().max(400).optional(),
 });
@@ -247,12 +251,23 @@ export const UpdateUserRoleSchema = z.object({
   role: z.enum(['OWNER', 'MANAGER', 'PRICING_OPERATOR']),
 });
 
+/** Customer passwords: 8-128 characters (stored only as a salted scrypt hash). */
+export const CustomerPasswordSchema = z.string().min(8, 'Use at least 8 characters.').max(128);
+
+/** Indian mobile number: optional +91 / 0 prefix, 10 digits starting 6-9. Normalised to +91XXXXXXXXXX. */
+export const IndianMobileSchema = z
+  .string()
+  .trim()
+  .transform((v) => v.replace(/[\s()-]/g, ''))
+  .refine((v) => /^(\+91|91|0)?[6-9][0-9]{9}$/.test(v), 'Enter a 10-digit Indian mobile number.')
+  .transform((v) => `+91${v.slice(-10)}`);
+
 export const CustomerRegisterSchema = z.object({
   email: z.string().trim().toLowerCase().email(),
-  password: z.string().min(6),
-  firstName: z.string().min(1).max(80),
-  lastName: z.string().min(1).max(80),
-  phone: z.string().min(8).max(20).optional(),
+  password: CustomerPasswordSchema,
+  firstName: z.string().trim().min(1).max(80),
+  lastName: z.string().trim().min(1).max(80),
+  phone: IndianMobileSchema,
   city: z.string().optional(),
   state: z.string().optional(),
 });

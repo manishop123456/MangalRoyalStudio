@@ -190,6 +190,15 @@ export interface CustomerRecord {
   emailVerificationTokenHash?: string;
   emailVerificationExpiresAt?: string;
   emailVerificationLastSentAt?: string;
+  emailVerifiedAt?: string;
+  /** Sessions issued before this ISO time are rejected. */
+  passwordChangedAt?: string;
+  passwordResetTokenHash?: string;
+  passwordResetExpiresAt?: string;
+  passwordResetLastSentAt?: string;
+  /** JSON backend only: encrypted PAN (Postgres keeps it in Customer.panCiphertext and never maps it out). */
+  panCiphertext?: string;
+  panLast4?: string;
   totalOrdersCount: number;
   totalSpentInr: string;
   tags: string[];
@@ -295,6 +304,8 @@ export interface OrderRecord {
     | 'UNFULFILLED'
     | 'CONFIRMED'
     | 'PROCESSING'
+    | 'IN_PRODUCTION'
+    | 'READY'
     | 'SHIPPED'
     | 'IN_TRANSIT'
     | 'DELIVERED'

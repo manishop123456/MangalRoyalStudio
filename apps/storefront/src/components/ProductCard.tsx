@@ -39,12 +39,13 @@ export function ProductCard({ product, priority = false }: { product: JewelleryP
 
   const isPriceOnRequest = Boolean(product.priceOnRequest || product.priceBreakup?.priceOnRequest);
   const canBuyOnline = CHECKOUT_ENABLED && !isPriceOnRequest;
-  const displayPrice = canBuyOnline ? formatProductPrice(product) : 'Price on request';
+  // Prices show for every piece that has one, in enquiry mode too; only the buy actions depend on checkout.
+  const displayPrice = isPriceOnRequest ? 'Price on request' : formatProductPrice(product);
   const effectiveNumericPrice = Number(
     product.priceBreakup?.finalProposedPriceInr || product.effectivePriceInr || product.currentShopifyPriceInr
   );
   const hasCompare =
-    canBuyOnline && product.compareAtPriceInr && Number(product.compareAtPriceInr) > effectiveNumericPrice;
+    !isPriceOnRequest && product.compareAtPriceInr && Number(product.compareAtPriceInr) > effectiveNumericPrice;
   const href = `/products/${product.handle}`;
 
   return (

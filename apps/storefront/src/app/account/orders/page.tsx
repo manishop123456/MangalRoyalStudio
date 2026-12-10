@@ -20,6 +20,10 @@ interface CustomerOrder {
   totalPriceInr: string;
   financialStatus: string;
   fulfillmentStatus: string;
+  /** Single customer-facing status, e.g. "Pending payment", "In production", "Shipped". */
+  status?: string;
+  trackingNumber?: string | null;
+  carrier?: string | null;
   placedAt: string;
   lineItems: CustomerOrderItem[];
 }
@@ -58,7 +62,7 @@ export default function AccountOrdersPage() {
     let cancelled = false;
     setLoading(true);
     setError('');
-    storefrontFetch(`${API_BASE_URL}/customer/orders`)
+    storefrontFetch(`${API_BASE_URL}/account/orders`)
       .then(async (res) => {
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new CustomerFacingError(friendlyApiError(res.status, data, 'Unable to load order history.'));
@@ -251,6 +255,7 @@ export default function AccountOrdersPage() {
                     </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
                       <span
+                        data-testid="order-status"
                         style={{
                           padding: '4px 10px',
                           background: '#F8E1CF',
@@ -261,20 +266,7 @@ export default function AccountOrdersPage() {
                           textTransform: 'uppercase',
                         }}
                       >
-                        {order.financialStatus}
-                      </span>
-                      <span
-                        style={{
-                          padding: '4px 10px',
-                          background: '#F6F3F1',
-                          color: '#2D2021',
-                          fontSize: '11px',
-                          fontWeight: 600,
-                          letterSpacing: '0.6px',
-                          textTransform: 'uppercase',
-                        }}
-                      >
-                        {order.fulfillmentStatus}
+                        {order.status || order.financialStatus}
                       </span>
                       <strong style={{ fontSize: '16px', color: 'var(--mrs-burgundy)' }}>
                         {formatInr(order.totalPriceInr)}
@@ -282,6 +274,12 @@ export default function AccountOrdersPage() {
                     </div>
                   </div>
 
+                  {order.trackingNumber ? (
+                    <div style={{ marginTop: '10px', fontSize: '13px' }}>
+                      Tracking number: <strong>{order.trackingNumber}</strong>
+                      {order.carrier ? ` (${order.carrier})` : ''}
+                    </div>
+                  ) : null}
                   <div style={{ marginTop: '14px', display: 'grid', gap: '8px' }}>
                     {(order.lineItems || []).map((item, idx) => (
                       <div
@@ -366,13 +364,13 @@ export default function AccountOrdersPage() {
                 </button>
               </div>
               <p style={{ fontSize: '13px', color: '#3E3E3E', marginBottom: '8px' }}>
-                <strong>Seller:</strong> {invoice.seller?.legalName || 'Mangal Royal Jewels Pvt Ltd'}{' '}
-                {invoice.seller?.gstin ? `(GSTIN: ${invoice.seller.gstin})` : ''}
+                <strong>Seller:</strong> {invoice.seller?.legalName || 'pending'}{' '}
+                {`(GSTIN: ${invoice.seller?.gstin || 'pending'})`}
               </p>
               {invoice.taxSummary && (
                 <p style={{ fontSize: '13px', color: '#3E3E3E' }}>
                   <strong>Taxable:</strong> {formatInr(invoice.taxSummary.taxableValueInr)} •{' '}
-                  <strong>GST ({invoice.taxSummary.gstRatePercent}%):</strong>{' '}
+                  <strong>GST ({invoice.taxSummary.gstRatePercent.replace(/%$/, '')}%):</strong>{' '}
                   {formatInr(invoice.taxSummary.totalGstInr)} •{' '}
                   <strong>Grand Total:</strong> {formatInr(invoice.taxSummary.grandTotalInr)}
                 </p>

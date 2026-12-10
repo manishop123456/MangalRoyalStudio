@@ -749,6 +749,7 @@ export class PostgresOperationsRepository {
               hallmarkFeeInr: Number(prod.hallmarkFeeInr),
               fixedAdjustmentInr: Number(prod.fixedAdjustmentInr),
               pricingEnabled: prod.pricingEnabled,
+              specificationVerified: true,
             },
           });
 

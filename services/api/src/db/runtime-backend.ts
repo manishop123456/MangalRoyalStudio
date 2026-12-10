@@ -202,6 +202,8 @@ export interface RuntimeBackend {
     ratePerCaratInr: number | string;
     isPlaceholder?: boolean;
     isActive?: boolean;
+    /** Internal: set only by the owner rate card publish for its "exactly 1.00 ct" rate. */
+    allowExactOneCarat?: boolean;
     createdBy: string;
     actorRole?: string;
   }): Promise<DiamondRateMatrixEntry>;
@@ -431,6 +433,7 @@ export class PostgresRuntimeBackend implements RuntimeBackend {
           isActive: cust.isActive,
           emailVerified: cust.emailVerified,
           passwordHash: cust.passwordHash,
+          passwordChangedAt: cust.passwordChangedAt,
         };
       },
     };
@@ -1574,7 +1577,7 @@ export class JsonRuntimeBackend implements RuntimeBackend {
     }
     const minOk1 = minInclusive ? 1 >= Number(params.caratMin) : 1 > Number(params.caratMin);
     const maxOk1 = maxInclusive ? 1 <= Number(params.caratMax) : 1 < Number(params.caratMax);
-    if (isActive && minOk1 && maxOk1) {
+    if (isActive && minOk1 && maxOk1 && !params.allowExactOneCarat) {
       throw new Error('EXACT_1CT_PRICE_ON_REQUEST_REQUIRED: Exactly 1.0000 ct must remain Price on Request.');
     }
     if (isActive) {
@@ -1789,12 +1792,14 @@ export class JsonRuntimeBackend implements RuntimeBackend {
   async publishOwnerMarketRateCard(
     params: Parameters<PostgresPricingRepository['publishOwnerMarketRateCard']>[0]
   ) {
-    for (const [metalType, purity, rate] of [
+    const metals: [MetalRateRecord['metalType'], MetalRateRecord['purity'], string | undefined][] = [
       ['GOLD', '14K', params.gold14kPerGramInr],
       ['GOLD', '18K', params.gold18kPerGramInr],
       ['GOLD', '22K', params.gold22kPerGramInr],
       ['PLATINUM', '950_PLATINUM', params.platinum950PerGramInr],
-    ] as const) {
+    ];
+    for (const [metalType, purity, rate] of metals) {
+      if (rate === undefined || String(rate).trim() === '') continue;
       await this.recordGoldRate({
         metalType,
         purity,
@@ -1805,6 +1810,8 @@ export class JsonRuntimeBackend implements RuntimeBackend {
         actorRole: params.actorRole,
       });
     }
+    // The card is the whole diamond matrix: retire every active slab first (same as the Postgres repository).
+    for (const dr of this.store.getState().diamondRates) dr.isActive = false;
     await this.recordDiamondRate({
       shape: 'ANY',
       caratMin: '0.0001',
@@ -1829,6 +1836,24 @@ export class JsonRuntimeBackend implements RuntimeBackend {
       createdBy: params.actorEmail,
       actorRole: params.actorRole,
     });
+    if (params.diamondExact1CaratPerCaratInr && String(params.diamondExact1CaratPerCaratInr).trim() !== '') {
+      await this.recordDiamondRate({
+        shape: 'ANY',
+        sieveRange: '= 1.0000 ct',
+        caratMin: '0.9999',
+        caratMax: '1.0000',
+        minInclusive: false,
+        maxInclusive: true,
+        allowExactOneCarat: true,
+        colorGrade: 'ANY',
+        clarityGrade: 'ANY',
+        cutGrade: 'EXCELLENT',
+        ratePerCaratInr: params.diamondExact1CaratPerCaratInr,
+        isPlaceholder: false,
+        createdBy: params.actorEmail,
+        actorRole: params.actorRole,
+      });
+    }
     const prevRule = await this.getActivePricingRule();
     const newRule = await this.createPricingRule({
       name: OWNER_MARKET_RATE_CARD_LABEL,
@@ -1861,7 +1886,7 @@ export class JsonRuntimeBackend implements RuntimeBackend {
       action: 'OWNER_MARKET_RATE_CARD_UPDATED',
       entityType: 'OwnerMarketRateCard',
       entityId: `v${afterRateCard.version}`,
-      summary: `Updated "${OWNER_MARKET_RATE_CARD_LABEL}" to v${afterRateCard.version} (14K ₹${params.gold14kPerGramInr}/g, 18K ₹${params.gold18kPerGramInr}/g, 22K ₹${params.gold22kPerGramInr}/g, Pt950 ₹${params.platinum950PerGramInr}/g, Making ₹${params.makingChargePerGramInr}/g, Diamond <1ct ₹${params.diamondUnder1CaratPerCaratInr}/ct, >1ct ₹${params.diamondOver1CaratPerCaratInr}/ct)`,
+      summary: `Updated "${OWNER_MARKET_RATE_CARD_LABEL}" to v${afterRateCard.version} (14K ₹${params.gold14kPerGramInr}/g, 18K ₹${params.gold18kPerGramInr}/g, 22K ${params.gold22kPerGramInr ? `₹${params.gold22kPerGramInr}/g` : 'unchanged'}, Pt950 ${params.platinum950PerGramInr ? `₹${params.platinum950PerGramInr}/g` : 'unchanged'}, Making ₹${params.makingChargePerGramInr}/g, Diamond <1ct ₹${params.diamondUnder1CaratPerCaratInr}/ct, =1ct ${params.diamondExact1CaratPerCaratInr ? `₹${params.diamondExact1CaratPerCaratInr}/ct` : 'Price on request'}, >1ct ₹${params.diamondOver1CaratPerCaratInr}/ct)`,
       beforeData: params.beforeRateCard,
       afterData: afterRateCard,
     });
