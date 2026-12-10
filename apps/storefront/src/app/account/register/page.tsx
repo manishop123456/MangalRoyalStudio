@@ -74,10 +74,10 @@ export default function CustomerRegisterPage() {
         </h1>
       </div>
 
-      <form onSubmit={handleRegister} style={{ display: 'grid', gap: '14px' }}>
+      <form onSubmit={handleRegister} style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: '14px' }}>
         {errorMessage ? <div role="alert" style={{ padding: '10px 12px', background: '#FDF2F2', border: '1px solid #E5B4B4', color: 'var(--mrs-burgundy)', fontSize: '13px' }}>{errorMessage}</div> : null}
         {showResend ? <button type="button" onClick={handleResendVerification} style={{ padding: '10px', border: '1px solid var(--mrs-burgundy)', color: 'var(--mrs-burgundy)', background: '#FFFFFF' }}>Resend verification email</button> : null}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: '12px' }}>
           <input
             type="text"
             required
