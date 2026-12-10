@@ -110,7 +110,10 @@ export default function ProductDetailClient({
   } | null>(null);
   const [activeMetalSwatchHex, setActiveMetalSwatchHex] = useState<string | undefined>(undefined);
   const ctaRef = useRef<HTMLDivElement>(null);
-  const [showStickyBar, setShowStickyBar] = useState(false);
+  const [ctasScrolledAway, setCtasScrolledAway] = useState(false);
+  // The bar is hidden while the price breakup is on screen, so it can never cover it.
+  const [breakupInView, setBreakupInView] = useState(false);
+  const showStickyBar = ctasScrolledAway && !breakupInView;
 
   useEffect(() => {
     if (!product?.sku) return;
@@ -163,11 +166,25 @@ export default function ProductDetailClient({
     const el = ctaRef.current;
     if (!el || typeof IntersectionObserver === 'undefined') return;
     const io = new IntersectionObserver(([entry]) => {
-      setShowStickyBar(!entry.isIntersecting && entry.boundingClientRect.top < 0);
+      setCtasScrolledAway(!entry.isIntersecting && entry.boundingClientRect.top < 0);
     });
     io.observe(el);
     return () => io.disconnect();
   }, [hasProduct]);
+  const hasBreakup = Boolean(product?.priceBreakup && !product.priceOnRequest);
+  useEffect(() => {
+    const el = document.querySelector('[data-testid="price-breakup"]');
+    if (!el || typeof IntersectionObserver === 'undefined') {
+      setBreakupInView(false);
+      return;
+    }
+    // Bottom margin = bar height plus a gap: the bar goes before the breakup can reach it.
+    const io = new IntersectionObserver(([entry]) => setBreakupInView(entry.isIntersecting), {
+      rootMargin: '0px 0px 96px 0px',
+    });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [hasProduct, hasBreakup]);
   useEffect(() => {
     document.body.classList.toggle('has-sticky-bar', showStickyBar);
     return () => document.body.classList.remove('has-sticky-bar');

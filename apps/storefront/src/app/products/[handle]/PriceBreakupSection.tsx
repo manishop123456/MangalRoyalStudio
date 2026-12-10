@@ -22,6 +22,32 @@ function shapeLabel(raw: string): string {
   return s.charAt(0) + s.slice(1).toLowerCase();
 }
 
+/**
+ * Whole-rupee amounts for the breakup rows. GST is the GST amount rounded to the rupee and the total is the
+ * server total, unchanged. Gold, making and diamonds are rounded so that the four rows add up exactly to the
+ * total: each is floored, and the remaining rupees go to the rows with the largest paise (or come off the rows
+ * with the smallest). A row therefore differs from its own rounding by at most ₹1, and only when the paise
+ * cannot all round the same way.
+ */
+export function wholeRupeeRows(
+  parts: { gold: number; making: number; diamond: number },
+  gstExact: number,
+  total: number
+): { gold: number; making: number; diamond: number; gst: number } {
+  const gst = Math.floor(gstExact + 0.5);
+  const keys = ['gold', 'making', 'diamond'] as const;
+  const out = { gold: 0, making: 0, diamond: 0, gst };
+  for (const k of keys) out[k] = Math.floor(parts[k] + 1e-9);
+  let remainder = total - gst - keys.reduce((t, k) => t + out[k], 0);
+  const frac = (k: (typeof keys)[number]) => parts[k] - Math.floor(parts[k] + 1e-9);
+  const byFracDesc = [...keys].filter((k) => parts[k] > 0).sort((a, b) => frac(b) - frac(a));
+  for (let i = 0; remainder > 0 && byFracDesc.length; i++, remainder--) out[byFracDesc[i % byFracDesc.length]!] += 1;
+  for (let i = byFracDesc.length - 1; remainder < 0 && byFracDesc.length; i = (i - 1 + byFracDesc.length) % byFracDesc.length, remainder++) {
+    out[byFracDesc[i]!] -= 1;
+  }
+  return out;
+}
+
 export interface StoneGroup {
   shape: string;
   pieces: number | null;
@@ -71,7 +97,15 @@ export function PriceBreakupSection({
   // Gold weight derived as gross − diamonds (net was recorded equal to gross): say so.
   const derivedFromGross = gross !== null && net !== null && net === gross && ct > 0 && Math.abs(goldG - gross) > 0.0005;
   const groups = spec ? stoneGroups(spec.diamonds, ct) : [];
-  const rounding = Number(breakup.roundingAdjustmentInr);
+  const rows = wholeRupeeRows(
+    {
+      gold: Number(breakup.payableMetalValueInr),
+      making: Number(breakup.makingChargeValueInr),
+      diamond: Number(breakup.totalDiamondValueInr),
+    },
+    Number(breakup.gstAmountInr),
+    total
+  );
 
   return (
     <section className="pdp-specs pdp-breakup" aria-labelledby="pdp-breakup-title" data-testid="price-breakup">
@@ -92,7 +126,7 @@ export function PriceBreakupSection({
                 </span>
               )}
             </dt>
-            <dd>{inrExact(breakup.payableMetalValueInr)}</dd>
+            <dd>{inrExact(rows.gold)}</dd>
           </div>
           <div className="pdp-specs__row">
             <dt>
@@ -101,7 +135,7 @@ export function PriceBreakupSection({
                 {num(goldG)} g × {inrExact(breakup.makingChargeRateInput)}/g
               </span>
             </dt>
-            <dd>{inrExact(breakup.makingChargeValueInr)}</dd>
+            <dd>{inrExact(rows.making)}</dd>
           </div>
           {ct > 0 && (
             <div className="pdp-specs__row">
@@ -126,22 +160,13 @@ export function PriceBreakupSection({
                   </ul>
                 )}
               </dt>
-              <dd>{inrExact(breakup.totalDiamondValueInr)}</dd>
+              <dd>{inrExact(rows.diamond)}</dd>
             </div>
           )}
           <div className="pdp-specs__row">
             <dt>GST ({Number(breakup.gstRatePercent)}%)</dt>
-            <dd>{inrExact(breakup.gstAmountInr)}</dd>
+            <dd>{inrExact(rows.gst)}</dd>
           </div>
-          {Math.abs(rounding) >= 0.005 && (
-            <div className="pdp-specs__row pdp-breakup__minor">
-              <dt>Rounded to the rupee</dt>
-              <dd>
-                {rounding < 0 ? '−' : '+'}
-                {inrExact(Math.abs(rounding))}
-              </dd>
-            </div>
-          )}
           <div className="pdp-specs__row pdp-specs__row--total">
             <dt>Total</dt>
             <dd>{inrExact(total)}</dd>

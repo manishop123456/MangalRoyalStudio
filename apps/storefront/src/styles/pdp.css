@@ -566,10 +566,6 @@
 .pdp-breakup .pdp-specs__row dd {
   white-space: nowrap;
 }
-.pdp-breakup__minor dt,
-.pdp-breakup__minor dd {
-  font-size: 12px;
-}
 .pdp-specs__desc {
   margin: var(--space-3) 0 0;
   font-size: 14px;
@@ -628,6 +624,10 @@
   transform: translateY(100%);
   visibility: hidden;
   transition: transform var(--dur-base) ease-out, visibility 0s linear var(--dur-base);
+}
+/* While the bar shows, the page ends above it, so no content is ever left underneath. */
+body.has-sticky-bar {
+  padding-bottom: calc(64px + env(safe-area-inset-bottom));
 }
 .pdp-sticky.is-visible {
   transform: none;

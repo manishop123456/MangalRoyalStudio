@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { inrExact, stoneGroups } from './PriceBreakupSection';
+import { inrExact, stoneGroups, wholeRupeeRows } from './PriceBreakupSection';
 
 describe('price breakup helpers', () => {
   it('groups the stone list by shape and keeps carats when they add up to the priced total', () => {
@@ -38,5 +38,24 @@ describe('price breakup helpers', () => {
   it('shows paise only when present', () => {
     expect(inrExact('19839.00')).toBe('₹19,839');
     expect(inrExact('1509.48')).toBe('₹1,509.48');
+  });
+
+  it.each([
+    // sku, gold, making, diamonds, GST (exact), Price incl. GST - rows from the owner price list
+    ['SKUDTG00149', 31824, 20592, 58240, 3319.68, 113976],
+    ['SKUDTG00144', 67974.5, 43983.5, 121520, 7004.34, 240482],
+    ['SKUDTG00213', 33957.5, 21972.5, 0, 1677.9, 57608],
+    ['SKUDRG00088', 47679.2, 24508, 102760, 5248.416, 180196],
+    ['SKUDRG00226', 17269.8, 8877, 10640, 1103.604, 37890],
+    ['SKUDRG00250', 125682.2, 64603, 6160, 5893.356, 202339],
+  ])('%s: whole-rupee rows, GST rounded, rows add up to the unchanged total', (_sku, gold, making, diamond, gst, total) => {
+    const r = wholeRupeeRows({ gold, making, diamond }, gst, total);
+    expect(r.gst).toBe(Math.round(gst));
+    expect(r.gold + r.making + r.diamond + r.gst).toBe(total);
+    for (const [shown, exact] of [[r.gold, gold], [r.making, making], [r.diamond, diamond]]) {
+      expect(Number.isInteger(shown)).toBe(true);
+      expect(Math.abs(shown - Math.round(exact))).toBeLessThanOrEqual(1);
+    }
+    if (diamond === 0) expect(r.diamond).toBe(0);
   });
 });

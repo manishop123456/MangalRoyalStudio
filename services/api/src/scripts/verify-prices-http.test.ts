@@ -16,6 +16,13 @@ describe('verify-prices-http checkSku', () => {
     expect(checkSku(priced, undefined, detail).problems).toEqual(['missing from /api/v1/products']);
   });
 
+  it('checks a held priced SKU (SKUPDG00085) like BLOCKED', () => {
+    const por = { sku: 'A', effectivePriceInr: '0.00', priceOnRequest: true };
+    expect(checkSku(priced, por, { product: por }, true).problems).toEqual([]);
+    const live = { sku: 'A', effectivePriceInr: '51825.00', priceOnRequest: false };
+    expect(checkSku(priced, live, { product: live }, true).problems.length).toBeGreaterThan(0);
+  });
+
   it('passes a BLOCKED SKU only when it is Price on request with no breakup anywhere', () => {
     const p = { sku: 'B', effectivePriceInr: '0.00', priceOnRequest: true };
     expect(checkSku(blocked, p, { product: p }).problems).toEqual([]);

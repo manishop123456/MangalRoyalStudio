@@ -9,6 +9,7 @@
  * PRICED / PRICED - CHECK: effectivePriceInr on BOTH must equal "Price incl. GST" within ₹1, priceOnRequest false,
  *   and the detail priceBreakup must be present with the same total.
  * BLOCKED: priceOnRequest true, effectivePriceInr 0, and no priceBreakup / purityBreakups on either response.
+ * --hold SKU1,SKU2: priced in the price list but held at Price on request by the owner; checked like BLOCKED.
  * Exits 1 on any failure.
  */
 import * as fs from 'node:fs';
@@ -31,13 +32,18 @@ export interface HttpCheck {
   problems: string[];
 }
 
-export function checkSku(row: PriceListRow, list?: PublicProduct, detail?: { product?: PublicProduct; priceBreakup?: unknown }): HttpCheck {
+export function checkSku(
+  row: PriceListRow,
+  list?: PublicProduct,
+  detail?: { product?: PublicProduct; priceBreakup?: unknown },
+  held = false
+): HttpCheck {
   const problems: string[] = [];
   const d = detail?.product;
   const price = (p?: PublicProduct) => (p?.effectivePriceInr === undefined ? null : Number(p.effectivePriceInr));
   if (!list) problems.push('missing from /api/v1/products');
   if (!d) problems.push('detail not found');
-  if (row.status === 'BLOCKED') {
+  if (row.status === 'BLOCKED' || held) {
     for (const [name, p] of [['list', list], ['detail', d]] as const) {
       if (!p) continue;
       if (p.priceOnRequest !== true) problems.push(`${name}: priceOnRequest is ${p.priceOnRequest}`);
@@ -84,6 +90,8 @@ async function main() {
   const file = arg('--price-list');
   if (!base || !file) throw new Error('--base <url> and --price-list <xlsx> are required');
   const { rows } = readPriceList(file);
+  const held = new Set((arg('--hold') || '').split(',').map((s) => s.trim()).filter(Boolean));
+  for (const sku of held) if (!rows.some((r) => r.sku === sku)) throw new Error(`--hold ${sku}: not in the price list`);
 
   const catalogue = (await getJson(`${base}/api/v1/products`)) as { products: PublicProduct[]; total: number };
   const bySku = new Map(catalogue.products.map((p) => [p.sku, p]));
@@ -92,7 +100,7 @@ async function main() {
     const detail = (await getJson(`${base}/api/v1/products/${encodeURIComponent(r.sku)}`)) as
       | { product?: PublicProduct; priceBreakup?: unknown }
       | undefined;
-    checks.push(checkSku(r, bySku.get(r.sku), detail));
+    checks.push(checkSku(r, bySku.get(r.sku), detail, held.has(r.sku)));
   }
   const listed = new Set(rows.map((r) => r.sku));
   const extra = catalogue.products.filter((p) => !listed.has(p.sku));
@@ -101,10 +109,15 @@ async function main() {
     base,
     catalogueTotal: catalogue.total,
     priceListRows: rows.length,
-    priced: { checked: checks.filter((c) => c.status !== 'BLOCKED').length, failed: failures.filter((c) => c.status !== 'BLOCKED').length },
+    held: [...held],
+    priced: {
+      checked: checks.filter((c) => c.status !== 'BLOCKED' && !held.has(c.sku)).length,
+      failed: failures.filter((c) => c.status !== 'BLOCKED' && !held.has(c.sku)).length,
+    },
+    heldPriceOnRequest: { checked: held.size, failed: failures.filter((c) => held.has(c.sku)).length },
     blocked: { checked: checks.filter((c) => c.status === 'BLOCKED').length, failed: failures.filter((c) => c.status === 'BLOCKED').length },
     activeProductsNotInPriceList: extra.map((p) => ({ sku: p.sku, priceOnRequest: p.priceOnRequest })),
-    maxDifferenceInr: Math.max(0, ...checks.filter((c) => c.status !== 'BLOCKED' && c.listPrice !== null && c.expected !== null).map((c) => Math.abs(c.listPrice! - c.expected!))),
+    maxDifferenceInr: Math.max(0, ...checks.filter((c) => c.status !== 'BLOCKED' && !held.has(c.sku) && c.listPrice !== null && c.expected !== null).map((c) => Math.abs(c.listPrice! - c.expected!))),
     failures,
   };
   console.log(JSON.stringify(summary, null, 2));

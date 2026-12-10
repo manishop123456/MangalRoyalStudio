@@ -10,7 +10,8 @@
  *   2. For every PRICED / PRICED - CHECK SKU: find its single workbook row, derive the gold weight
  *      (net if net < gross; gross - ct x 0.2 if net == gross and the piece has diamonds), check it equals the price
  *      list, then write a verified JewellerySpecification and link the product to that exact row.
- *   3. For every BLOCKED SKU: pricing off, link removed.
+ *   3. For every BLOCKED SKU: pricing off, link removed. SKUs passed with --hold SKU1,SKU2 (owner holds) get their
+ *      verified spec and link but pricing off, and must come out Price on request.
  *   4. Acceptance test: the engine's price for each priced SKU must equal the price list's "Price incl. GST"
  *      within ₹1, and every BLOCKED SKU must be Price on request.
  * Any failure, or a dry run, rolls the whole transaction back. Nothing is guessed: a missing karat, weight or
@@ -277,9 +278,13 @@ async function main() {
   const reportPath = arg('--report');
   const apply = args.includes('--apply');
   const publishRates = args.includes('--publish-rates');
+  const held = new Set((arg('--hold') || '').split(',').map((s) => s.trim()).filter(Boolean));
   if (!file || !fs.existsSync(file)) throw new Error('--price-list <xlsx> is required');
 
   const { rows, rateCard } = readPriceList(file);
+  for (const sku of held) {
+    if (!rows.some((r) => r.sku === sku && r.status !== 'BLOCKED')) throw new Error(`--hold ${sku}: not a priced SKU in the price list`);
+  }
   const rateErrors = checkRateCardSheet(rateCard);
   if (rateErrors.length) throw new Error(rateErrors.join('\n'));
   const pricedRows = rows.filter((r) => r.status !== 'BLOCKED');
@@ -381,7 +386,7 @@ async function main() {
             hallmarkFeeInr: '0',
             fixedAdjustmentInr: '0',
             manualPriceOverrideInr: null,
-            pricingEnabled: true,
+            pricingEnabled: !held.has(r.sku),
             specificationVerified: true,
           };
           const spec = await tx.jewellerySpecification.upsert({
@@ -445,7 +450,11 @@ async function main() {
             return [p.sku, calculateJewelleryPrice({ product: spec, metalRates, diamondRates, rule })] as const;
           })
         );
-        const { results, failures } = acceptance(rows, breakdowns);
+        // Held SKUs are expected to be Price on request, exactly like BLOCKED.
+        const { results, failures } = acceptance(
+          rows.map((r) => (held.has(r.sku) ? { ...r, status: 'BLOCKED' as const, priceInclGst: null } : r)),
+          breakdowns
+        );
         const activeNotInList = await tx.productMetadata.count({
           where: { status: 'ACTIVE', sku: { notIn: rows.map((r) => r.sku) } },
         });
@@ -453,7 +462,8 @@ async function main() {
           mode: apply ? 'APPLY' : 'DRY_RUN',
           ratesPublished: publishRates,
           rule: { version: rule.version, making: rule.makingChargePerGramInr },
-          priced: pricedRows.length,
+          priced: pricedRows.length - held.size,
+          held: [...held],
           specsWritten: written,
           blocked: blockedRows.length,
           blockedSpecsSwitchedOff: blockedOff,
