@@ -566,6 +566,11 @@
 .pdp-breakup .pdp-specs__row dd {
   white-space: nowrap;
 }
+/* The WhatsApp button (fixed, right 20px, 52px wide) sits over the right-hand 72px of the window. The total keeps
+   a right gutter wider than that, so at any scroll position the button can never cover the amount. */
+.pdp-breakup .pdp-specs__row--total {
+  padding-right: 64px;
+}
 .pdp-specs__desc {
   margin: var(--space-3) 0 0;
   font-size: 14px;

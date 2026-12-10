@@ -13,10 +13,14 @@ const num = (s: string | number) => String(Number(s));
 
 /** Workbook entries that are notes, not stones. */
 const NOT_A_STONE = /^(PENDING|WILL UPDATE.*|N\.?A\.?)$/i;
+/** Workbook entries that name no shape ("STONE (8)"): shown as "Other stones". */
+const NO_SHAPE = /^STONES?$/i;
+export const OTHER_STONES = 'Other stones';
 /** Two shape names misspelt in the workbook. */
 const SHAPE_SPELLING: Record<string, string> = { MARUISE: 'MARQUISE', ASCHER: 'ASSCHER' };
 
 function shapeLabel(raw: string): string {
+  if (NO_SHAPE.test(raw)) return OTHER_STONES;
   const s = SHAPE_SPELLING[raw.toUpperCase()] ?? raw.toUpperCase();
   if (!/\s/.test(s) && s.length <= 4 && !/^(OVAL|PEAR)$/.test(s)) return s; // abbreviations such as DGDM
   return s.charAt(0) + s.slice(1).toLowerCase();
@@ -150,7 +154,12 @@ export function PriceBreakupSection({
                       <li key={g.shape}>
                         {[
                           g.shape,
-                          g.pieces ? `${g.pieces} ${g.pieces === 1 ? 'stone' : 'stones'}` : null,
+                          // "Other stones · 8": the label already says stones.
+                          g.pieces
+                            ? g.shape === OTHER_STONES
+                              ? String(g.pieces)
+                              : `${g.pieces} ${g.pieces === 1 ? 'stone' : 'stones'}`
+                            : null,
                           g.carat !== null ? `${num(g.carat)} ct` : null,
                         ]
                           .filter(Boolean)

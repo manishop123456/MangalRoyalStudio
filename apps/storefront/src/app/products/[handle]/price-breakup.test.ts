@@ -35,6 +35,14 @@ describe('price breakup helpers', () => {
     ]);
   });
 
+  it('labels a stone group with no shape in the workbook as Other stones', () => {
+    // SKUDTG00144: "STONE (8)"
+    expect(stoneGroups([{ shape: 'ROUND', pieces: 411, carat: '3.06' }, { shape: 'STONE', pieces: 8, carat: '0.099' }], 4.34)).toEqual([
+      { shape: 'Round', pieces: 411, carat: null },
+      { shape: 'Other stones', pieces: 8, carat: null },
+    ]);
+  });
+
   it('shows paise only when present', () => {
     expect(inrExact('19839.00')).toBe('₹19,839');
     expect(inrExact('1509.48')).toBe('₹1,509.48');
