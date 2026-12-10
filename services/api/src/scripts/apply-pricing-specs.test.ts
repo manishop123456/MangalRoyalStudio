@@ -34,11 +34,15 @@ describe('apply-pricing-specs', () => {
       row('d', { skuTag: 'SKUDNG00002', metalPurity: null, grossWeightG: null, netWeightG: null, diamondTotalCarat: null }),
       row('e', { skuTag: 'SKUX00001' }),
       row('f', { skuTag: 'SKUX00001', grossWeightG: '9.99' }),
+      // identical rows typed twice (SKURIGO3115): one record, the first row
+      row('g', { skuTag: 'SKURIGO3115', sourceRow: 24 }),
+      row('h', { skuTag: 'SKURIGO3115', sourceRow: 25 }),
     ];
+    expect(selectSpecRow('SKURIGO3115', rows)).toEqual({ row: rows[6] });
     expect(selectSpecRow('SKUDRG00146', rows)).toEqual({ row: rows[0] });
     expect(selectSpecRow('SKUDRG00097', rows)).toEqual({ row: rows[1] });
     expect(selectSpecRow('SKUDNG00002', rows)).toEqual({ row: rows[2] });
-    expect(selectSpecRow('SKUX00001', rows)).toEqual({ error: '2 workbook rows with data for this SKU' });
+    expect(selectSpecRow('SKUX00001', rows)).toEqual({ error: '2 different workbook rows with data for this SKU' });
     expect(selectSpecRow('SKUNOPE001', rows)).toEqual({ error: 'not in workbook' });
   });
 

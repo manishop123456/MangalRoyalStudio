@@ -56,6 +56,8 @@ export interface PriceListRow {
 
 export interface SpecRowLike {
   id: string;
+  sourceSheet?: string;
+  sourceRow?: number;
   skuTag: string | null;
   productTag: string | null;
   metalPurity: string | null;
@@ -74,6 +76,21 @@ export interface SpecRowLike {
   diamond4Pieces?: number | null;
   diamond5Shape?: string | null;
   diamond5Pieces?: number | null;
+  diamond1Carat?: Prisma.Decimal | Decimal | string | null;
+  diamond2Carat?: Prisma.Decimal | Decimal | string | null;
+  diamond3Carat?: Prisma.Decimal | Decimal | string | null;
+  diamond4Carat?: Prisma.Decimal | Decimal | string | null;
+  diamond5Carat?: Prisma.Decimal | Decimal | string | null;
+}
+
+/** Every value of a row that is priced or displayed; identical fingerprints are the same record typed twice. */
+function fingerprint(r: SpecRowLike): string {
+  const v = (x: unknown) => (x == null ? null : String(x));
+  const rec = r as unknown as Record<string, unknown>;
+  return JSON.stringify([
+    r.metalPurity, r.metalColor, r.ringSize, v(r.grossWeightG), v(r.netWeightG), v(r.diamondTotalCarat),
+    ...[1, 2, 3, 4, 5].flatMap((i) => [rec[`diamond${i}Shape`] ?? null, rec[`diamond${i}Pieces`] ?? null, v(rec[`diamond${i}Carat`])]),
+  ]);
 }
 
 /** "SKUDRG0097", "SKUDRG00097" and tag "DRG00097" all give "DRG|97". */
@@ -88,8 +105,8 @@ const hasData = (r: SpecRowLike) =>
 
 /**
  * The single workbook row for a SKU: exact SKU first, then zero-padding variants of the SKU or the Mangal tag.
- * Rows with no data at all (a SKU typed twice with an empty second row) are ignored. More than one row with data
- * is ambiguous and returns an error, never a guess.
+ * Rows with no data at all (a SKU typed twice with an empty second row) are ignored, and identical duplicates
+ * count once. Rows with data that differ are ambiguous and return an error, never a guess.
  */
 export function selectSpecRow<T extends SpecRowLike>(sku: string, rows: T[]): { row: T } | { error: string } {
   const exact = rows.filter((r) => r.skuTag === sku);
@@ -97,9 +114,14 @@ export function selectSpecRow<T extends SpecRowLike>(sku: string, rows: T[]): { 
   const candidates = exact.length
     ? exact
     : rows.filter((r) => key !== null && (skuKey(r.skuTag) === key || skuKey(r.productTag) === key));
-  const withData = candidates.filter(hasData);
+  const withData = candidates
+    .filter(hasData)
+    .sort((a, b) => (a.sourceRow ?? 0) - (b.sourceRow ?? 0));
   if (withData.length === 0) return { error: candidates.length ? 'workbook row has no data' : 'not in workbook' };
-  if (withData.length > 1) return { error: `${withData.length} workbook rows with data for this SKU` };
+  // The same row typed twice (identical in every priced or displayed value) is one record: use the first.
+  if (new Set(withData.map(fingerprint)).size > 1) {
+    return { error: `${withData.length} different workbook rows with data for this SKU` };
+  }
   return { row: withData[0]! };
 }
 
