@@ -32,7 +32,6 @@ import {
   InventoryListQuerySchema,
   LoginInputSchema,
   OrderListQuerySchema,
-  OrderTransitionSchema,
   OWNER_MARKET_RATE_CARD_LABEL,
   PaginationQuerySchema,
   ProductListQuerySchema,
@@ -95,6 +94,9 @@ import {
   verifyCustomerTokenWithLookup,
   verifyOrderAccessToken,
 } from './middleware/auth.js';
+import { MemoryAccountStore, PostgresAccountStore, type AccountStore } from './accounts/account-store.js';
+import { registerAccountRoutes } from './accounts/account-routes.js';
+import { invoiceSettingsGaps, printedGstin } from './accounts/invoice-settings.js';
 import {
   formatImportErrorsCsv,
   getDefaultSampleWorkbookPath,
@@ -327,18 +329,25 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
   let backend: RuntimeBackend;
   let dbStore: DataStore;
 
+  let accountStore: AccountStore;
+
   if (isPostgresOptions(storeOrOptions)) {
     backend = new PostgresRuntimeBackend(storeOrOptions.prisma);
     dbStore = defaultDataStore;
+    accountStore = new PostgresAccountStore(storeOrOptions.prisma);
   } else if (storeOrOptions) {
     dbStore = storeOrOptions;
     backend = new JsonRuntimeBackend(dbStore);
+    accountStore = new MemoryAccountStore(dbStore);
   } else if (resolveDataBackendMode() === 'postgres') {
-    backend = new PostgresRuntimeBackend(getPrismaClient());
+    const prisma = getPrismaClient();
+    backend = new PostgresRuntimeBackend(prisma);
     dbStore = defaultDataStore;
+    accountStore = new PostgresAccountStore(prisma);
   } else {
     dbStore = defaultDataStore;
     backend = new JsonRuntimeBackend(dbStore);
+    accountStore = new MemoryAccountStore(dbStore);
   }
 
   const app = express();
@@ -1445,58 +1454,12 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
     })
   );
 
-  app.post(
-    '/api/admin/orders/:orderId/transition',
-    requireAuth,
-    requirePermission('ORDERS_MANAGE'),
-    asyncHandler(async (req: Request, res: Response) => {
-      const orderId = getParam(req.params.orderId);
-      const parsed = OrderTransitionSchema.safeParse(req.body);
-      if (!parsed.success) {
-        res.status(400).json({ error: 'VALIDATION_ERROR', details: parsed.error.flatten() });
-        return;
-      }
-      const order = await backend.findOrderByIdOrNumber(orderId);
-      if (!order) {
-        res.status(404).json({ error: 'ORDER_NOT_FOUND', message: `Order "${orderId}" not found.` });
-        return;
-      }
-
-      const { status: targetStatus, reason, trackingNumber, carrier } = parsed.data;
-      const currentStatus = order.fulfillmentStatus;
-
-      if (currentStatus === 'CANCELLED') {
-        res.status(409).json({
-          error: 'INVALID_STATE_TRANSITION',
-          message: 'Cancelled orders cannot be transitioned.',
-        });
-        return;
-      }
-      if (currentStatus === 'DELIVERED' || currentStatus === 'FULFILLED') {
-        res.status(409).json({
-          error: 'INVALID_STATE_TRANSITION',
-          message: 'Delivered orders cannot be transitioned to another state.',
-        });
-        return;
-      }
-
-      const updated = await backend.updateOrderStatus({
-        orderId: order.id,
-        newStatus: targetStatus,
-        reason,
-        actorEmail: req.adminUser!.email,
-        actorRole: req.adminUser!.role,
-        trackingNumber,
-        carrier,
-      });
-
-      res.json({
-        order: updated,
-        previousStatus: currentStatus,
-        newStatus: targetStatus,
-      });
-    })
-  );
+  // Order status changes: POST /api/admin/orders/:orderId/status (accounts/account-routes.ts) enforces the
+  // forward-only, paid-first flow. The old /transition endpoint is kept as an alias of the same rules.
+  app.post('/api/admin/orders/:orderId/transition', (req: Request, _res: Response, next: NextFunction) => {
+    req.url = req.url.replace(/\/transition(\?|$)/, '/status$1');
+    next();
+  });
 
   app.get(
     '/api/admin/orders/:orderId/invoice',
@@ -1512,13 +1475,18 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
         res.status(404).json({ error: 'ORDER_NOT_FOUND', message: `Order "${orderId}" not found.` });
         return;
       }
+      const invoiceSettings = await accountStore.getInvoiceSettings();
       res.json({
         invoice: {
           invoiceNumber: `INV-${order.orderNumber}`,
           orderNumber: order.orderNumber,
           placedAt: order.placedAt,
           storeName: settings.storeName,
-          legalEntityName: settings.legalEntityName,
+          legalEntityName: invoiceSettings.legalName || 'pending',
+          gstin: printedGstin(invoiceSettings),
+          hsnCode: invoiceSettings.hsnCode,
+          registeredAddress: invoiceSettings.registeredAddress || 'pending',
+          sellerDetailsComplete: invoiceSettingsGaps(invoiceSettings).length === 0,
           customerName: order.customerName,
           customerEmail: order.customerEmail,
           shippingCity: order.shippingCity,
@@ -3706,6 +3674,9 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
   app.get('/api/auth/customer/me', requireCustomerAuth, handleCustomerMeAndOrders);
   app.get('/api/customer/orders', requireCustomerAuth, handleCustomerMeAndOrders);
 
+  // Customer accounts (reset, profile, PAN, addresses, wishlist, deletion) and their admin views.
+  registerAccountRoutes(app, { backend, store: accountStore });
+
   // Cart Endpoints
   async function recalculateCart(cartId: string, persistIfChanged = true) {
     let cart = await backend.getCart(cartId);
@@ -4870,6 +4841,14 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
       });
       return;
     }
+    // A paid order is cancelled (and refunded) by the studio, never by the customer alone.
+    if (order.financialStatus !== 'PENDING') {
+      res.status(409).json({
+        error: 'ORDER_NOT_CANCELLABLE_BY_CUSTOMER',
+        message: 'This order has been paid. Please contact the studio to cancel it and arrange a refund.',
+      });
+      return;
+    }
 
     try {
       const result = await backend.cancelOrderWithRestock(
@@ -4987,15 +4966,20 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
         return;
       }
 
+      // Seller details come only from the admin invoice settings; nothing is printed that the owner has not entered.
+      const invoiceSettings = await accountStore.getInvoiceSettings();
       res.json({
         invoiceNumber: `INV-MRS-${order.orderNumber.replace('MRS-', '')}`,
         issuedAt: order.placedAt,
         seller: {
-          legalName: settings.legalEntityName,
+          legalName: invoiceSettings.legalName || 'pending',
           brandName: settings.storeName,
-          gstin: '27AABCM1975R1Z6',
-          hsnCode: '711319 (Articles of Fine Gold & Lab-Grown Diamond Jewellery)',
-          registeredAddress: 'Mangal Royal Studio Vault, Zaveri Bazaar / Bandra West, Mumbai — 400050, Maharashtra',
+          gstin: printedGstin(invoiceSettings),
+          hsnCode: invoiceSettings.hsnCode,
+          registeredAddress: invoiceSettings.registeredAddress || 'pending',
+          state: invoiceSettings.state || 'pending',
+          stateCode: invoiceSettings.stateCode || null,
+          detailsComplete: invoiceSettingsGaps(invoiceSettings).length === 0,
         },
       buyer: {
         name: order.customerName,

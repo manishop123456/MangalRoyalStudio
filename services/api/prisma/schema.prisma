@@ -516,6 +516,16 @@ model Customer {
   emailVerificationExpiresAt  DateTime?
   emailVerificationLastSentAt DateTime?
   emailVerifiedAt             DateTime?
+  /// SHA-256 of the single-use password-reset token (the token itself is only ever emailed).
+  passwordResetTokenHash      String?           @unique
+  passwordResetExpiresAt      DateTime?
+  passwordResetLastSentAt     DateTime?
+  /// Sessions issued before this instant are rejected (set on password reset / change).
+  passwordChangedAt           DateTime?
+  /// PAN, AES-256-GCM encrypted with PII_ENCRYPTION_KEY; only the last 4 characters are ever shown.
+  panCiphertext               String?
+  panLast4                    String?
+  deletionRequests            AccountDeletionRequest[]
   totalOrdersCount            Int               @default(0)
   totalSpentInr               Decimal           @default(0) @db.Decimal(14, 2)
   tags                        String[]
@@ -639,10 +649,16 @@ model OrderMetadata {
   notes                String?
   cancelledAt          DateTime?
   cancelReason         String?
+  trackingNumber       String?
+  trackingCarrier      String?
+  /// Buyer PAN for orders >= Rs 2,00,000 (Income-tax Rule 114B): encrypted, last 4 for display.
+  buyerPanCiphertext   String?
+  buyerPanLast4        String?
   items                OrderItem[]
   payments             PaymentRecord[]
   refunds              RefundRecord[]
   shipments            Shipment[]
+  statusEvents         OrderStatusEvent[]
   placedAt             DateTime        @default(now())
   createdAt            DateTime        @default(now())
   updatedAt            DateTime        @updatedAt
@@ -986,3 +1002,55 @@ model ProductModelAsset {
 
  
  
+
+// ============================================================================
+// CUSTOMER ACCOUNTS: PURCHASE TESTERS, DELETION REQUESTS, ORDER TIMELINE, INVOICE SERIES
+// ============================================================================
+
+/// Accounts allowed to see online buying while checkout is in test mode (admin-managed, by email).
+model PurchaseTester {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  note      String?
+  addedBy   String
+  createdAt DateTime @default(now())
+}
+
+model AccountDeletionRequest {
+  id             String    @id @default(uuid())
+  customerId     String?
+  customer       Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  email          String
+  reason         String?
+  status         String    @default("OPEN") // OPEN, COMPLETED, REJECTED
+  requestedAt    DateTime  @default(now())
+  resolvedAt     DateTime?
+  resolvedBy     String?
+  resolutionNote String?
+
+  @@index([status, requestedAt])
+  @@index([customerId])
+}
+
+model OrderStatusEvent {
+  id              String        @id @default(uuid())
+  orderMetadataId String
+  orderMetadata   OrderMetadata @relation(fields: [orderMetadataId], references: [id], onDelete: Cascade)
+  fromStatus      String
+  toStatus        String
+  note            String?
+  trackingNumber  String?
+  carrier         String?
+  actorEmail      String
+  actorRole       String
+  createdAt       DateTime      @default(now())
+
+  @@index([orderMetadataId, createdAt])
+}
+
+/// Tax-invoice numbering MRS/{FY}/{0001}: one counter per Indian financial year (1 April - 31 March).
+model InvoiceSequence {
+  fiscalYear String   @id
+  lastNumber Int      @default(0)
+  updatedAt  DateTime @updatedAt
+}

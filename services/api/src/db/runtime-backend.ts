@@ -433,6 +433,7 @@ export class PostgresRuntimeBackend implements RuntimeBackend {
           isActive: cust.isActive,
           emailVerified: cust.emailVerified,
           passwordHash: cust.passwordHash,
+          passwordChangedAt: cust.passwordChangedAt,
         };
       },
     };

@@ -5,7 +5,7 @@ import { getSiteUrl } from './site-url';
 /**
  * schema.org Product JSON-LD for a product page (Google product snippets / merchant listings).
  *
- * Price rule: an Offer (price, INR, InStock) is emitted ONLY when the server says the product is priced
+ * Price rule: an Offer (price, INR, MadeToOrder) is emitted ONLY when the server says the product is priced
  * (priceOnRequest === false) and returns a positive calculated price. Price-on-request products carry no
  * offers and no price of any kind, so no amount is ever published for them.
  */
@@ -33,7 +33,7 @@ export function productStructuredData(product: JewelleryProductSpec): Record<str
       url,
       price,
       priceCurrency: 'INR',
-      availability: 'https://schema.org/InStock',
+      availability: 'https://schema.org/MadeToOrder',
       itemCondition: 'https://schema.org/NewCondition',
     };
   }

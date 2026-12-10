@@ -407,18 +407,39 @@ describe('Phase 3 Admin Business Operations & Hardening Suite', () => {
 
     it('transitions order status through allowed state machine and records audit log', async () => {
       const orders = await backend.listOrders();
-      const target = (orders.find((o) => o.fulfillmentStatus === 'UNFULFILLED') || orders[0])!;
+      const target = orders.find((o) => o.fulfillmentStatus === 'UNFULFILLED' && o.financialStatus === 'PAID')!;
+      expect(target).toBeDefined();
+
+      // Legacy step names are no longer accepted; the flow is Confirmed -> In production -> Ready -> Shipped -> Delivered.
+      const legacy = await invokeApp(app, {
+        method: 'POST',
+        url: `/api/admin/orders/${target.id}/transition`,
+        headers: { Authorization: `Bearer ${ownerToken}` },
+        body: { status: 'PROCESSING' },
+      });
+      expect(legacy.status).toBe(400);
 
       const res = await invokeApp(app, {
         method: 'POST',
         url: `/api/admin/orders/${target.id}/transition`,
         headers: { Authorization: `Bearer ${ownerToken}` },
-        body: { status: 'PROCESSING', reason: 'Order verification completed' },
+        body: { status: 'IN_PRODUCTION', note: 'Order verification completed' },
       });
 
       expect(res.status).toBe(200);
-      expect(res.body.order.fulfillmentStatus).toBe('PROCESSING');
-      expect(res.body.newStatus).toBe('PROCESSING');
+      expect(res.body.order.fulfillmentStatus).toBe('IN_PRODUCTION');
+      expect(res.body.newStatus).toBe('IN_PRODUCTION');
+      expect(res.body.status).toBe('In production');
+
+      // Never backwards.
+      const back = await invokeApp(app, {
+        method: 'POST',
+        url: `/api/admin/orders/${target.id}/status`,
+        headers: { Authorization: `Bearer ${ownerToken}` },
+        body: { status: 'CONFIRMED' },
+      });
+      expect(back.status).toBe(409);
+      expect(back.body.error).toBe('INVALID_STATE_TRANSITION');
 
       const logs = await backend.listAuditLogs();
       const log = logs.find(

@@ -39,6 +39,8 @@ export interface AuthLookupProvider {
     isActive?: boolean;
     emailVerified?: boolean;
     passwordHash?: string;
+    /** ISO time of the last password change; sessions issued before it are rejected. */
+    passwordChangedAt?: string;
   } | null>;
 }
 
@@ -117,9 +119,11 @@ function isValidPublicStorefrontUrl(rawUrl: string | undefined, requireHttps: bo
 
 function isConfiguredEmailFrom(rawFrom: string | undefined): boolean {
   if (!rawFrom) return false;
+  // Accepts "orders@domain" or "Display Name <orders@domain>".
   const trimmed = rawFrom.trim();
-  if (!trimmed || trimmed.toLowerCase().endsWith('@example.com')) return false;
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed);
+  const address = (/<([^>]+)>\s*$/.exec(trimmed)?.[1] ?? trimmed).trim();
+  if (!address || address.toLowerCase().endsWith('@example.com')) return false;
+  return /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(address);
 }
 
 function findExposedNextPublicVariables(env: NodeJS.ProcessEnv): string[] {
@@ -132,6 +136,8 @@ function findExposedNextPublicVariables(env: NodeJS.ProcessEnv): string[] {
     env.SHOPIFY_API_SECRET,
     env.SHOPIFY_WEBHOOK_SECRET,
     env.RESEND_API_KEY,
+    env.SMTP_PASS,
+    env.PII_ENCRYPTION_KEY,
     env.SHIPROCKET_PASSWORD,
     env.SHIPROCKET_WEBHOOK_SECRET,
   ]
@@ -194,8 +200,18 @@ export function getOperationalReadiness(
   const razorpayWebhookConfigured = isProduction
     ? isProductionSecret(env.RAZORPAY_WEBHOOK_SECRET, 32)
     : isConfiguredSecret(env.RAZORPAY_WEBHOOK_SECRET, 8);
+  const smtpPort = Number(env.SMTP_PORT || 0);
+  const smtpSenderConfigured =
+    Boolean(env.SMTP_HOST?.trim()) &&
+    Number.isInteger(smtpPort) &&
+    smtpPort > 0 &&
+    Boolean(env.SMTP_USER?.trim()) &&
+    isConfiguredSecret(env.SMTP_PASS, 8);
+  const resendSenderConfigured = isProduction
+    ? isProductionSecret(env.RESEND_API_KEY, 16)
+    : isConfiguredSecret(env.RESEND_API_KEY, 8);
   const emailVerificationConfigured =
-    (isProduction ? isProductionSecret(env.RESEND_API_KEY, 16) : isConfiguredSecret(env.RESEND_API_KEY, 8)) &&
+    (smtpSenderConfigured || resendSenderConfigured) &&
     isConfiguredEmailFrom(env.EMAIL_FROM) &&
     isValidPublicStorefrontUrl(env.STOREFRONT_PUBLIC_URL, env.NODE_ENV === 'production');
   const shopifyWebhookConfigured = isProduction
@@ -290,7 +306,7 @@ export function validateProductionConfigOnStartup(env: NodeJS.ProcessEnv = proce
     }
     if (!readiness.emailVerificationConfigured) {
       missingOrInvalid.push(
-        'RESEND_API_KEY / EMAIL_FROM / STOREFRONT_PUBLIC_URL (must be https:// in production)'
+        'SMTP_HOST / SMTP_PORT / SMTP_USER / SMTP_PASS (or RESEND_API_KEY) / EMAIL_FROM / STOREFRONT_PUBLIC_URL (must be https:// in production)'
       );
     }
   }
@@ -765,6 +781,9 @@ export async function verifyCustomerTokenWithLookup(
     ) {
       return null;
     }
+    if (!sessionIssuedAfterPasswordChange((decoded as { iat?: unknown }).iat, serverCustomer.passwordChangedAt)) {
+      return null;
+    }
 
     return {
       id: serverCustomer.id,
@@ -997,4 +1016,15 @@ export function createRateLimiter(options: {
     rateLimitBuckets.set(key, existing);
     next();
   };
+}
+
+/**
+ * A customer session is only valid if it was issued at or after the last password change (to the second, since
+ * JWT iat is whole seconds). Accounts that never changed their password accept every otherwise-valid session.
+ */
+export function sessionIssuedAfterPasswordChange(iat: unknown, passwordChangedAt: string | undefined): boolean {
+  if (!passwordChangedAt) return true;
+  const changedSec = Math.floor(Date.parse(passwordChangedAt) / 1000);
+  if (!Number.isFinite(changedSec)) return true;
+  return typeof iat === 'number' && Number.isFinite(iat) && iat >= changedSec;
 }

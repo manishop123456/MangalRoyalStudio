@@ -376,6 +376,7 @@ export default function ProductDetailClient({
                 <p className="pdp__price-note">Inclusive of {Number(breakup.gstRatePercent)}% GST</p>
               </>
             )}
+            <p className="pdp__made-to-order" data-testid="made-to-order">Made to order</p>
           </div>
 
           {customConfig?.eligible && customConfig.profile ? (

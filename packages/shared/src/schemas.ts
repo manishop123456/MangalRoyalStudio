@@ -251,12 +251,23 @@ export const UpdateUserRoleSchema = z.object({
   role: z.enum(['OWNER', 'MANAGER', 'PRICING_OPERATOR']),
 });
 
+/** Customer passwords: 8-128 characters (stored only as a salted scrypt hash). */
+export const CustomerPasswordSchema = z.string().min(8, 'Use at least 8 characters.').max(128);
+
+/** Indian mobile number: optional +91 / 0 prefix, 10 digits starting 6-9. Normalised to +91XXXXXXXXXX. */
+export const IndianMobileSchema = z
+  .string()
+  .trim()
+  .transform((v) => v.replace(/[\s()-]/g, ''))
+  .refine((v) => /^(\+91|91|0)?[6-9][0-9]{9}$/.test(v), 'Enter a 10-digit Indian mobile number.')
+  .transform((v) => `+91${v.slice(-10)}`);
+
 export const CustomerRegisterSchema = z.object({
   email: z.string().trim().toLowerCase().email(),
-  password: z.string().min(6),
-  firstName: z.string().min(1).max(80),
-  lastName: z.string().min(1).max(80),
-  phone: z.string().min(8).max(20).optional(),
+  password: CustomerPasswordSchema,
+  firstName: z.string().trim().min(1).max(80),
+  lastName: z.string().trim().min(1).max(80),
+  phone: IndianMobileSchema,
   city: z.string().optional(),
   state: z.string().optional(),
 });

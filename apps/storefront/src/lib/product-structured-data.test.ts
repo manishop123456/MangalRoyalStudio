@@ -36,7 +36,7 @@ describe('productStructuredData', () => {
     process.env.SITE_URL = saved;
   });
 
-  it('priced product: name, image, sku, brand, description and an INR InStock offer', () => {
+  it('priced product: name, image, sku, brand, description and an INR MadeToOrder offer', () => {
     const d = productStructuredData(priced);
     expect(d).toMatchObject({
       '@context': 'https://schema.org',
@@ -50,7 +50,7 @@ describe('productStructuredData', () => {
         '@type': 'Offer',
         price: 113976,
         priceCurrency: 'INR',
-        availability: 'https://schema.org/InStock',
+        availability: 'https://schema.org/MadeToOrder',
       },
     });
     expect(d.image).toEqual([

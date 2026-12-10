@@ -424,9 +424,8 @@ export default function CheckoutPage() {
             }}
           >
             <div style={{ fontWeight: 600, marginBottom: '8px', textTransform: 'uppercase' }}>
-              GST Tax Invoice Summary (HSN 711319)
+              Order Summary
             </div>
-            <div>Seller: Mangal Royal Jewels Pvt Ltd (GSTIN: 27AABCM1975R1Z6)</div>
             <div>Customer: {fullName} ({email})</div>
             <div>Delivery Address: {line1}, {city}, {stateName} — {pincode}</div>
             <div>Payment Status: {statusLabelByState[paymentState]}</div>

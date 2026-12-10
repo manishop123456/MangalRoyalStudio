@@ -108,16 +108,19 @@ export default function CustomerRegisterPage() {
           required
           value={phone}
           onChange={(e) => setPhone(e.target.value)}
-          placeholder="Mobile Number (+91)"
+          placeholder="Mobile Number (10 digits)"
+          inputMode="tel"
+          autoComplete="tel"
           style={{ padding: '12px 14px', border: '1px solid #D5CBC8' }}
         />
         <input
           type="password"
           required
-          minLength={6}
+          minLength={8}
+          maxLength={128}
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          placeholder="Create Password (min 6 characters)"
+          placeholder="Create Password (min 8 characters)"
           style={{ padding: '12px 14px', border: '1px solid #D5CBC8' }}
         />
         <button
