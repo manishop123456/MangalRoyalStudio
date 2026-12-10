@@ -540,6 +540,36 @@
   font-weight: 600;
   color: var(--mrs-burgundy);
 }
+/* Price breakup: formula lines under each label, stones by shape under Diamonds. */
+.pdp-breakup .pdp-specs__row {
+  align-items: flex-start;
+}
+.pdp-breakup__sub {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--mrs-muted);
+}
+.pdp-breakup__stones {
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--mrs-body);
+}
+.pdp-breakup__stones li::before {
+  content: "\2022\00a0";
+  color: var(--mrs-gold);
+}
+.pdp-breakup .pdp-specs__row dd {
+  white-space: nowrap;
+}
+.pdp-breakup__minor dt,
+.pdp-breakup__minor dd {
+  font-size: 12px;
+}
 .pdp-specs__desc {
   margin: var(--space-3) 0 0;
   font-size: 14px;

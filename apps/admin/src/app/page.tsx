@@ -302,6 +302,8 @@ export default function MangalRoyalAdminPage() {
   const [marketMaking, setMarketMaking] = useState<string>('2500.00');
   const [marketDiamondUnder1ct, setMarketDiamondUnder1ct] = useState<string>('30000.00');
   const [marketDiamondOver1ct, setMarketDiamondOver1ct] = useState<string>('45000.00');
+  // Blank = no owner rate for exactly 1.00 ct (those pieces stay Price on request).
+  const [marketDiamondExact1ct, setMarketDiamondExact1ct] = useState<string>('');
   const [marketConfirmPublish, setMarketConfirmPublish] = useState<boolean>(false);
 
   const liveOwnerRateCard = useMemo<OwnerMarketRateCard>(
@@ -472,6 +474,23 @@ export default function MangalRoyalAdminPage() {
       if (diamondRes?.ok) {
         const dd = await diamondRes.json();
         setDiamondRates(dd.diamondRates || []);
+      }
+      // Start the rate card form from the LIVE card, so publishing one change never reverts the other rates.
+      if (hasPerm('RATES_VIEW')) {
+        const mcRes = await safeGet('/api/admin/rates/market-card', true);
+        if (mcRes?.ok) {
+          const r = (await mcRes.json()).rateCard?.rates;
+          if (r) {
+            setMarket14k(r.gold14kPerGramInr);
+            setMarket18k(r.gold18kPerGramInr);
+            setMarket22k(r.gold22kPerGramInr);
+            setMarketPlat950(r.platinum950PerGramInr);
+            setMarketMaking(r.makingChargePerGramInr);
+            setMarketDiamondUnder1ct(r.diamondUnder1CaratPerCaratInr);
+            setMarketDiamondOver1ct(r.diamondOver1CaratPerCaratInr);
+            setMarketDiamondExact1ct(r.diamondExact1CaratPerCaratInr ?? '');
+          }
+        }
       }
       if (rulesRes?.ok) {
         const rd = await rulesRes.json();
@@ -699,6 +718,9 @@ export default function MangalRoyalAdminPage() {
           makingChargePerGramInr: Number(marketMaking).toFixed(2),
           diamondUnder1CaratPerCaratInr: Number(marketDiamondUnder1ct).toFixed(2),
           diamondOver1CaratPerCaratInr: Number(marketDiamondOver1ct).toFixed(2),
+          ...(marketDiamondExact1ct.trim()
+            ? { diamondExact1CaratPerCaratInr: Number(marketDiamondExact1ct).toFixed(2) }
+            : {}),
           confirmPublish: true,
           notes: 'Owner-updated market rates published from Admin Panel',
         }),
@@ -2412,8 +2434,19 @@ export default function MangalRoyalAdminPage() {
                         onChange={(e) => setMarketDiamondOver1ct(e.target.value)}
                         required
                       />
+                    </div>
+                    <div className="mrs-card">
+                      <label className="mrs-label">Diamond = 1.00 ct exactly (INR / carat)</label>
+                      <input
+                        type="number"
+                        step="100"
+                        className="mrs-input"
+                        value={marketDiamondExact1ct}
+                        onChange={(e) => setMarketDiamondExact1ct(e.target.value)}
+                        placeholder="Blank = Price on request"
+                      />
                       <div style={{ fontSize: 11, color: 'var(--mrs-muted)', marginTop: 4 }}>
-                        Note: Exact = 1.00 ct has no supplied rate (returns Price on request until separate owner input).
+                        Pieces whose diamonds total exactly 1.00 ct use this rate. Leave blank to keep them Price on request.
                       </div>
                     </div>
                   </div>

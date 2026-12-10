@@ -229,6 +229,11 @@ export interface JewelleryProductSpec {
    * customers as facts.
    */
   specificationVerified?: boolean;
+  /**
+   * False when the stored specification has no metal colour (the workbook did not state one): metalColor is then
+   * a placeholder and must not be shown. Absent = legacy record, treated like specificationVerified.
+   */
+  metalColorStated?: boolean;
   ringSize?: string;
   grossWeightGrams: string;
   netMetalWeightGrams: string;
@@ -354,7 +359,9 @@ export interface OwnerMarketRateCard {
     makingChargePerGramInr: string;
     diamondUnder1CaratPerCaratInr: string;
     diamondOver1CaratPerCaratInr: string;
-    diamondExact1CaratStatus: 'PENDING_OWNER_INPUT';
+    diamondExact1CaratStatus: 'PENDING_OWNER_INPUT' | 'CONFIGURED';
+    /** Present only when an owner-supplied slab covers exactly 1.00 ct. */
+    diamondExact1CaratPerCaratInr?: string;
     diamondExact1CaratNote: string;
   };
   gstRules: {

@@ -773,6 +773,7 @@ export async function runJsonToPostgresImport(
         },
         create: {
           productMetadata: { connect: { id: product.id } },
+          specificationVerified: true, // seed data: same behaviour as before the flag existed
           metalType: prod.metalType || 'GOLD',
           metalPurity: prod.metalPurity || '18K',
           metalColor: prod.metalColor || 'ROSE_GOLD',

@@ -113,15 +113,29 @@ describe('Diamond Rate Matrix exact carat boundaries and governance', () => {
     }
   });
 
-  it('forces exactly 1.0000 ct to Price on Request even if an active slab could otherwise match', () => {
+  it('keeps exactly 1.0000 ct Price on Request unless an active slab covers it', () => {
     const res = priceWithDiamond({ totalCaratWeight: '1.0000' });
     expect(res.priceOnRequest).toBe(true);
+    expect(res.priceOnRequestReason).toBe('DIAMOND_RATE_MISSING_EXACT_1CT');
 
-    const permissiveSlabs: DiamondRateMatrixEntry[] = [
-      { ...ROUND_EF_VVS_SLABS[0]!, maxInclusive: true },
-    ];
-    const forced = priceWithDiamond({ totalCaratWeight: '1.0000' }, permissiveSlabs);
-    expect(forced.priceOnRequest).toBe(true);
+    // Only the owner rate card's separate "exactly 1.00 ct" rate creates a covering slab (the slab endpoints
+    // refuse one); when it exists, the engine uses it.
+    const exactSlab: DiamondRateMatrixEntry = {
+      ...ROUND_EF_VVS_SLABS[0]!,
+      id: 'exact-1ct',
+      shape: 'ANY',
+      colorGrade: 'ANY',
+      clarityGrade: 'ANY',
+      sizeMinCarat: '0.9999',
+      sizeMaxCarat: '1.0000',
+      minInclusive: false,
+      maxInclusive: true,
+      rateInr: '28000.00',
+    };
+    const priced = priceWithDiamond({ totalCaratWeight: '1.0000' }, [...ROUND_EF_VVS_SLABS, exactSlab]);
+    expect(priced.priceOnRequest).toBe(false);
+    expect(priced.diamondComponents[0]?.appliedRatePerCaratInr).toBe('28000.00');
+    expect(priced.totalDiamondValueInr).toBe('28000.00');
   });
 
   it('prices 1.0001 ct, 1.50 ct, and 5.00 ct ROUND EF-VVS at ₹45,000/ct', () => {

@@ -1794,6 +1794,7 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
         makingChargePerGramInr: input.makingChargePerGramInr,
         diamondUnder1CaratPerCaratInr: input.diamondUnder1CaratPerCaratInr,
         diamondOver1CaratPerCaratInr: input.diamondOver1CaratPerCaratInr,
+        diamondExact1CaratPerCaratInr: input.diamondExact1CaratPerCaratInr,
         notes: input.notes,
         beforeRateCard,
         actorEmail,

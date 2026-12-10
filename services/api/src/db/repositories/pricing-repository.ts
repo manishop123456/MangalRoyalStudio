@@ -122,6 +122,21 @@ function mapPricingRule(r: {
   };
 }
 
+export interface OwnerMarketRateCardPublishParams {
+  gold14kPerGramInr: string;
+  gold18kPerGramInr: string;
+  gold22kPerGramInr?: string;
+  platinum950PerGramInr?: string;
+  makingChargePerGramInr: string;
+  diamondUnder1CaratPerCaratInr: string;
+  diamondOver1CaratPerCaratInr: string;
+  diamondExact1CaratPerCaratInr?: string;
+  notes?: string;
+  beforeRateCard: OwnerMarketRateCard;
+  actorEmail: string;
+  actorRole: string;
+}
+
 export class PostgresPricingRepository {
   constructor(private prisma: PrismaClient = getPrismaClient()) {}
 
@@ -280,6 +295,8 @@ export class PostgresPricingRepository {
       ratePerCaratInr: number | string;
       isPlaceholder?: boolean;
       isActive?: boolean;
+      /** Only the owner rate card's separate "exactly 1.00 ct" rate may cover 1.0000 ct. */
+      allowExactOneCarat?: boolean;
       createdBy: string;
       actorRole?: string;
     }
@@ -299,6 +316,7 @@ export class PostgresPricingRepository {
     }
     if (
       isActive &&
+      !params.allowExactOneCarat &&
       doesDiamondSlabCoverExactOneCarat({
         sizeMinCarat: minDec.toFixed(4),
         sizeMaxCarat: maxDec.toFixed(4),
@@ -619,123 +637,148 @@ export class PostgresPricingRepository {
     return this.prisma.$transaction((tx) => this.createPricingRuleInTx(tx, params));
   }
 
-  async publishOwnerMarketRateCard(params: {
-    gold14kPerGramInr: string;
-    gold18kPerGramInr: string;
-    gold22kPerGramInr: string;
-    platinum950PerGramInr: string;
-    makingChargePerGramInr: string;
-    diamondUnder1CaratPerCaratInr: string;
-    diamondOver1CaratPerCaratInr: string;
-    notes?: string;
-    beforeRateCard: OwnerMarketRateCard;
-    actorEmail: string;
-    actorRole: string;
-  }): Promise<{ rateCard: OwnerMarketRateCard; pricingRule: PricingFormulaRule }> {
-    return this.prisma.$transaction(async (tx) => {
-      for (const [metalType, purity, rate] of [
-        ['GOLD', '14K', params.gold14kPerGramInr],
-        ['GOLD', '18K', params.gold18kPerGramInr],
-        ['GOLD', '22K', params.gold22kPerGramInr],
-        ['PLATINUM', '950_PLATINUM', params.platinum950PerGramInr],
-      ] as const) {
-        await this.recordGoldRateInTx(tx, {
-          metalType,
-          purity,
-          ratePerGramInr: rate,
-          source: OWNER_MARKET_RATE_CARD_LABEL,
-          isPlaceholder: false,
-          createdBy: params.actorEmail,
-          actorRole: params.actorRole,
-        });
-      }
+  async publishOwnerMarketRateCard(
+    params: OwnerMarketRateCardPublishParams
+  ): Promise<{ rateCard: OwnerMarketRateCard; pricingRule: PricingFormulaRule }> {
+    return this.prisma.$transaction((tx) => this.publishOwnerMarketRateCardInTx(tx, params));
+  }
 
-      await this.recordDiamondRateInTx(tx, {
-        shape: 'ANY',
-        sieveRange: '> 0.0000 ct to < 1.0000 ct',
-        caratMin: '0.0001',
-        caratMax: '0.9999',
-        minInclusive: true,
-        maxInclusive: true,
-        colorGrade: 'ANY',
-        clarityGrade: 'ANY',
-        cutGrade: 'EXCELLENT',
-        ratePerCaratInr: params.diamondUnder1CaratPerCaratInr,
+  /**
+   * Publishes the owner rate card inside the caller's transaction. The card is the whole diamond matrix: every
+   * previously active diamond slab is retired first, so an older shape-specific slab can never outrank it.
+   * 22K / Pt950 rates are recorded only when supplied; the exactly-1.00 ct slab only when its rate is supplied.
+   */
+  async publishOwnerMarketRateCardInTx(
+    tx: Prisma.TransactionClient,
+    params: OwnerMarketRateCardPublishParams
+  ): Promise<{ rateCard: OwnerMarketRateCard; pricingRule: PricingFormulaRule }> {
+    const metals: [string, string, string | undefined][] = [
+      ['GOLD', '14K', params.gold14kPerGramInr],
+      ['GOLD', '18K', params.gold18kPerGramInr],
+      ['GOLD', '22K', params.gold22kPerGramInr],
+      ['PLATINUM', '950_PLATINUM', params.platinum950PerGramInr],
+    ];
+    for (const [metalType, purity, rate] of metals) {
+      if (rate === undefined || rate === null || String(rate).trim() === '') continue;
+      await this.recordGoldRateInTx(tx, {
+        metalType,
+        purity,
+        ratePerGramInr: rate,
+        source: OWNER_MARKET_RATE_CARD_LABEL,
         isPlaceholder: false,
         createdBy: params.actorEmail,
         actorRole: params.actorRole,
       });
+    }
 
-      await this.recordDiamondRateInTx(tx, {
-        shape: 'ANY',
-        sieveRange: '> 1.0000 ct to <= 99.0000 ct',
-        caratMin: '1.0001',
-        caratMax: '99.0000',
-        minInclusive: true,
-        maxInclusive: true,
-        colorGrade: 'ANY',
-        clarityGrade: 'ANY',
-        cutGrade: 'EXCELLENT',
-        ratePerCaratInr: params.diamondOver1CaratPerCaratInr,
-        isPlaceholder: false,
-        createdBy: params.actorEmail,
-        actorRole: params.actorRole,
-      });
+    await tx.diamondRate.updateMany({ where: { isActive: true }, data: { isActive: false } });
 
-      const prevRule = await tx.pricingRule.findFirst({
-        where: { status: 'APPROVED' },
-        orderBy: { version: 'desc' },
-      });
-
-      const newRule = await this.createPricingRuleInTx(tx, {
-        name: OWNER_MARKET_RATE_CARD_LABEL,
-        description: `${
-          params.notes || 'Owner-updated market rates published via Admin'
-        } [MAKING_CHARGE_PER_GRAM_INR:${Number(params.makingChargePerGramInr).toFixed(2)}]`,
-        stoneWeightToGramsFactor: prevRule?.stoneWeightToGramsFactor.toString() || '0.2000',
-        gstRatePercent: '3.00',
-        gstMode: prevRule?.gstMode || 'INCLUSIVE',
-        roundingMode: prevRule?.roundingMode || 'NEAREST_1',
-        maxPriceDeltaPercentThreshold: prevRule?.maxPriceDeltaPercentThreshold.toString() || '15.00',
-        defaultCertificationFeeInr: '0.00',
-        defaultHallmarkFeeInr: '0.00',
-        isPlaceholderFormula: false,
-        createdBy: params.actorEmail,
-        actorRole: params.actorRole,
-      });
-
-      const [metalRows, diamondRows] = await Promise.all([
-        tx.goldRate.findMany({ orderBy: { effectiveAt: 'desc' } }),
-        tx.diamondRate.findMany({ where: { isActive: true }, orderBy: { effectiveAt: 'desc' } }),
-      ]);
-      const latestMetals = new Map<string, MetalRateRecord>();
-      for (const row of metalRows) {
-        const mapped = mapMetalRate(row);
-        const key = `${mapped.metalType}:${mapped.purity}`;
-        if (!latestMetals.has(key)) latestMetals.set(key, mapped);
-      }
-
-      const afterRateCard = buildOwnerMarketRateCard({
-        metalRates: [...latestMetals.values()],
-        diamondRates: diamondRows.map(mapDiamondRate),
-        rule: newRule,
-      });
-
-      await tx.auditLog.create({
-        data: {
-          actorEmail: params.actorEmail,
-          actorRole: params.actorRole,
-          action: 'OWNER_MARKET_RATE_CARD_UPDATED',
-          entityType: 'OwnerMarketRateCard',
-          entityId: `v${afterRateCard.version}`,
-          summary: `Updated "${OWNER_MARKET_RATE_CARD_LABEL}" to v${afterRateCard.version} (14K ₹${params.gold14kPerGramInr}/g, 18K ₹${params.gold18kPerGramInr}/g, 22K ₹${params.gold22kPerGramInr}/g, Pt950 ₹${params.platinum950PerGramInr}/g, Making ₹${params.makingChargePerGramInr}/g, Diamond <1ct ₹${params.diamondUnder1CaratPerCaratInr}/ct, >1ct ₹${params.diamondOver1CaratPerCaratInr}/ct)`,
-          beforeData: params.beforeRateCard as unknown as Prisma.InputJsonValue,
-          afterData: afterRateCard as unknown as Prisma.InputJsonValue,
-        },
-      });
-
-      return { rateCard: afterRateCard, pricingRule: newRule };
+    await this.recordDiamondRateInTx(tx, {
+      shape: 'ANY',
+      sieveRange: '> 0.0000 ct to < 1.0000 ct',
+      caratMin: '0.0001',
+      caratMax: '0.9999',
+      minInclusive: true,
+      maxInclusive: true,
+      colorGrade: 'ANY',
+      clarityGrade: 'ANY',
+      cutGrade: 'EXCELLENT',
+      ratePerCaratInr: params.diamondUnder1CaratPerCaratInr,
+      isPlaceholder: false,
+      createdBy: params.actorEmail,
+      actorRole: params.actorRole,
     });
+
+    await this.recordDiamondRateInTx(tx, {
+      shape: 'ANY',
+      sieveRange: '> 1.0000 ct to <= 99.0000 ct',
+      caratMin: '1.0001',
+      caratMax: '99.0000',
+      minInclusive: true,
+      maxInclusive: true,
+      colorGrade: 'ANY',
+      clarityGrade: 'ANY',
+      cutGrade: 'EXCELLENT',
+      ratePerCaratInr: params.diamondOver1CaratPerCaratInr,
+      isPlaceholder: false,
+      createdBy: params.actorEmail,
+      actorRole: params.actorRole,
+    });
+
+    const exact1ct = params.diamondExact1CaratPerCaratInr;
+    if (exact1ct !== undefined && exact1ct !== null && String(exact1ct).trim() !== '') {
+      // (0.9999, 1.0000]: at the 4-decimal carat precision this is exactly 1.0000 ct.
+      await this.recordDiamondRateInTx(tx, {
+        shape: 'ANY',
+        sieveRange: '= 1.0000 ct',
+        caratMin: '0.9999',
+        caratMax: '1.0000',
+        minInclusive: false,
+        maxInclusive: true,
+        allowExactOneCarat: true,
+        colorGrade: 'ANY',
+        clarityGrade: 'ANY',
+        cutGrade: 'EXCELLENT',
+        ratePerCaratInr: exact1ct,
+        isPlaceholder: false,
+        createdBy: params.actorEmail,
+        actorRole: params.actorRole,
+      });
+    }
+
+    const prevRule = await tx.pricingRule.findFirst({
+      where: { status: 'APPROVED' },
+      orderBy: { version: 'desc' },
+    });
+
+    const newRule = await this.createPricingRuleInTx(tx, {
+      name: OWNER_MARKET_RATE_CARD_LABEL,
+      description: `${
+        params.notes || 'Owner-updated market rates published via Admin'
+      } [MAKING_CHARGE_PER_GRAM_INR:${Number(params.makingChargePerGramInr).toFixed(2)}]`,
+      stoneWeightToGramsFactor: prevRule?.stoneWeightToGramsFactor.toString() || '0.2000',
+      gstRatePercent: '3.00',
+      gstMode: prevRule?.gstMode || 'INCLUSIVE',
+      roundingMode: prevRule?.roundingMode || 'NEAREST_1',
+      maxPriceDeltaPercentThreshold: prevRule?.maxPriceDeltaPercentThreshold.toString() || '15.00',
+      defaultCertificationFeeInr: '0.00',
+      defaultHallmarkFeeInr: '0.00',
+      isPlaceholderFormula: false,
+      createdBy: params.actorEmail,
+      actorRole: params.actorRole,
+    });
+
+    const [metalRows, diamondRows] = await Promise.all([
+      tx.goldRate.findMany({ orderBy: { effectiveAt: 'desc' } }),
+      tx.diamondRate.findMany({ where: { isActive: true }, orderBy: { effectiveAt: 'desc' } }),
+    ]);
+    const latestMetals = new Map<string, MetalRateRecord>();
+    for (const row of metalRows) {
+      const mapped = mapMetalRate(row);
+      const key = `${mapped.metalType}:${mapped.purity}`;
+      if (!latestMetals.has(key)) latestMetals.set(key, mapped);
+    }
+
+    const afterRateCard = buildOwnerMarketRateCard({
+      metalRates: [...latestMetals.values()],
+      diamondRates: diamondRows.map(mapDiamondRate),
+      rule: newRule,
+    });
+
+    await tx.auditLog.create({
+      data: {
+        actorEmail: params.actorEmail,
+        actorRole: params.actorRole,
+        action: 'OWNER_MARKET_RATE_CARD_UPDATED',
+        entityType: 'OwnerMarketRateCard',
+        entityId: `v${afterRateCard.version}`,
+        summary: `Updated "${OWNER_MARKET_RATE_CARD_LABEL}" to v${afterRateCard.version} (14K ₹${params.gold14kPerGramInr}/g, 18K ₹${params.gold18kPerGramInr}/g, 22K ${params.gold22kPerGramInr ? `₹${params.gold22kPerGramInr}/g` : 'unchanged'}, Pt950 ${params.platinum950PerGramInr ? `₹${params.platinum950PerGramInr}/g` : 'unchanged'}, Making ₹${params.makingChargePerGramInr}/g, Diamond <1ct ₹${params.diamondUnder1CaratPerCaratInr}/ct, =1ct ${params.diamondExact1CaratPerCaratInr ? `₹${params.diamondExact1CaratPerCaratInr}/ct` : 'Price on request'}, >1ct ₹${params.diamondOver1CaratPerCaratInr}/ct)`,
+        beforeData: params.beforeRateCard as unknown as Prisma.InputJsonValue,
+        afterData: afterRateCard as unknown as Prisma.InputJsonValue,
+      },
+    });
+
+    return { rateCard: afterRateCard, pricingRule: newRule };
   }
 
   async listPricingRuns(): Promise<PricingRunRecord[]> {

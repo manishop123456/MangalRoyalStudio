@@ -133,6 +133,9 @@ model ProductMetadata {
   isBestseller           Boolean                 @default(false)
   /// Future link to ProductPricingSpec.skuTag (owner-confirmed mapping). Null = no spec section on the PDP.
   pricingSpecSku         String?
+  /// The exact ProductPricingSpec row (id) this product is linked to. Preferred over pricingSpecSku, which is
+  /// ambiguous when the workbook repeats a SKU.
+  pricingSpecId          String?
   collections            CollectionProduct[]
   variants               ProductVariant[]
   images                 ProductImage[]
@@ -250,7 +253,8 @@ model JewellerySpecification {
   productMetadata        ProductMetadata    @relation(fields: [productMetadataId], references: [id], onDelete: Cascade)
   metalType              String             @default("GOLD") // GOLD, SILVER, PLATINUM
   metalPurity            String             @default("18K")  // 24K, 22K, 18K, 14K, 925_SILVER, 950_PLATINUM
-  metalColor             String             @default("ROSE_GOLD")
+  /// Null = colour not stated by the source data (never shown, never defaulted).
+  metalColor             String?            @default("ROSE_GOLD")
   ringSize               String?
   grossWeightGrams       Decimal            @db.Decimal(10, 3)
   netMetalWeightGrams    Decimal            @db.Decimal(10, 3)
@@ -266,6 +270,8 @@ model JewellerySpecification {
   igiCertificateNumber   String?
   isHallmarked           Boolean            @default(true)
   pricingEnabled         Boolean            @default(true)
+  /// True only when the pricing inputs were loaded from owner-confirmed data. False withholds the price.
+  specificationVerified  Boolean            @default(false)
   diamondComponents      DiamondComponent[]
   createdAt              DateTime           @default(now())
   updatedAt              DateTime           @updatedAt

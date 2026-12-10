@@ -95,12 +95,13 @@ export const UpdateOwnerMarketRateCardSchema = z.object({
   gold18kPerGramInr: PositiveDecimalStringSchema.refine((v) => Number(v) > 0, {
     message: '18K gold rate must be greater than 0',
   }),
+  // Optional: a rate the owner has not supplied is left unrecorded rather than published.
   gold22kPerGramInr: PositiveDecimalStringSchema.refine((v) => Number(v) > 0, {
     message: '22K gold rate must be greater than 0',
-  }),
+  }).optional(),
   platinum950PerGramInr: PositiveDecimalStringSchema.refine((v) => Number(v) > 0, {
     message: 'Platinum (950) rate must be greater than 0',
-  }),
+  }).optional(),
   makingChargePerGramInr: PositiveDecimalStringSchema.refine((v) => Number(v) > 0, {
     message: 'Making charge per gram must be greater than 0',
   }),
@@ -111,7 +112,10 @@ export const UpdateOwnerMarketRateCardSchema = z.object({
     message: 'Diamond > 1.00 ct rate must be greater than 0',
   }),
   gold24kPerGramInr: PositiveDecimalStringSchema.optional(),
-  diamondExact1CaratPerCaratInr: PositiveDecimalStringSchema.optional(),
+  /** Owner rate for exactly 1.00 ct combined weight. Omitted = 1.00 ct stays Price on request. */
+  diamondExact1CaratPerCaratInr: PositiveDecimalStringSchema.refine((v) => Number(v) > 0, {
+    message: 'Diamond = 1.00 ct rate must be greater than 0',
+  }).optional(),
   confirmPublish: z.boolean(),
   notes: z.string().max(400).optional(),
 });

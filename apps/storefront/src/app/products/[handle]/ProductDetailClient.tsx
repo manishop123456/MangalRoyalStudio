@@ -32,6 +32,7 @@ import { categoryHandleOf } from '../../../lib/catalogue-nav';
 import { productThumbnailSources } from '../../../lib/product-image-sources';
 import ProductCustomizer from '../../../components/ProductCustomizer';
 import { PricingSpecSection } from './PricingSpecSection';
+import { PriceBreakupSection } from './PriceBreakupSection';
 import { ProductGallery } from './ProductGallery';
 import {
   CheckIcon,
@@ -422,7 +423,8 @@ export default function ProductDetailClient({
             <>
               {/* Metal purity / finish selectors only for pieces with a real stored specification. Without one the
                   API returns placeholder defaults (18K / YELLOW_GOLD) that are often wrong, so nothing is shown. */}
-              {product.specificationVerified === true && (
+              {/* Pieces linked to the studio workbook have one stated purity / finish, shown under Specifications. */}
+              {product.specificationVerified === true && !pricingSpec && (
                 <>
                   <fieldset className="pdp__options">
                     <legend className="pdp__label">
@@ -545,7 +547,8 @@ export default function ProductDetailClient({
               Product details
             </h2>
             <div className="pdp-specs__body">
-              {specRows.length > 0 ? (
+              {/* Linked pieces: specifications and price breakup sections below carry the details. */}
+              {pricingSpec ? null : specRows.length > 0 ? (
                 <dl className="pdp-specs__list">
                   {specRows.map((row) => (
                     <div key={row.label} className="pdp-specs__row">
@@ -572,48 +575,10 @@ export default function ProductDetailClient({
           </section>
 
           {/* Workbook facts (no price): only for a product linked to exactly one ProductPricingSpec row. */}
-          {pricingSpec && <PricingSpecSection spec={pricingSpec} />}
+          {pricingSpec && <PricingSpecSection spec={pricingSpec} stonesInBreakup={!isPriceOnRequest} />}
 
           {/* Server-computed price breakup: only when the piece has an approved live price. */}
-          {!isPriceOnRequest && (
-            <section className="pdp-specs" aria-labelledby="pdp-breakup-title">
-              <h2 id="pdp-breakup-title" className="pdp-specs__head">
-                Price breakup
-              </h2>
-              <div className="pdp-specs__body">
-                <dl className="pdp-specs__list">
-                  <div className="pdp-specs__row">
-                    <dt>
-                      Metal ({selectedPurity} · net {breakup.computedNetMetalWeightGrams} g @ ₹{breakup.metalRatePerGramInr}/g)
-                    </dt>
-                    <dd>{formatInr(breakup.payableMetalValueInr)}</dd>
-                  </div>
-                  <div className="pdp-specs__row">
-                    <dt>Lab-grown diamonds ({breakup.totalDiamondCarats} ct tw)</dt>
-                    <dd>{formatInr(breakup.totalDiamondValueInr)}</dd>
-                  </div>
-                  <div className="pdp-specs__row">
-                    <dt>Making charges</dt>
-                    <dd>{formatInr(breakup.makingChargeValueInr)}</dd>
-                  </div>
-                  {Number(breakup.certificationFeeInr) + Number(breakup.hallmarkFeeInr) > 0 ? (
-                    <div className="pdp-specs__row">
-                      <dt>Certification &amp; hallmark</dt>
-                      <dd>{formatInr(Number(breakup.certificationFeeInr) + Number(breakup.hallmarkFeeInr))}</dd>
-                    </div>
-                  ) : null}
-                  <div className="pdp-specs__row">
-                    <dt>GST ({Number(breakup.gstRatePercent)}%)</dt>
-                    <dd>{formatInr(breakup.gstAmountInr)}</dd>
-                  </div>
-                  <div className="pdp-specs__row pdp-specs__row--total">
-                    <dt>Final price</dt>
-                    <dd>{formatInr(effectivePrice)}</dd>
-                  </div>
-                </dl>
-              </div>
-            </section>
-          )}
+          {!isPriceOnRequest && <PriceBreakupSection breakup={breakup} spec={pricingSpec} total={effectivePrice} />}
 
           <ul className="pdp-trust" aria-label="Our assurances">
             <li>

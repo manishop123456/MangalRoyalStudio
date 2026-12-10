@@ -88,11 +88,9 @@ export function matchDiamondRate(
   const totalCarats = new Decimal(component.totalCaratWeight || '0');
   const averageStoneCarat = totalCarats.dividedBy(count);
 
-  // A diamond weighing exactly 1.0000 ct is always Price on Request, even if an active row could otherwise match.
-  if (averageStoneCarat.equals(1)) {
-    return { rateEntry: null, averageStoneCarat };
-  }
-
+  // Exactly 1.0000 ct is priced only by an active slab that covers it. The generic slab endpoints refuse such a
+  // slab; only the owner rate card's separate "exactly 1.00 ct" rate creates one, so without that owner input
+  // 1.00 ct stays Price on request.
   const activeRates = diamondRates.filter((r) => r.isActive);
 
   // Exact shape + carat bracket (with explicit inclusive/exclusive bounds) + color + clarity match.
@@ -477,9 +475,20 @@ export function calculateJewelleryPrice(params: {
     warnings.push('Pricing rule or rates are not owner-approved (placeholder/unapproved); price withheld.');
   }
 
+  // Per-product gates. pricingEnabled === false or specificationVerified === false always withholds the price;
+  // undefined (records that predate the flags) leaves the decision to the checks below.
+  const pricingDisabled = product.pricingEnabled === false;
+  const specificationUnverified = product.specificationVerified === false;
+  if (pricingDisabled) warnings.push('Pricing is switched off for this product; price withheld.');
+  if (specificationUnverified) warnings.push('Product specification is not verified; price withheld.');
+
   let blockerReason: string | null = null;
   if (invalidFields.length > 0) {
     blockerReason = 'INVALID_PRODUCT_DATA';
+  } else if (pricingDisabled) {
+    blockerReason = 'PRICING_DISABLED';
+  } else if (specificationUnverified) {
+    blockerReason = 'SPECIFICATION_NOT_VERIFIED';
   } else if (is24kBlocked) {
     blockerReason = '24K_RATE_BLOCKED_PENDING_CONFIRMATION';
   } else if (usesUnapprovedPricing) {
@@ -759,6 +768,10 @@ export function buildOwnerMarketRateCard(params: {
     diamondRates.find((d) => d.isActive && Number(d.sizeMaxCarat) < 1)?.rateInr ?? '30000.00';
   const over1ct =
     diamondRates.find((d) => d.isActive && Number(d.sizeMinCarat) > 1)?.rateInr ?? '45000.00';
+  // An active ANY-shape slab that covers exactly 1.0000 ct exists only when the owner supplied that rate.
+  const exact1ct = diamondRates.find(
+    (d) => d.isActive && d.shape === 'ANY' && doesDiamondSlabCoverExactOneCarat(d)
+  )?.rateInr;
 
   const latestTimestamp =
     [
@@ -789,9 +802,17 @@ export function buildOwnerMarketRateCard(params: {
       makingChargePerGramInr: rule?.makingChargePerGramInr ?? '2500.00',
       diamondUnder1CaratPerCaratInr: under1ct,
       diamondOver1CaratPerCaratInr: over1ct,
-      diamondExact1CaratStatus: 'PENDING_OWNER_INPUT',
-      diamondExact1CaratNote:
-        'No rate supplied for exactly 1.00 ct; requires separate owner input. Products with = 1.00 ct diamonds return Price on request.',
+      ...(exact1ct
+        ? {
+            diamondExact1CaratStatus: 'CONFIGURED' as const,
+            diamondExact1CaratPerCaratInr: exact1ct,
+            diamondExact1CaratNote: 'Owner-supplied rate for exactly 1.00 ct (combined product carat weight).',
+          }
+        : {
+            diamondExact1CaratStatus: 'PENDING_OWNER_INPUT' as const,
+            diamondExact1CaratNote:
+              'No rate supplied for exactly 1.00 ct; requires separate owner input. Products with = 1.00 ct diamonds return Price on request.',
+          }),
     },
     gstRules: {
       confirmedPurities: rule?.confirmedGstPurities ?? ['14K', '18K'],
