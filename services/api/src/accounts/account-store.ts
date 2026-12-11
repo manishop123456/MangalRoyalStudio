@@ -1,6 +1,14 @@
 import crypto from 'node:crypto';
 import type { PrismaClient } from '@prisma/client';
 import type { DataStore } from '../store/data-store.js';
+import {
+  DEFAULT_PRODUCT_PAGE_SETTINGS,
+  PRODUCT_PAGE_SETTINGS_KEY,
+  readProductPageSettings,
+  type ProductPageSettings,
+} from '@mrs/shared';
+
+export type ProductPageSettingsView = ProductPageSettings & { updatedBy: string | null; updatedAt: string | null };
 
 /**
  * Persistence for customer-account features and their admin views: password reset, profile, PAN, saved
@@ -133,6 +141,10 @@ export interface AccountStore {
 
   getInvoiceSettings(): Promise<InvoiceSettings>;
   saveInvoiceSettings(settings: Omit<InvoiceSettings, 'updatedBy' | 'updatedAt'>, actorEmail: string): Promise<InvoiceSettings>;
+
+  /** Product-page settings (stock dispatch line, exchange/buyback %, standard rates). Defaults until saved. */
+  getProductPageSettings(): Promise<ProductPageSettingsView>;
+  saveProductPageSettings(settings: ProductPageSettings, actorEmail: string): Promise<ProductPageSettingsView>;
 }
 
 const normEmail = (email: string) => email.trim().toLowerCase();
@@ -479,6 +491,25 @@ export class PostgresAccountStore implements AccountStore {
     });
     return this.getInvoiceSettings();
   }
+
+  async getProductPageSettings(): Promise<ProductPageSettingsView> {
+    const row = await this.prisma.storeSetting.findUnique({ where: { key: PRODUCT_PAGE_SETTINGS_KEY } });
+    return {
+      ...readProductPageSettings(row?.valueJson),
+      updatedBy: row?.updatedBy ?? null,
+      updatedAt: row?.updatedAt?.toISOString() ?? null,
+    };
+  }
+
+  async saveProductPageSettings(settings: ProductPageSettings, actorEmail: string) {
+    const valueJson = { ...settings };
+    await this.prisma.storeSetting.upsert({
+      where: { key: PRODUCT_PAGE_SETTINGS_KEY },
+      update: { valueJson, updatedBy: actorEmail },
+      create: { key: PRODUCT_PAGE_SETTINGS_KEY, valueJson, updatedBy: actorEmail },
+    });
+    return this.getProductPageSettings();
+  }
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -494,6 +525,7 @@ export class MemoryAccountStore implements AccountStore {
   private events: OrderEventView[] = [];
   private tracking = new Map<string, { trackingNumber: string | null; carrier: string | null }>();
   private invoice: InvoiceSettings = { ...DEFAULT_INVOICE_SETTINGS };
+  private productPage: ProductPageSettingsView = { ...DEFAULT_PRODUCT_PAGE_SETTINGS, updatedBy: null, updatedAt: null };
 
   constructor(private readonly store: DataStore) {}
 
@@ -705,5 +737,14 @@ export class MemoryAccountStore implements AccountStore {
   async saveInvoiceSettings(settings: Omit<InvoiceSettings, 'updatedBy' | 'updatedAt'>, actorEmail: string) {
     this.invoice = { ...settings, updatedBy: actorEmail, updatedAt: new Date().toISOString() };
     return { ...this.invoice };
+  }
+
+  async getProductPageSettings() {
+    return { ...this.productPage };
+  }
+
+  async saveProductPageSettings(settings: ProductPageSettings, actorEmail: string) {
+    this.productPage = { ...settings, updatedBy: actorEmail, updatedAt: new Date().toISOString() };
+    return { ...this.productPage };
   }
 }

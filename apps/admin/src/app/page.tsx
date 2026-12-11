@@ -22,7 +22,9 @@ import {
   DeletionRequestsModule,
   InvoiceSettingsModule,
   OrdersModule,
+  ProductPageSettingsModule,
   PurchaseTestersModule,
+  StockQuantityCell,
 } from '../components/AdminCommerceModules';
 import { getPermittedModules, resolveVisibleModule } from '../lib/admin-navigation';
 import { filterAdminProducts } from '../lib/admin-products';
@@ -59,7 +61,8 @@ export type AdminModuleKey =
   | 'customer-designs'
   | 'purchase-testers'
   | 'deletion-requests'
-  | 'invoice-settings';
+  | 'invoice-settings'
+  | 'product-page-settings';
 
 interface ModuleNavItem {
   id: AdminModuleKey;
@@ -84,6 +87,7 @@ const ADMIN_MODULES: ModuleNavItem[] = [
   { id: 'deletion-requests', number: 24, label: 'Account Deletion Requests', group: 'Commerce & Logistics', permission: 'ORDERS_VIEW' },
   { id: 'purchase-testers', number: 23, label: 'Purchase Testers', group: 'Governance & System', permission: 'SETTINGS_MANAGE', badge: 'Test' },
   { id: 'invoice-settings', number: 25, label: 'Invoice & GST Details', group: 'Governance & System', permission: 'ORDERS_VIEW', badge: 'GST' },
+  { id: 'product-page-settings', number: 26, label: 'Product Page Settings', group: 'Overview & Catalog', permission: 'PRODUCTS_VIEW', badge: 'PDP' },
   { id: 'shipping', number: 14, label: 'Shipping (Shiprocket)', group: 'Commerce & Logistics', permission: 'SHIPMENTS_MANAGE', badge: 'AWB' },
   { id: 'payments', number: 15, label: 'Payment (Razorpay)', group: 'Commerce & Logistics', permission: 'PAYMENTS_VIEW' },
   { id: 'discounts', number: 11, label: 'Discount Management', group: 'Commerce & Logistics', permission: 'DISCOUNTS_MANAGE' },
@@ -1647,6 +1651,19 @@ export default function MangalRoyalAdminPage() {
                         </td>
                         <td>
                           {p.grossWeightGrams}g / <strong>{p.netMetalWeightGrams}g</strong>
+                          {(() => {
+                            // Gold weight derived as gross − diamonds (workbook net recorded equal to gross).
+                            // Shown here only: the customer page no longer prints this working.
+                            const ct = (p.diamondComponents || []).reduce((s: number, d: any) => s + Number(d.totalCaratWeight || 0), 0);
+                            const gross = Number(p.grossWeightGrams);
+                            const gold = Number(p.netMetalWeightGrams);
+                            if (!(ct > 0) || Math.abs(gross - ct * 0.2 - gold) > 0.0005) return null;
+                            return (
+                              <div style={{ fontSize: 11, color: 'var(--mrs-muted)', marginTop: 2 }} data-testid="gold-weight-working">
+                                Gold = {Number(gross)} g gross − {Number((ct * 0.2).toFixed(3))} g diamonds ({Number(ct.toFixed(3))} ct × 0.2)
+                              </div>
+                            );
+                          })()}
                         </td>
                         <td>
                           {p.diamondComponents?.length || 0} comp (
@@ -2036,13 +2053,30 @@ export default function MangalRoyalAdminPage() {
                         <td>{p.metalPurity}</td>
                         <td>{p.netMetalWeightGrams}g</td>
                         <td>{formatInr(p.currentShopifyPriceInr)}</td>
-                        <td><strong>{p.inventoryQuantity} units</strong></td>
+                        <td>
+                          {p.sku === 'MRS-EAR-2001' ? (
+                            <strong>{p.inventoryQuantity} units</strong>
+                          ) : (
+                            <StockQuantityCell
+                              apiBase={API_BASE}
+                              adminFetch={adminFetch}
+                              permissions={authUser.permissions}
+                              notify={showToast}
+                              sku={p.sku}
+                              quantity={p.inventoryQuantity}
+                              onSaved={(qty) =>
+                                setProducts((list) => list.map((x) => (x.sku === p.sku ? { ...x, inventoryQuantity: qty } : x)))
+                              }
+                            />
+                          )}
+                        </td>
                         <td>
                           {p.sku === 'MRS-EAR-2001' ? (
                             <span className="mrs-badge mrs-badge-burgundy">PROTECTED (9 PROVISIONAL)</span>
                           ) : (
-                            <span className={`mrs-badge ${p.inventoryQuantity <= 2 ? 'mrs-badge-danger' : 'mrs-badge-success'}`}>
-                              {p.inventoryQuantity <= 2 ? 'LOW VAULT STOCK (≤2)' : 'HEALTHY'}
+                            // Tagged pieces are one physical piece each: 1 = in stock (ready to ship), 0 = sold / none.
+                            <span className={`mrs-badge ${p.inventoryQuantity > 0 ? 'mrs-badge-success' : 'mrs-badge-danger'}`}>
+                              {p.inventoryQuantity > 0 ? 'IN STOCK' : 'SOLD / NONE'}
                             </span>
                           )}
                         </td>
@@ -3011,6 +3045,9 @@ export default function MangalRoyalAdminPage() {
             <PurchaseTestersModule apiBase={API_BASE} adminFetch={adminFetch} permissions={authUser.permissions} notify={showToast} />
           )}
 
+          {visibleModule === 'product-page-settings' && (
+            <ProductPageSettingsModule apiBase={API_BASE} adminFetch={adminFetch} permissions={authUser.permissions} notify={showToast} />
+          )}
           {visibleModule === 'invoice-settings' && (
             <InvoiceSettingsModule apiBase={API_BASE} adminFetch={adminFetch} permissions={authUser.permissions} notify={showToast} />
           )}

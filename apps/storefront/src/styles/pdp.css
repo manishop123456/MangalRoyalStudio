@@ -719,3 +719,334 @@ body.has-sticky-bar {
     min-height: 48px;
   }
 }
+
+/* ---------------------------------------------------------------------------------------------------------------
+   Price area: GST note + "View price breakup", assurance badges, ready-stock line, ring size.
+   --------------------------------------------------------------------------------------------------------------- */
+.pdp__breakup-link {
+  color: var(--mrs-burgundy);
+  text-decoration: underline;
+  text-decoration-color: var(--mrs-gold);
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+.pdp-assure {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.pdp-assure li {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border: 1px solid var(--mrs-border);
+  border-radius: 999px;
+  background: var(--mrs-card-bg);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--mrs-charcoal);
+}
+.pdp-assure a {
+  color: inherit;
+  text-decoration: none;
+}
+.pdp-assure a:hover {
+  color: var(--mrs-burgundy);
+}
+.pdp-stock {
+  margin: var(--space-3) 0 0;
+}
+.pdp-stock__line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--mrs-ink);
+}
+.pdp-stock__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--mrs-gold);
+  box-shadow: 0 0 0 3px rgba(201, 162, 39, 0.2);
+}
+.pdp-stock__dispatch {
+  margin: var(--space-1) 0 0;
+  font-size: 13px;
+  color: var(--mrs-muted);
+}
+.pdp-stock--sold .pdp-stock__line {
+  color: var(--mrs-burgundy);
+}
+.pdp-size {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2) var(--space-4);
+  margin-bottom: var(--space-5);
+}
+.pdp-size__value {
+  margin: 0;
+}
+.pdp-size__ask {
+  font-size: 13px;
+  color: var(--mrs-burgundy);
+  text-decoration: underline;
+  text-decoration-color: var(--mrs-gold);
+  text-underline-offset: 3px;
+}
+
+/* ---------------------------------------------------------------------------------------------------------------
+   Price breakup card. Phones: collapsed accordion with a one-line summary. 768px+: always open.
+   --------------------------------------------------------------------------------------------------------------- */
+.pdp-breakup {
+  scroll-margin-top: calc(var(--header-h) + var(--space-4));
+}
+.pdp-breakup__head {
+  padding: 0;
+}
+.pdp-breakup__toggle {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 2px var(--space-3);
+  width: 100%;
+  padding: var(--space-3) var(--space-4);
+  border: 0;
+  background: none;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+}
+.pdp-breakup__summary {
+  grid-column: 1;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--mrs-body);
+}
+.pdp-breakup__chev {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  color: var(--mrs-burgundy);
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+.pdp-breakup.is-open .pdp-breakup__chev {
+  transform: rotate(180deg);
+}
+.pdp-breakup__body {
+  display: none;
+}
+.pdp-breakup.is-open .pdp-breakup__body {
+  display: block;
+}
+.pdp-breakup.is-open .pdp-breakup__summary {
+  display: none;
+}
+@media (min-width: 768px) {
+  .pdp-breakup__toggle {
+    cursor: default;
+  }
+  .pdp-breakup__summary,
+  .pdp-breakup.is-open .pdp-breakup__summary,
+  .pdp-breakup__chev {
+    display: none;
+  }
+  .pdp-breakup__body {
+    display: block;
+  }
+}
+
+/* Share bar + legend */
+.pdp-breakup__bar {
+  display: flex;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--mrs-border);
+}
+.pdp-breakup__seg {
+  display: block;
+  height: 100%;
+}
+.pdp-breakup__seg--gold {
+  background: var(--mrs-gold);
+}
+.pdp-breakup__seg--making {
+  background: var(--mrs-burgundy);
+}
+.pdp-breakup__seg--diamond {
+  background: var(--mrs-charcoal);
+}
+.pdp-breakup__seg--gst {
+  background: var(--mrs-peach);
+}
+.pdp-breakup__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  margin: var(--space-2) 0 var(--space-3);
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  color: var(--mrs-muted);
+}
+.pdp-breakup__legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.pdp-breakup__swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+.pdp-breakup__seg--gst.pdp-breakup__swatch {
+  box-shadow: inset 0 0 0 1px var(--mrs-border);
+}
+
+/* Rows: label on the left, formula wraps underneath it; amount stays on the right. */
+.pdp-breakup .pdp-specs__row dt {
+  min-width: 0;
+  color: var(--mrs-charcoal);
+}
+.pdp-breakup__sub {
+  overflow-wrap: anywhere;
+}
+.pdp-breakup__std {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--mrs-muted);
+  white-space: nowrap;
+}
+.pdp-breakup__std-label {
+  padding: 0 5px;
+  border: 1px solid var(--mrs-border);
+  border-radius: var(--r-sm);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: help;
+}
+.pdp-breakup__std s {
+  text-decoration-thickness: 1px;
+}
+.pdp-breakup__rate {
+  white-space: nowrap;
+}
+.pdp-breakup__actual {
+  font-weight: 600;
+  color: var(--mrs-burgundy);
+}
+.pdp-breakup__badge {
+  display: inline-block;
+  margin-top: var(--space-1);
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--mrs-peach);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--mrs-burgundy);
+}
+.pdp-breakup .pdp-specs__row--total dt,
+.pdp-breakup .pdp-specs__row--total dd {
+  font-family: var(--font-serif);
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--mrs-burgundy);
+}
+.pdp-breakup__save {
+  margin: var(--space-2) 0 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--r-sm);
+  background: var(--mrs-peach-warm);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--mrs-burgundy);
+}
+.pdp-breakup__exchange {
+  margin: var(--space-3) 0 0;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--mrs-border);
+  font-size: 13px;
+  color: var(--mrs-charcoal);
+}
+.pdp-breakup__foot {
+  margin: var(--space-3) 0 0;
+  font-size: 12px;
+  color: var(--mrs-muted);
+}
+/* Phones: the struck standard rate sits on its own line under the label, then the actual rate. */
+@media (max-width: 767px) {
+  .pdp-breakup__std {
+    display: flex;
+    margin-bottom: 2px;
+  }
+}
+
+/* ---------------------------------------------------------------------------------------------------------------
+   Specifications: a list on phones, a compact two-column icon grid from 768px.
+   --------------------------------------------------------------------------------------------------------------- */
+.pdp-specgrid {
+  display: grid;
+  grid-template-columns: 1fr;
+  margin: 0;
+}
+.pdp-specgrid__item {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  column-gap: var(--space-3);
+  align-items: start;
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--mrs-border);
+}
+.pdp-specgrid__item:last-child {
+  border-bottom: 0;
+}
+.pdp-specgrid__item dt {
+  display: contents;
+}
+.pdp-specgrid__icon {
+  grid-row: 1 / span 2;
+  display: flex;
+  padding-top: 2px;
+  color: var(--mrs-gold);
+}
+.pdp-specgrid__label {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--mrs-muted);
+}
+.pdp-specgrid__item dd {
+  grid-column: 2;
+  margin: 0;
+  font-size: 14px;
+  color: var(--mrs-charcoal);
+  overflow-wrap: anywhere;
+}
+@media (min-width: 768px) {
+  .pdp-specgrid {
+    grid-template-columns: 1fr 1fr;
+    column-gap: var(--space-5);
+  }
+  .pdp-specgrid__item--wide {
+    grid-column: 1 / -1;
+  }
+}

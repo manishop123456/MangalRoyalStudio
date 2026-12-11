@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import type { Express, NextFunction, Request, RequestHandler, Response } from 'express';
 import { z } from 'zod';
-import { CustomerPasswordSchema, IndianMobileSchema } from '@mrs/shared';
+import { CustomerPasswordSchema, IndianMobileSchema, ProductPageSettingsSchema } from '@mrs/shared';
 import type { PermissionCode } from '@mrs/shared';
 import type { RuntimeBackend } from '../db/runtime-backend.js';
 import type { CustomerRecord, OrderRecord } from '../store/data-store.js';
@@ -904,6 +904,49 @@ export function registerAccountRoutes(app: Express, deps: AccountRouteDeps): voi
         afterData: saved,
       });
       res.json({ settings: saved, printedGstin: printedGstin(saved), missing: gaps, liveSwitchAllowed: gaps.length === 0 });
+    })
+  );
+
+  // Product-page settings: public read (the storefront renders stock, exchange and standard-rate lines from it),
+  // owner/settings-manager write with an audit row. None of these values change a price.
+  app.get(
+    '/api/public/product-page-settings',
+    asyncHandler(async (_req, res) => {
+      const { updatedBy: _by, updatedAt: _at, ...settings } = await store.getProductPageSettings();
+      res.set('Cache-Control', 'public, max-age=60');
+      res.json({ settings });
+    })
+  );
+
+  app.get(
+    '/api/admin/settings/product-page',
+    requireAuth,
+    requirePermission('PRODUCTS_VIEW'),
+    asyncHandler(async (_req, res) => {
+      res.json({ settings: await store.getProductPageSettings() });
+    })
+  );
+
+  app.put(
+    '/api/admin/settings/product-page',
+    requireAuth,
+    requirePermission('SETTINGS_MANAGE'),
+    asyncHandler(async (req, res) => {
+      const parsed = ProductPageSettingsSchema.safeParse(req.body ?? {});
+      if (!parsed.success) return validationError(res, parsed.error);
+      const before = await store.getProductPageSettings();
+      const saved = await store.saveProductPageSettings(parsed.data, req.adminUser!.email);
+      await audit({
+        actorEmail: req.adminUser!.email,
+        actorRole: req.adminUser!.role,
+        action: 'PRODUCT_PAGE_SETTINGS_UPDATED',
+        entityType: 'StoreSetting',
+        entityId: 'productPageSettings',
+        summary: 'Product page settings saved (dispatch line, exchange/buyback %, standard rates, toggles).',
+        beforeData: before,
+        afterData: saved,
+      });
+      res.json({ settings: saved });
     })
   );
 }

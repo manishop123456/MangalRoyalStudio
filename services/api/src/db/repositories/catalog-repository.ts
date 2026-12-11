@@ -582,11 +582,16 @@ export class PostgresCatalogRepository {
         where: { sku: params.sku },
         include: { inventoryRecord: true },
       });
-      if (!product || !product.inventoryRecord) {
+      if (!product) {
         throw new Error(`PRODUCT_NOT_FOUND: SKU "${params.sku}" not found.`);
       }
 
-      const inv = product.inventoryRecord;
+      // A product without a stock record has 0 available; the first adjustment creates the record.
+      const inv =
+        product.inventoryRecord ??
+        (await tx.inventoryRecord.create({
+          data: { productMetadataId: product.id, availableQuantity: 0, reservedQuantity: 0 },
+        }));
       const previousQuantity = inv.availableQuantity;
       const newQuantity = previousQuantity + params.quantityDelta;
       if (newQuantity < 0) {

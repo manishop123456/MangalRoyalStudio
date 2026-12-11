@@ -67,3 +67,46 @@ describe('price breakup helpers', () => {
     if (diamond === 0) expect(r.diamond).toBe(0);
   });
 });
+
+import { breakupRows, breakupSummary, stoneSummary } from './PriceBreakupSection';
+import { ringSizeLabel, stockState } from '../../../lib/stock';
+import type { PriceCalculationBreakdown, ProductPricingSpecFacts } from '@mrs/shared';
+
+describe('breakup redesign helpers', () => {
+  // SKUDRG00146 as served live on 2026-12-11.
+  const b = {
+    payableMetalValueInr: '24378.00',
+    makingChargeValueInr: '15774.00',
+    totalDiamondValueInr: '71680.00',
+    gstAmountInr: '3354.96',
+  } as unknown as PriceCalculationBreakdown;
+
+  it('summary line for the collapsed accordion', () => {
+    expect(breakupSummary(breakupRows(b, 115187))).toBe('Gold ₹24,378 · Diamonds ₹71,680 · Making ₹15,774');
+  });
+
+  it('rows still add up to the unchanged total', () => {
+    const r = breakupRows(b, 115187);
+    expect(r.gold + r.making + r.diamond + r.gst).toBe(115187);
+  });
+
+  const spec = { skuTag: 'X', diamonds: [{ shape: 'ROUND', pieces: 1, carat: '2.560' }] } as ProductPricingSpecFacts;
+  it('stone summary "1 Round", hidden for the shape-mismatch SKUs', () => {
+    expect(stoneSummary('SKUDRG00146', spec, 2.56)).toBe('1 Round');
+    expect(stoneSummary('SKUDRG00094', spec, 2.56)).toBe('');
+    const other = { ...spec, diamonds: [{ shape: 'STONE', pieces: 8 }, { shape: 'PEAR', pieces: 2 }] } as ProductPricingSpecFacts;
+    expect(stoneSummary('SKUDRG00146', other, 1)).toBe('8 other stones, 2 Pear');
+  });
+
+  it('stock state: priced pieces are in stock at 1, sold at 0; Price on request has none', () => {
+    expect(stockState({ priceOnRequest: false, inventoryQuantity: 1 } as never)).toBe('in_stock');
+    expect(stockState({ priceOnRequest: false, inventoryQuantity: 0 } as never)).toBe('sold');
+    expect(stockState({ priceOnRequest: true, inventoryQuantity: 1 } as never)).toBeNull();
+  });
+
+  it('ring size label only for plain numbers', () => {
+    expect(ringSizeLabel('14')).toBe('Size 14');
+    expect(ringSizeLabel('FREE')).toBeNull();
+    expect(ringSizeLabel('')).toBeNull();
+  });
+});

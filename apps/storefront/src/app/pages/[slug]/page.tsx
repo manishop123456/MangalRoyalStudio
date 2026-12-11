@@ -1,9 +1,8 @@
-'use client';
-
 import React from 'react';
-import { useParams } from 'next/navigation';
 import Link from 'next/link';
-import { POLICIES_MAP, POLICY_ALIASES, type PolicyBlock } from '../../../lib/policies-data';
+import type { ProductPageSettings } from '@mrs/shared';
+import { exchangeBuybackText, POLICIES_MAP, POLICY_ALIASES, type PolicyBlock } from '../../../lib/policies-data';
+import { fetchProductPageSettings } from '../../../lib/product-page-settings';
 
 const POLICY_NAV_LINKS = [
   { slug: 'terms-of-service', label: 'Terms of Sale' },
@@ -17,7 +16,7 @@ const POLICY_NAV_LINKS = [
   { slug: 'grievance-redressal', label: 'Grievance' },
 ];
 
-function renderBlock(block: PolicyBlock, idx: number) {
+function renderBlock(block: PolicyBlock, idx: number, settings: ProductPageSettings) {
   switch (block.type) {
     case 'heading':
       return (
@@ -117,6 +116,19 @@ function renderBlock(block: PolicyBlock, idx: number) {
           {block.text}
         </div>
       );
+    case 'exchangeBuyback':
+      return (
+        <section key={idx} id="exchange-buyback" style={{ display: 'grid', gap: '16px', scrollMarginTop: '120px' }}>
+          {block.heading ? (
+            <h2 style={{ fontFamily: 'var(--font-serif)', fontSize: '21px', color: '#190303', margin: '16px 0 4px 0' }}>
+              {block.heading}
+            </h2>
+          ) : null}
+          <p style={{ margin: 0, fontSize: '14px', lineHeight: 1.75, color: '#3E3E3E' }} data-testid="exchange-buyback-policy">
+            {exchangeBuybackText(settings.exchangePercent, settings.buybackPercent)}
+          </p>
+        </section>
+      );
     case 'ownerConfirm':
       // Internal "[Owner to confirm]" notes are kept in policies-data.ts for the owner to answer, but are
       // never shown to customers. Once answered, replace the block with a 'paragraph' carrying the real policy.
@@ -124,9 +136,15 @@ function renderBlock(block: PolicyBlock, idx: number) {
   }
 }
 
-export default function PolicyPage() {
-  const params = useParams<{ slug: string }>();
-  const rawSlug = String(params?.slug || 'terms-of-service').toLowerCase();
+export default async function PolicyPage({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = await params;
+  let rawSlug = 'terms-of-service';
+  try {
+    rawSlug = decodeURIComponent(String(slug || 'terms-of-service')).toLowerCase();
+  } catch {
+    rawSlug = String(slug || 'terms-of-service').toLowerCase();
+  }
+  const settings = await fetchProductPageSettings();
   const resolvedSlug = POLICY_ALIASES[rawSlug] || rawSlug;
   const policy = POLICIES_MAP[resolvedSlug];
 
@@ -175,7 +193,7 @@ export default function PolicyPage() {
           </h1>
           <p style={{ fontSize: '12.5px', color: '#6B5B5B', margin: '0 0 28px 0' }}>{policy.subtitle}</p>
           <div style={{ display: 'grid', gap: '16px' }}>
-            {policy.blocks.map((block, idx) => renderBlock(block, idx))}
+            {policy.blocks.map((block, idx) => renderBlock(block, idx, settings))}
           </div>
         </>
       ) : (

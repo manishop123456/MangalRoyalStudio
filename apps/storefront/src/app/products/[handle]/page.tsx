@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation';
 import { lookupPublicProduct, normaliseHandleParam } from '../../../lib/page-metadata';
 import { jsonLdScriptBody, productStructuredData } from '../../../lib/product-structured-data';
+import { fetchProductPageSettings } from '../../../lib/product-page-settings';
 import ProductDetailClient from './ProductDetailClient';
 
 /**
@@ -10,7 +11,10 @@ import ProductDetailClient from './ProductDetailClient';
  */
 export default async function ProductPage({ params }: { params: Promise<{ handle: string }> }) {
   const { handle } = await params;
-  const lookup = await lookupPublicProduct(normaliseHandleParam(handle));
+  const [lookup, settings] = await Promise.all([
+    lookupPublicProduct(normaliseHandleParam(handle)),
+    fetchProductPageSettings(),
+  ]);
   if (lookup.state === 'not_found') notFound();
   const product = lookup.state === 'found' ? lookup.product : null;
   return (
@@ -22,7 +26,7 @@ export default async function ProductPage({ params }: { params: Promise<{ handle
           dangerouslySetInnerHTML={{ __html: jsonLdScriptBody(productStructuredData(product)) }}
         />
       ) : null}
-      <ProductDetailClient initialProduct={product} />
+      <ProductDetailClient initialProduct={product} settings={settings} />
     </>
   );
 }

@@ -911,3 +911,228 @@ export function InvoiceSettingsModule({ apiBase, adminFetch, permissions, notify
     </div>
   );
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// Product page settings: dispatch line, exchange / buyback %, standard studio rates and the two display toggles.
+// None of these values change a price.
+// ---------------------------------------------------------------------------------------------------------------
+
+interface ProductPageForm {
+  dispatchTimeText: string;
+  exchangePercent: string;
+  buybackPercent: string;
+  showExchangeValue: boolean;
+  standardMakingChargePerGramInr: string;
+  standardDiamondRatePerCaratInr: string;
+  showStandardRateComparison: boolean;
+}
+
+const toForm = (s: any): ProductPageForm => ({
+  dispatchTimeText: String(s?.dispatchTimeText ?? ''),
+  exchangePercent: String(s?.exchangePercent ?? ''),
+  buybackPercent: String(s?.buybackPercent ?? ''),
+  showExchangeValue: Boolean(s?.showExchangeValue),
+  standardMakingChargePerGramInr: String(s?.standardMakingChargePerGramInr ?? ''),
+  standardDiamondRatePerCaratInr: String(s?.standardDiamondRatePerCaratInr ?? ''),
+  showStandardRateComparison: Boolean(s?.showStandardRateComparison),
+});
+
+export function ProductPageSettingsModule({ apiBase, adminFetch, permissions, notify }: CommonProps) {
+  const [form, setForm] = useState<ProductPageForm | null>(null);
+  const [meta, setMeta] = useState<{ updatedBy: string | null; updatedAt: string | null } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const canEdit = permissions.includes('SETTINGS_MANAGE');
+
+  const apply = (data: any) => {
+    setForm(toForm(data.settings));
+    setMeta({ updatedBy: data.settings?.updatedBy ?? null, updatedAt: data.settings?.updatedAt ?? null });
+  };
+
+  useEffect(() => {
+    adminFetch(`${apiBase}/api/admin/settings/product-page`).then(async (res) => {
+      const data = await readJson(res);
+      if (!res.ok) setError(errorText(data, 'Could not load product page settings.'));
+      else apply(data);
+    });
+  }, [adminFetch, apiBase]);
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    if (!form) return;
+    setBusy(true);
+    try {
+      const body = {
+        dispatchTimeText: form.dispatchTimeText.trim(),
+        exchangePercent: Number(form.exchangePercent),
+        buybackPercent: Number(form.buybackPercent),
+        showExchangeValue: form.showExchangeValue,
+        standardMakingChargePerGramInr: Number(form.standardMakingChargePerGramInr),
+        standardDiamondRatePerCaratInr: Number(form.standardDiamondRatePerCaratInr),
+        showStandardRateComparison: form.showStandardRateComparison,
+      };
+      const res = await adminFetch(`${apiBase}/api/admin/settings/product-page`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const data = await readJson(res);
+      if (!res.ok) {
+        const fields = data?.details?.fieldErrors;
+        throw new Error(
+          fields && typeof fields === 'object'
+            ? Object.entries(fields).map(([k, v]) => `${k}: ${(v as string[]).join(', ')}`).join('; ')
+            : errorText(data, 'Could not save.')
+        );
+      }
+      apply(data);
+      notify('Product page settings saved. The storefront picks them up within a minute.');
+      setError(null);
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const text = (key: keyof ProductPageForm, label: string, hint: string, inputMode?: 'numeric' | 'decimal') =>
+    form ? (
+      <div className="mrs-form-row">
+        <label className="mrs-label" htmlFor={`ppg-${key}`}>{label}</label>
+        <input
+          id={`ppg-${key}`}
+          className="mrs-input"
+          inputMode={inputMode}
+          value={form[key] as string}
+          readOnly={!canEdit}
+          onChange={(e) => setForm({ ...form, [key]: e.target.value })}
+        />
+        <div style={{ fontSize: 11.5, color: 'var(--mrs-muted)', marginTop: 2 }}>{hint}</div>
+      </div>
+    ) : null;
+
+  const toggle = (key: 'showExchangeValue' | 'showStandardRateComparison', label: string, hint: string) =>
+    form ? (
+      <div className="mrs-form-row" style={{ gridColumn: '1 / -1' }}>
+        <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontWeight: 600 }}>
+          <input
+            type="checkbox"
+            data-testid={`ppg-${key}`}
+            checked={form[key]}
+            disabled={!canEdit}
+            onChange={(e) => setForm({ ...form, [key]: e.target.checked })}
+          />
+          {label}: {form[key] ? 'ON' : 'OFF'}
+        </label>
+        <div style={{ fontSize: 11.5, color: 'var(--mrs-muted)', marginTop: 2 }}>{hint}</div>
+      </div>
+    ) : null;
+
+  return (
+    <div className="mrs-card" data-testid="product-page-settings-module">
+      <div className="mrs-card-header">
+        <div>
+          <h2 className="mrs-card-title">Product page settings</h2>
+          <p style={{ fontSize: 13, color: 'var(--mrs-muted)', marginTop: 4 }}>
+            What every priced product page says about dispatch, exchange / buyback and the standard studio rates.
+            Prices and checkout amounts are not affected. Stock per piece is set under Inventory Management.
+          </p>
+          {meta?.updatedAt ? (
+            <p style={{ fontSize: 12, color: 'var(--mrs-muted)', marginTop: 4 }}>
+              Last saved {when(meta.updatedAt)} by {meta.updatedBy}
+            </p>
+          ) : (
+            <p style={{ fontSize: 12, color: 'var(--mrs-muted)', marginTop: 4 }}>Showing defaults (never saved).</p>
+          )}
+        </div>
+      </div>
+      {error ? <p role="alert" style={{ color: 'var(--mrs-danger)' }}>{error}</p> : null}
+      {form ? (
+        <form onSubmit={save} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 14 }}>
+          {text('dispatchTimeText', 'Dispatch time', 'e.g. "Ships in 2–4 business days". Leave blank to show no dispatch line.')}
+          {text('exchangePercent', 'Lifetime exchange (%)', 'Of the piece\'s current gold + diamond value.', 'decimal')}
+          {text('buybackPercent', 'Buyback (%)', 'Of the piece\'s current gold + diamond value.', 'decimal')}
+          {text('standardMakingChargePerGramInr', 'Standard making charge (₹/g)', 'Shown struck through next to the actual making rate.', 'numeric')}
+          {text('standardDiamondRatePerCaratInr', 'Standard diamond rate (₹/ct)', 'Shown struck through next to the actual diamond rate.', 'numeric')}
+          {toggle(
+            'showStandardRateComparison',
+            'Show standard-rate comparison',
+            'ON: struck standard rates and "You save ₹X". OFF: a "Special online making charge" badge instead.'
+          )}
+          {toggle(
+            'showExchangeValue',
+            'Show today\'s exchange / buyback value in the price breakup',
+            'Keep OFF until the client confirms the basis: gold at today\'s rate × gold weight + diamonds at today\'s rate; no making, GST or coloured stones.'
+          )}
+          {canEdit ? (
+            <div style={{ gridColumn: '1 / -1' }}>
+              <button className="mrs-btn mrs-btn-gold" type="submit" disabled={busy}>Save product page settings</button>
+            </div>
+          ) : null}
+        </form>
+      ) : null}
+    </div>
+  );
+}
+
+/** Inventory table cell: shows the stock count and, with PRODUCTS_WRITE, lets the admin set it (audited). */
+export function StockQuantityCell({
+  apiBase,
+  adminFetch,
+  permissions,
+  notify,
+  sku,
+  quantity,
+  onSaved,
+}: CommonProps & { sku: string; quantity: number; onSaved: (qty: number) => void }) {
+  const [value, setValue] = useState(String(quantity ?? 0));
+  const [busy, setBusy] = useState(false);
+  useEffect(() => setValue(String(quantity ?? 0)), [quantity]);
+  const canEdit = permissions.includes('PRODUCTS_WRITE');
+  if (!canEdit) return <strong>{quantity} units</strong>;
+  const dirty = value !== String(quantity ?? 0);
+
+  async function save() {
+    const next = Number(value);
+    if (!Number.isInteger(next) || next < 0) {
+      notify('Stock must be a whole number, 0 or more.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await adminFetch(`${apiBase}/api/admin/inventory/adjust`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sku, setQuantity: next, expectedQuantity: quantity, reason: 'Stock set in admin inventory table' }),
+      });
+      const data = await readJson(res);
+      if (!res.ok) throw new Error(errorText(data, 'Could not save stock.'));
+      onSaved(Number(data.inventoryQuantity));
+      notify(`${sku}: stock ${data.previousQuantity} → ${data.inventoryQuantity}`);
+    } catch (err: any) {
+      notify(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+      <input
+        aria-label={`Stock for ${sku}`}
+        className="mrs-input"
+        style={{ width: 72, padding: '4px 8px' }}
+        inputMode="numeric"
+        value={value}
+        onChange={(e) => setValue(e.target.value.replace(/[^0-9]/g, ''))}
+      />
+      {dirty ? (
+        <button type="button" className="mrs-btn mrs-btn-gold" style={{ padding: '4px 10px' }} disabled={busy} onClick={save}>
+          Save
+        </button>
+      ) : (
+        <span style={{ fontSize: 12, color: 'var(--mrs-muted)' }}>{quantity > 0 ? 'in stock' : 'sold / none'}</span>
+      )}
+    </span>
+  );
+}

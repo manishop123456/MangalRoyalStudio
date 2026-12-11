@@ -13,7 +13,7 @@ export const BRAND_SUFFIX = 'Mangal Royal Studio';
 export const DEFAULT_OG_IMAGE_PATH =
   '/api/public/product-images/WOMEN_RINGS/SKUDRG00038/SKUDRG00038_p01_r1c1.png';
 
-function internalApiOrigin(): string {
+export function internalApiOrigin(): string {
   const raw =
     process.env.INTERNAL_API_ORIGIN ||
     (process.env.API_INTERNAL_URL ? process.env.API_INTERNAL_URL.replace(/\/api(\/v1)?\/?$/, '') : '') ||

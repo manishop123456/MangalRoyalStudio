@@ -347,6 +347,32 @@ describe('customer account and admin routes', () => {
     expect((await backend.listAuditLogs()).some((l) => l.action === 'INVOICE_SETTINGS_UPDATED')).toBe(true);
   });
 
+  it('product page settings: public defaults, validated owner-only save with audit', async () => {
+    const pub = await invokeApp(app, { method: 'GET', url: '/api/public/product-page-settings' });
+    expect(pub.status).toBe(200);
+    expect(pub.body.settings).toEqual({
+      dispatchTimeText: '',
+      exchangePercent: 100,
+      buybackPercent: 80,
+      showExchangeValue: false,
+      standardMakingChargePerGramInr: 8500,
+      standardDiamondRatePerCaratInr: 35000,
+      showStandardRateComparison: true,
+    });
+    const body = { ...pub.body.settings, dispatchTimeText: 'Ships in 2–4 business days', buybackPercent: 75 };
+    expect((await invokeApp(app, { method: 'PUT', url: '/api/admin/settings/product-page', headers: as(manager()), body })).status).toBe(403);
+    expect((await invokeApp(app, { method: 'PUT', url: '/api/admin/settings/product-page', body })).status).toBe(401);
+    const bad = await invokeApp(app, { method: 'PUT', url: '/api/admin/settings/product-page', headers: as(owner()), body: { ...body, exchangePercent: 120 } });
+    expect(bad.status).toBe(400);
+    const saved = await invokeApp(app, { method: 'PUT', url: '/api/admin/settings/product-page', headers: as(owner()), body });
+    expect(saved.status).toBe(200);
+    expect(saved.body.settings).toMatchObject({ dispatchTimeText: 'Ships in 2–4 business days', buybackPercent: 75 });
+    const after = await invokeApp(app, { method: 'GET', url: '/api/public/product-page-settings' });
+    expect(after.body.settings.buybackPercent).toBe(75);
+    expect(after.body.settings.updatedBy).toBeUndefined();
+    expect((await backend.listAuditLogs()).some((l) => l.action === 'PRODUCT_PAGE_SETTINGS_UPDATED')).toBe(true);
+  });
+
   it('order status: paid-first, forward-only, Shipped needs tracking and emails customer + store', async () => {
     const pending = await backend.createOrderWithInventoryReservation({
       orderNumber: `ACCT-ORD-${Date.now()}`,
