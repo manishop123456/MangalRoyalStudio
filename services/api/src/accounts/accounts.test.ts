@@ -273,6 +273,25 @@ describe('customer account and admin routes', () => {
     expect(removed.body.skus).toEqual([]);
   });
 
+  it('admin customer view: wishlist, sign-up method, PAN masked; list carries method and no reset-token fields', async () => {
+    const c = await newCustomer('adminview');
+    const product = dbStore.getState().products[0]!;
+    await invokeApp(app, { method: 'POST', url: '/api/account/wishlist', headers: as(c.token), body: { add: [product.handle] } });
+    const view = await invokeApp(app, { method: 'GET', url: `/api/admin/customers/${c.id}/profile`, headers: as(owner()) });
+    expect(view.status).toBe(200);
+    expect(view.body.customer.signUpMethod).toBe('Email & password');
+    expect(view.body.wishlist).toEqual([expect.objectContaining({ handle: product.handle, sku: product.sku, title: product.title })]);
+    const list = await invokeApp(app, { method: 'GET', url: `/api/admin/customers?search=${encodeURIComponent(c.email)}`, headers: as(owner()) });
+    const row = list.body.customers.find((x: { id: string }) => x.id === c.id);
+    expect(row.signUpMethod).toBe('Email & password');
+    expect(row).not.toHaveProperty('passwordHash');
+    expect(row).not.toHaveProperty('passwordResetTokenHash');
+    const refunds = await invokeApp(app, { method: 'GET', url: '/api/admin/refunds', headers: as(owner()) });
+    expect(refunds.status).toBe(200);
+    expect(Array.isArray(refunds.body.refunds)).toBe(true);
+    expect((await invokeApp(app, { method: 'GET', url: '/api/admin/refunds' })).status).toBe(401);
+  });
+
   it('deletion request: password-confirmed, idempotent, admin completes by anonymising', async () => {
     const c = await newCustomer('del');
     expect((await invokeApp(app, { method: 'POST', url: '/api/account/deletion-request', headers: as(c.token), body: { password: 'wrong' } })).status).toBe(401);
@@ -345,6 +364,32 @@ describe('customer account and admin routes', () => {
     const after = await invokeApp(app, { method: 'GET', url: `/api/orders/${order.id}/invoice`, headers: as(owner()) });
     expect(after.body.seller.gstin).toBe(gstin);
     expect((await backend.listAuditLogs()).some((l) => l.action === 'INVOICE_SETTINGS_UPDATED')).toBe(true);
+  });
+
+  it('product page settings: public defaults, validated owner-only save with audit', async () => {
+    const pub = await invokeApp(app, { method: 'GET', url: '/api/public/product-page-settings' });
+    expect(pub.status).toBe(200);
+    expect(pub.body.settings).toEqual({
+      dispatchTimeText: '',
+      exchangePercent: 100,
+      buybackPercent: 80,
+      showExchangeValue: false,
+      standardMakingChargePerGramInr: 8500,
+      standardDiamondRatePerCaratInr: 35000,
+      showStandardRateComparison: true,
+    });
+    const body = { ...pub.body.settings, dispatchTimeText: 'Ships in 2–4 business days', buybackPercent: 75 };
+    expect((await invokeApp(app, { method: 'PUT', url: '/api/admin/settings/product-page', headers: as(manager()), body })).status).toBe(403);
+    expect((await invokeApp(app, { method: 'PUT', url: '/api/admin/settings/product-page', body })).status).toBe(401);
+    const bad = await invokeApp(app, { method: 'PUT', url: '/api/admin/settings/product-page', headers: as(owner()), body: { ...body, exchangePercent: 120 } });
+    expect(bad.status).toBe(400);
+    const saved = await invokeApp(app, { method: 'PUT', url: '/api/admin/settings/product-page', headers: as(owner()), body });
+    expect(saved.status).toBe(200);
+    expect(saved.body.settings).toMatchObject({ dispatchTimeText: 'Ships in 2–4 business days', buybackPercent: 75 });
+    const after = await invokeApp(app, { method: 'GET', url: '/api/public/product-page-settings' });
+    expect(after.body.settings.buybackPercent).toBe(75);
+    expect(after.body.settings.updatedBy).toBeUndefined();
+    expect((await backend.listAuditLogs()).some((l) => l.action === 'PRODUCT_PAGE_SETTINGS_UPDATED')).toBe(true);
   });
 
   it('order status: paid-first, forward-only, Shipped needs tracking and emails customer + store', async () => {

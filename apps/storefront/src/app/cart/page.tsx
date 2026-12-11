@@ -18,6 +18,7 @@ export default function CartPage() {
     discountCode,
     discountPercent,
     applyDiscountCode,
+    canPurchase,
   } = useStorefront();
 
   const [couponInput, setCouponInput] = useState(discountCode || '');
@@ -251,7 +252,7 @@ export default function CartPage() {
               </div>
             </div>
 
-            {CHECKOUT_ENABLED ? (
+            {canPurchase ? (
               <Link
                 href="/checkout"
                 style={{

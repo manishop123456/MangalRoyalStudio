@@ -16,6 +16,7 @@ import { SafeImage } from './SafeImage';
 import { productImageSources } from '../lib/product-image-sources';
 import { CHECKOUT_ENABLED } from '../lib/commerce-mode';
 import { enquiryHref } from '../lib/site-links';
+import { stockState } from '../lib/stock';
 import { HeartIcon } from './chrome/icons';
 
 const CARD_SIZES = '(min-width: 1440px) 320px, (min-width: 1024px) 25vw, (min-width: 768px) 33vw, 50vw';
@@ -26,7 +27,7 @@ const CARD_SIZES = '(min-width: 1440px) 320px, (min-width: 1024px) 25vw, (min-wi
  */
 export function ProductCard({ product, priority = false }: { product: JewelleryProductSpec; priority?: boolean }) {
   const router = useRouter();
-  const { addToCart, wishlistHandles, toggleWishlist } = useStorefront();
+  const { addToCart, wishlistHandles, toggleWishlist, canPurchase } = useStorefront();
   const isWished = wishlistHandles.includes(product.handle);
 
   const rawMainImg = resolveProductImageUrl(product.imageUrl, API_ORIGIN) || PRODUCT_IMAGE_PLACEHOLDER;
@@ -38,7 +39,9 @@ export function ProductCard({ product, priority = false }: { product: JewelleryP
   const altSources = altImg && rawAltImg ? productImageSources(rawAltImg, CARD_SIZES) : {};
 
   const isPriceOnRequest = Boolean(product.priceOnRequest || product.priceBreakup?.priceOnRequest);
-  const canBuyOnline = CHECKOUT_ENABLED && !isPriceOnRequest;
+  const stock = stockState(product);
+  // Only priced pieces that are in stock, and only for buyers allowed to purchase (public checkout or a tester).
+  const canBuyOnline = canPurchase && !isPriceOnRequest && stock === 'in_stock';
   // Prices show for every piece that has one, in enquiry mode too; only the buy actions depend on checkout.
   const displayPrice = isPriceOnRequest ? 'Price on request' : formatProductPrice(product);
   const effectiveNumericPrice = Number(
@@ -78,6 +81,9 @@ export function ProductCard({ product, priority = false }: { product: JewelleryP
           )}
         </Link>
         {product.isFeaturedBestseller && <span className="pc__label">Best Seller</span>}
+        {stock === 'in_stock' && <span className="pc__stock" data-testid="card-ready-to-ship">Ready to ship</span>}
+        {stock === 'reserved' && <span className="pc__stock pc__stock--sold" data-testid="card-reserved">Reserved</span>}
+        {stock === 'sold' && <span className="pc__stock pc__stock--sold" data-testid="card-sold">Sold</span>}
         <button
           type="button"
           className={`pc__wish ${isWished ? 'is-active' : ''}`}

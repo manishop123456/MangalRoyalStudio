@@ -525,6 +525,15 @@ model Customer {
   /// PAN, AES-256-GCM encrypted with PII_ENCRYPTION_KEY; only the last 4 characters are ever shown.
   panCiphertext               String?
   panLast4                    String?
+  /// Google account id (OpenID "sub"); set on Google sign-up or when a same-email account is linked.
+  googleSubject               String?           @unique
+  googleLinkedAt              DateTime?
+  /// Signed up with email + password while email verification was not configured. Such accounts keep signing in
+  /// after email is switched on (grandfathered), but are NOT treated as email-proven (Google linking still drops
+  /// their password).
+  emailGrandfatheredAt        DateTime?
+  /// How the account was created: EMAIL or GOOGLE (null = older rows; derived from passwordHash).
+  signUpMethod                String?
   deletionRequests            AccountDeletionRequest[]
   totalOrdersCount            Int               @default(0)
   totalSpentInr               Decimal           @default(0) @db.Decimal(14, 2)

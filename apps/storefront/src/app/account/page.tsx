@@ -226,7 +226,10 @@ export default function CustomerAccountPage() {
               {order.lineItems.map((item, index) => <div key={`${item.sku}-${index}`} style={{ fontSize: '14px', fontWeight: 500 }}>{item.title} ({item.metalPurity}) × {item.quantity}</div>)}
               <div style={{ fontSize: '12px', color: '#6B5B5B', margin: '8px 0 12px' }}>{new Date(order.placedAt).toLocaleDateString('en-IN', { dateStyle: 'medium' })} • {formatInr(order.totalPriceInr)}{order.trackingNumber ? <> • Tracking: <strong>{order.trackingNumber}</strong>{order.carrier ? ` (${order.carrier})` : ''}</> : null}</div>
               <Link href={`/pages/order-tracking?orderNumber=${encodeURIComponent(order.orderNumber)}`} style={{ fontSize: '12px', color: 'var(--mrs-burgundy)', textDecoration: 'underline' }}>Track Shipment</Link>
-              <button type="button" disabled={busyOrderId === order.id} onClick={() => loadInvoice(order.id)} style={{ marginLeft: 16, fontSize: '12px', color: 'var(--mrs-burgundy)', background: 'none', border: 'none', textDecoration: 'underline', cursor: 'pointer' }}>{busyOrderId === order.id ? 'Working…' : 'View Invoice'}</button>
+              {/* The tax invoice exists only once payment is confirmed. */}
+              {['PAID', 'PARTIALLY_REFUNDED', 'REFUNDED'].includes(order.financialStatus) ? (
+                <button type="button" disabled={busyOrderId === order.id} onClick={() => loadInvoice(order.id)} style={{ marginLeft: 16, fontSize: '12px', color: 'var(--mrs-burgundy)', background: 'none', border: 'none', textDecoration: 'underline', cursor: 'pointer' }}>{busyOrderId === order.id ? 'Working…' : 'View Invoice'}</button>
+              ) : null}
               {(order.status ?? '') === 'Pending payment' ? (
                 <button type="button" disabled={busyOrderId === order.id} onClick={() => cancelOrder(order)} style={{ marginLeft: 16, fontSize: '12px', color: 'var(--mrs-error)', background: 'none', border: 'none', textDecoration: 'underline', cursor: 'pointer' }}>Cancel Order</button>
               ) : null}

@@ -1,6 +1,14 @@
 import crypto from 'node:crypto';
 import type { PrismaClient } from '@prisma/client';
 import type { DataStore } from '../store/data-store.js';
+import {
+  DEFAULT_PRODUCT_PAGE_SETTINGS,
+  PRODUCT_PAGE_SETTINGS_KEY,
+  readProductPageSettings,
+  type ProductPageSettings,
+} from '@mrs/shared';
+
+export type ProductPageSettingsView = ProductPageSettings & { updatedBy: string | null; updatedAt: string | null };
 
 /**
  * Persistence for customer-account features and their admin views: password reset, profile, PAN, saved
@@ -94,6 +102,20 @@ export interface AccountStore {
   completePasswordChange(customerId: string, passwordHash: string, at: Date): Promise<void>;
   updateProfile(customerId: string, profile: { firstName: string; lastName: string; phone: string | null }): Promise<void>;
   setPan(customerId: string, ciphertext: string | null, last4: string | null): Promise<void>;
+  /** Encrypted PAN on the customer profile (never decrypted here), or null. */
+  getPan(customerId: string): Promise<{ ciphertext: string; last4: string } | null>;
+
+  /** Customer id linked to this Google account id (OpenID "sub"), or null. */
+  findCustomerIdByGoogleSubject(googleSubject: string): Promise<string | null>;
+  /**
+   * Links a Google account. markEmailVerified: Google confirmed the address. discardPassword: the account's
+   * password was set before the address was ever verified, so it is removed and older sessions end (stops
+   * someone who pre-registered the address from keeping access once the real owner signs in with Google).
+   */
+  linkGoogle(customerId: string, googleSubject: string, opts: { at: Date; markEmailVerified: boolean; discardPassword: boolean; signUpMethod?: 'EMAIL' | 'GOOGLE' }): Promise<void>;
+  setSignUpMethod(customerId: string, method: 'EMAIL' | 'GOOGLE'): Promise<void>;
+  /** Marks an email sign-up made while email verification was off (see Customer.emailGrandfatheredAt). */
+  markEmailGrandfathered(customerId: string, at: Date): Promise<void>;
 
   listAddresses(customerId: string): Promise<AddressView[]>;
   addAddress(customerId: string, input: AddressInput): Promise<AddressView>;
@@ -133,6 +155,10 @@ export interface AccountStore {
 
   getInvoiceSettings(): Promise<InvoiceSettings>;
   saveInvoiceSettings(settings: Omit<InvoiceSettings, 'updatedBy' | 'updatedAt'>, actorEmail: string): Promise<InvoiceSettings>;
+
+  /** Product-page settings (stock dispatch line, exchange/buyback %, standard rates). Defaults until saved. */
+  getProductPageSettings(): Promise<ProductPageSettingsView>;
+  saveProductPageSettings(settings: ProductPageSettings, actorEmail: string): Promise<ProductPageSettingsView>;
 }
 
 const normEmail = (email: string) => email.trim().toLowerCase();
@@ -174,6 +200,39 @@ export class PostgresAccountStore implements AccountStore {
 
   async setPan(customerId: string, ciphertext: string | null, last4: string | null) {
     await this.prisma.customer.update({ where: { id: customerId }, data: { panCiphertext: ciphertext, panLast4: last4 } });
+  }
+
+  async getPan(customerId: string) {
+    const r = await this.prisma.customer.findUnique({ where: { id: customerId }, select: { panCiphertext: true, panLast4: true } });
+    return r?.panCiphertext && r.panLast4 ? { ciphertext: r.panCiphertext, last4: r.panLast4 } : null;
+  }
+
+  async findCustomerIdByGoogleSubject(googleSubject: string) {
+    const r = await this.prisma.customer.findUnique({ where: { googleSubject }, select: { id: true } });
+    return r?.id ?? null;
+  }
+
+  async linkGoogle(customerId: string, googleSubject: string, opts: { at: Date; markEmailVerified: boolean; discardPassword: boolean; signUpMethod?: 'EMAIL' | 'GOOGLE' }) {
+    await this.prisma.customer.update({
+      where: { id: customerId },
+      data: {
+        googleSubject,
+        googleLinkedAt: opts.at,
+        ...(opts.signUpMethod ? { signUpMethod: opts.signUpMethod } : {}),
+        ...(opts.markEmailVerified ? { emailVerified: true, emailVerifiedAt: opts.at } : {}),
+        ...(opts.discardPassword
+          ? { passwordHash: null, passwordChangedAt: opts.at, passwordResetTokenHash: null, passwordResetExpiresAt: null }
+          : {}),
+      },
+    });
+  }
+
+  async setSignUpMethod(customerId: string, method: 'EMAIL' | 'GOOGLE') {
+    await this.prisma.customer.update({ where: { id: customerId }, data: { signUpMethod: method } });
+  }
+
+  async markEmailGrandfathered(customerId: string, at: Date) {
+    await this.prisma.customer.update({ where: { id: customerId }, data: { emailGrandfatheredAt: at } });
   }
 
   private toAddress(a: {
@@ -383,6 +442,8 @@ export class PostgresAccountStore implements AccountStore {
           passwordChangedAt: new Date(),
           panCiphertext: null,
           panLast4: null,
+          googleSubject: null,
+          googleLinkedAt: null,
           tags: [],
         },
       });
@@ -479,6 +540,25 @@ export class PostgresAccountStore implements AccountStore {
     });
     return this.getInvoiceSettings();
   }
+
+  async getProductPageSettings(): Promise<ProductPageSettingsView> {
+    const row = await this.prisma.storeSetting.findUnique({ where: { key: PRODUCT_PAGE_SETTINGS_KEY } });
+    return {
+      ...readProductPageSettings(row?.valueJson),
+      updatedBy: row?.updatedBy ?? null,
+      updatedAt: row?.updatedAt?.toISOString() ?? null,
+    };
+  }
+
+  async saveProductPageSettings(settings: ProductPageSettings, actorEmail: string) {
+    const valueJson = { ...settings };
+    await this.prisma.storeSetting.upsert({
+      where: { key: PRODUCT_PAGE_SETTINGS_KEY },
+      update: { valueJson, updatedBy: actorEmail },
+      create: { key: PRODUCT_PAGE_SETTINGS_KEY, valueJson, updatedBy: actorEmail },
+    });
+    return this.getProductPageSettings();
+  }
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -494,6 +574,7 @@ export class MemoryAccountStore implements AccountStore {
   private events: OrderEventView[] = [];
   private tracking = new Map<string, { trackingNumber: string | null; carrier: string | null }>();
   private invoice: InvoiceSettings = { ...DEFAULT_INVOICE_SETTINGS };
+  private productPage: ProductPageSettingsView = { ...DEFAULT_PRODUCT_PAGE_SETTINGS, updatedBy: null, updatedAt: null };
 
   constructor(private readonly store: DataStore) {}
 
@@ -546,6 +627,43 @@ export class MemoryAccountStore implements AccountStore {
     const c = this.customer(customerId);
     c.panCiphertext = ciphertext || undefined;
     c.panLast4 = last4 || undefined;
+    this.persist();
+  }
+
+  async getPan(customerId: string) {
+    const c = this.customer(customerId);
+    return c.panCiphertext && c.panLast4 ? { ciphertext: c.panCiphertext, last4: c.panLast4 } : null;
+  }
+
+  async findCustomerIdByGoogleSubject(googleSubject: string) {
+    return this.store.getState().customers.find((x) => x.googleSubject === googleSubject)?.id ?? null;
+  }
+
+  async linkGoogle(customerId: string, googleSubject: string, opts: { at: Date; markEmailVerified: boolean; discardPassword: boolean; signUpMethod?: 'EMAIL' | 'GOOGLE' }) {
+    const c = this.customer(customerId);
+    c.googleSubject = googleSubject;
+    c.googleLinkedAt = opts.at.toISOString();
+    if (opts.signUpMethod) c.signUpMethod = opts.signUpMethod;
+    if (opts.markEmailVerified) {
+      c.emailVerified = true;
+      c.emailVerifiedAt = opts.at.toISOString();
+    }
+    if (opts.discardPassword) {
+      c.passwordHash = undefined;
+      c.passwordChangedAt = opts.at.toISOString();
+      c.passwordResetTokenHash = undefined;
+      c.passwordResetExpiresAt = undefined;
+    }
+    this.persist();
+  }
+
+  async setSignUpMethod(customerId: string, method: 'EMAIL' | 'GOOGLE') {
+    this.customer(customerId).signUpMethod = method;
+    this.persist();
+  }
+
+  async markEmailGrandfathered(customerId: string, at: Date) {
+    this.customer(customerId).emailGrandfatheredAt = at.toISOString();
     this.persist();
   }
 
@@ -647,6 +765,8 @@ export class MemoryAccountStore implements AccountStore {
       passwordChangedAt: new Date().toISOString(),
       panCiphertext: undefined,
       panLast4: undefined,
+      googleSubject: undefined,
+      googleLinkedAt: undefined,
       tags: [],
       addresses: [],
     });
@@ -705,5 +825,14 @@ export class MemoryAccountStore implements AccountStore {
   async saveInvoiceSettings(settings: Omit<InvoiceSettings, 'updatedBy' | 'updatedAt'>, actorEmail: string) {
     this.invoice = { ...settings, updatedBy: actorEmail, updatedAt: new Date().toISOString() };
     return { ...this.invoice };
+  }
+
+  async getProductPageSettings() {
+    return { ...this.productPage };
+  }
+
+  async saveProductPageSettings(settings: ProductPageSettings, actorEmail: string) {
+    this.productPage = { ...settings, updatedBy: actorEmail, updatedAt: new Date().toISOString() };
+    return { ...this.productPage };
   }
 }

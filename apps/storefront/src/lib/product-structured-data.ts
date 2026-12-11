@@ -1,13 +1,15 @@
 import type { JewelleryProductSpec } from '@mrs/shared';
 import { absoluteUrl, BRAND_SUFFIX } from './page-metadata';
 import { getSiteUrl } from './site-url';
+import { stockState } from './stock';
 
 /**
  * schema.org Product JSON-LD for a product page (Google product snippets / merchant listings).
  *
- * Price rule: an Offer (price, INR, MadeToOrder) is emitted ONLY when the server says the product is priced
+ * Price rule: an Offer (price, INR, InStock / OutOfStock) is emitted ONLY when the server says the product is priced
  * (priceOnRequest === false) and returns a positive calculated price. Price-on-request products carry no
- * offers and no price of any kind, so no amount is ever published for them.
+ * offers and no price of any kind, so no amount is ever published for them. Availability follows ready stock:
+ * InStock while the one tagged piece is in stock, OutOfStock once it is sold.
  */
 export function productStructuredData(product: JewelleryProductSpec): Record<string, unknown> {
   const url = `${getSiteUrl()}/products/${product.handle}`;
@@ -33,7 +35,12 @@ export function productStructuredData(product: JewelleryProductSpec): Record<str
       url,
       price,
       priceCurrency: 'INR',
-      availability: 'https://schema.org/MadeToOrder',
+      availability:
+        stockState(product) === 'sold'
+          ? 'https://schema.org/OutOfStock'
+          : stockState(product) === 'reserved'
+            ? 'https://schema.org/LimitedAvailability'
+            : 'https://schema.org/InStock',
       itemCondition: 'https://schema.org/NewCondition',
     };
   }

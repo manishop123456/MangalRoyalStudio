@@ -6,7 +6,14 @@ export type PolicyBlock =
   | { type: 'list'; items: string[] }
   | { type: 'table'; headers: string[]; rows: string[][] }
   | { type: 'ownerConfirm'; text: string }
-  | { type: 'callout'; title: string; text: string };
+  | { type: 'callout'; title: string; text: string }
+  /** Lifetime exchange / buyback terms; the two percentages come from the admin product-page settings. */
+  | { type: 'exchangeBuyback'; heading?: string };
+
+/** The exchange / buyback policy sentence, with the admin percentages. */
+export function exchangeBuybackText(exchangePercent: number, buybackPercent: number): string {
+  return `Lifetime exchange at ${exchangePercent}% and buyback at ${buybackPercent}% of the piece's current value: gold at that day's rate for its karat and gold weight, plus diamonds at that day's diamond rate. Making charges, GST and coloured stones are not included. Original invoice and certificate required; subject to quality check.`;
+}
 
 export interface PolicyDocument {
   slug: string;
@@ -203,6 +210,7 @@ export const POLICIES_MAP: Record<string, PolicyDocument> = {
         type: 'paragraph',
         text: `Write to ${B.supportEmail} or call ${B.supportPhone} (${B.supportHours}) with your order number, delivery date, reason, and clear photographs (and an unboxing video where available). Please do not send items before receiving return approval and instructions. We review requests within 2 business days and inspect returned items within 3 business days of receipt.`,
       },
+      { type: 'exchangeBuyback', heading: '5. Lifetime Exchange & Buyback' },
     ],
   },
 
@@ -334,15 +342,8 @@ export const POLICIES_MAP: Record<string, PolicyDocument> = {
         type: 'ownerConfirm',
         text: '[Owner to confirm]: Whether free cleaning and polishing is offered for jewellery purchased from us.',
       },
-      { type: 'heading', text: '3. Lifetime Exchange & Buyback' },
-      {
-        type: 'ownerConfirm',
-        text: '[Owner to confirm]: Whether Lifetime Exchange and Buyback are offered on Mangal Royal Studio products, and confirm applicable valuation/deduction terms before enabling.',
-      },
-      {
-        type: 'paragraph',
-        text: 'Where exchange or buyback is offered, valuation is based on net metal weight and purity verified at the time of exchange/buyback at prevailing metal rates, plus stone/diamond valuation per certificate and condition, with any deductions disclosed in writing before you decide. Always retain your original tax invoice, hallmark/HUID details, and certificates.',
-      },
+      // Confirmed by the owner 2026-12-11 (was an "[Owner to confirm]" block): same terms as the Returns page.
+      { type: 'exchangeBuyback', heading: '3. Lifetime Exchange & Buyback' },
     ],
   },
 

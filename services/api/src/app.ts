@@ -59,7 +59,9 @@ import {
   INDIAN_MOBILE_ERROR,
   normalizeIndianMobile,
   validatePreferredDate,
+  PAN_REQUIRED_FROM_INR,
 } from '@mrs/shared';
+import { encryptPii, isPiiEncryptionConfigured, isValidPan, maskPan, normalisePan } from './services/pii-crypto.js';
 import type { PrismaClient } from '@prisma/client';
 import {
   dbStore as defaultDataStore,
@@ -67,6 +69,7 @@ import {
   verifyPassword,
   type PricingRunRecord,
   type DataStore,
+  type CustomerRecord,
 } from './store/data-store.js';
 import { getPrismaClient } from './db/prisma.js';
 import { resolveDataBackendMode } from './db/backend.js';
@@ -77,6 +80,7 @@ import {
 } from './db/runtime-backend.js';
 import {
   createRateLimiter,
+  customerMaySignIn,
   getJwtSecret,
   getOperationalReadiness,
   isKnownRole,
@@ -96,6 +100,7 @@ import {
 } from './middleware/auth.js';
 import { MemoryAccountStore, PostgresAccountStore, type AccountStore } from './accounts/account-store.js';
 import { registerAccountRoutes } from './accounts/account-routes.js';
+import { registerGoogleRoutes } from './accounts/google-routes.js';
 import { invoiceSettingsGaps, printedGstin } from './accounts/invoice-settings.js';
 import {
   formatImportErrorsCsv,
@@ -117,6 +122,7 @@ import {
 import {
   buildRazorpayReceipt,
   createRazorpayOrder,
+  createRazorpayRefund,
   fetchRazorpayOrder,
   fetchRazorpayPayment,
   getRazorpayCredentials,
@@ -258,6 +264,54 @@ export function withoutForeignImages<T extends JewelleryProductSpec>(product: T,
  * engine diagnostics are removed. The public price field always equals the authoritative server result, so a
  * stale stored price can never reach the storefront for a Price-on-request product.
  */
+/**
+ * How the customer record came to exist. Only email + password registration exists today (there is no Google /
+ * social sign-in in this codebase); a record without a password was created by a guest checkout.
+ */
+/** Compact, immutable copy of a price breakup for an order line (rates, weights and amounts as charged). */
+export function orderLineBreakupSnapshot(
+  b: PriceCalculationBreakdown,
+  chargedUnitPriceInr: number
+): Record<string, string | number | boolean> {
+  return {
+    chargedUnitPriceInr: chargedUnitPriceInr.toFixed(2),
+    matchesChargedPrice: Math.abs(Number(b.finalProposedPriceInr) - chargedUnitPriceInr) < 0.01,
+    formulaVersion: b.formulaVersion,
+    metalPurity: b.metalPurity,
+    goldWeightGrams: b.computedNetMetalWeightGrams,
+    grossWeightGrams: b.grossWeightGrams,
+    metalRatePerGramInr: b.metalRatePerGramInr,
+    goldValueInr: b.payableMetalValueInr,
+    makingChargeRateInr: b.makingChargeRateInput,
+    makingChargeValueInr: b.makingChargeValueInr,
+    diamondCarats: b.totalDiamondCarats,
+    diamondRatePerCaratInr: b.diamondComponents[0]?.appliedRatePerCaratInr ?? '0',
+    diamondValueInr: b.totalDiamondValueInr,
+    gstRatePercent: b.gstRatePercent,
+    gstAmountInr: b.gstAmountInr,
+    totalInr: b.finalProposedPriceInr,
+    calculatedAt: b.calculatedAt,
+  };
+}
+
+export type SignUpMethodLabel = 'Google' | 'Email & password' | 'Email & password + Google' | 'Guest checkout';
+export function customerSignUpMethod(c: {
+  passwordHash?: string | null;
+  googleSubject?: string | null;
+  signUpMethod?: string | null;
+}): SignUpMethodLabel {
+  if (c.signUpMethod === 'GOOGLE') return 'Google';
+  if (c.passwordHash && c.googleSubject) return 'Email & password + Google';
+  if (c.passwordHash) return 'Email & password';
+  if (c.googleSubject) return 'Google';
+  return 'Guest checkout';
+}
+
+/** "Reserved" (held by an unpaid checkout) vs "Sold": only meaningful once the stock count is 0. */
+export function withStockHold<T extends JewelleryProductSpec>(product: T, reservedSkus: Set<string>): T {
+  return { ...product, stockReserved: product.inventoryQuantity <= 0 && reservedSkus.has(product.sku) };
+}
+
 export function toPublicProduct(enriched: JewelleryProductSpec): JewelleryProductSpec {
   const {
     makingChargeValue: _mcv,
@@ -353,6 +407,42 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
   const app = express();
   app.locals.authLookup = backend.authLookup;
   const checkoutSkusInFlight = new Set<string>();
+  const refundsInFlight = new Set<string>();
+
+  /**
+   * A checkout reserves the piece (stock 1 -> 0) when the order is created, so nobody else can buy it while the
+   * buyer pays. If payment is not completed within 30 minutes the order is cancelled and the piece released,
+   * unless Razorpay says the order was paid (or cannot be asked, in which case the reservation is kept).
+   */
+  const STALE_PENDING_MS = 30 * 60_000;
+  /** onlySkus: lower-case SKUs/handles a checkout wants (checked at once); omitted = every pending order. */
+  const releaseStalePendingOrders = async (onlySkus?: Set<string>): Promise<number> => {
+    let released = 0;
+    for (const o of await backend.listOrders()) {
+      if (o.financialStatus !== 'PENDING' || o.fulfillmentStatus === 'CANCELLED') continue;
+      if (Date.now() - Date.parse(o.placedAt) < STALE_PENDING_MS) continue;
+      if (onlySkus && !o.lineItems.some((li) => onlySkus.has(li.sku.toLowerCase()))) continue;
+      if (o.razorpayOrderId) {
+        try {
+          const remote = await fetchRazorpayOrder(o.razorpayOrderId);
+          if (remote.status === 'paid' || (remote.amount_paid ?? 0) > 0) continue;
+        } catch (err) {
+          console.warn(`[checkout] Kept reservation for ${o.orderNumber}: Razorpay order status unavailable (${redactRazorpayError(err)}).`);
+          continue;
+        }
+      }
+      try {
+        await backend.cancelOrderWithRestock(o.id, 'system@mangalroyalstudio.com', 'Payment not completed within 30 minutes', 'SYSTEM');
+        released += 1;
+      } catch (err) {
+        console.warn(`[checkout] Could not release ${o.orderNumber}: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+    return released;
+  };
+  if (process.env.NODE_ENV !== 'test' && !process.env.VITEST) {
+    setInterval(() => void releaseStalePendingOrders().catch(() => undefined), 5 * 60_000).unref();
+  }
   const paymentOrdersInFlight = new Set<string>();
 
   const persistenceUnavailable = (res: Response, message = 'Unable to save this change. Please retry.') => {
@@ -1418,10 +1508,13 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
       const orderEmailParts = (order.customerEmail || '').split('@');
       const orderLocal = orderEmailParts[0];
       const orderDomain = orderEmailParts[1];
+      const { buyerPanCiphertext: _panCipher, ...orderView } = order;
+      void _panCipher;
       const safeOrder = canViewPii
-        ? order
+        ? { ...orderView, buyerPan: maskPan(order.buyerPanLast4) }
         : {
-            ...order,
+            ...orderView,
+            buyerPan: order.buyerPanLast4 ? 'on file' : null,
             customerName: 'Customer',
             customerEmail:
               orderLocal && orderDomain ? `${orderLocal.slice(0, 1)}•••@${orderDomain}` : '••••',
@@ -1535,9 +1628,13 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
           emailVerificationTokenHash: _emailVerificationTokenHash,
           emailVerificationExpiresAt: _emailVerificationExpiresAt,
           emailVerificationLastSentAt: _emailVerificationLastSentAt,
+          passwordResetTokenHash: _passwordResetTokenHash,
+          passwordResetExpiresAt: _passwordResetExpiresAt,
+          passwordResetLastSentAt: _passwordResetLastSentAt,
           addresses: _addresses,
-          ...safeCustomer
+          ...rest
         } = customer;
+        const safeCustomer = { ...rest, signUpMethod: customerSignUpMethod(customer) };
         if (canViewSensitiveCustomerData) return safeCustomer;
 
         const [localPart, domain] = customer.email.split('@');
@@ -2764,6 +2861,7 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
         payload?: {
           payment?: { entity?: Record<string, unknown> };
           order?: { entity?: Record<string, unknown> };
+          refund?: { entity?: Record<string, unknown> };
         };
       };
       const eventType = typeof body.event === 'string' ? body.event.slice(0, 64) : 'unknown';
@@ -2893,6 +2991,44 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
         } else {
           outcome = 'already_reconciled';
         }
+      } else if (eventType === 'refund.processed' || eventType === 'refund.failed') {
+        const entity = body.payload?.refund?.entity ?? {};
+        const refundId = typeof entity.id === 'string' ? entity.id : '';
+        const paymentId = typeof entity.payment_id === 'string' ? entity.payment_id : '';
+        const settleTo = eventType === 'refund.processed' ? 'PROCESSED' : 'FAILED';
+        const settled = refundId
+          ? await backend.settleRefund({ providerRefundId: refundId, status: settleTo, actorEmail: 'webhook@razorpay.com' })
+          : null;
+        if (settled) {
+          outcome = settled.changed ? `refund_${settleTo.toLowerCase()}` : 'refund_already_settled';
+        } else if (refundId && settleTo === 'PROCESSED') {
+          // A refund made outside admin (for example in the Razorpay dashboard): record it against the order.
+          const payment = (await backend.listPayments()).find((p) => p.providerPaymentId === paymentId);
+          const amountInr = typeof entity.amount === 'number' ? entity.amount / 100 : Number.NaN;
+          if (!payment || !Number.isFinite(amountInr) || entity.currency !== 'INR') {
+            outcome = 'ignored_mismatch';
+            eventStatus = 'IGNORED_MISMATCH';
+          } else {
+            try {
+              await backend.createRefund({
+                orderId: payment.orderId,
+                amountInr,
+                reason: 'Refund made in the Razorpay dashboard',
+                initiatedByEmail: 'webhook@razorpay.com',
+                initiatedByRole: 'SYSTEM',
+                providerRefundId: refundId,
+                status: 'PROCESSED',
+              });
+              outcome = 'refund_recorded_from_webhook';
+            } catch {
+              outcome = 'refund_record_rejected';
+              eventStatus = 'IGNORED_MISMATCH';
+            }
+          }
+        } else {
+          outcome = 'ignored_mismatch';
+          eventStatus = 'IGNORED_MISMATCH';
+        }
       }
 
       await backend.recordIntegrationEvent({
@@ -2945,8 +3081,9 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
         ? collections.find((c) => c.handle.toLowerCase() === collection)
         : null;
 
+      const reservedSkus = await backend.listReservedSkus();
       const enrichedProducts = products.map((p) =>
-        enrichProductWithAuthoritativePrice(p, metalRates, diamondRates, activeRule)
+        withStockHold(enrichProductWithAuthoritativePrice(p, metalRates, diamondRates, activeRule), reservedSkus)
       );
 
       const filtered = enrichedProducts.filter((p) => {
@@ -3054,11 +3191,10 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
         backend.getActiveDiamondRates(),
         backend.getActivePricingRule(),
       ]);
-      const enrichedProduct = enrichProductWithAuthoritativePrice(
-        product,
-        metalRates,
-        diamondRates,
-        activeRule
+      const reservedSkus = await backend.listReservedSkus();
+      const enrichedProduct = withStockHold(
+        enrichProductWithAuthoritativePrice(product, metalRates, diamondRates, activeRule),
+        reservedSkus
       );
 
       // Server-computed price per offered purity (variants), so the storefront never recalculates locally.
@@ -3088,7 +3224,7 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
       const relatedProducts = products
         .filter((p) => p.sku !== product.sku)
         .slice(0, 4)
-        .map((p) => toPublicProduct(enrichProductWithAuthoritativePrice(p, metalRates, diamondRates, activeRule)));
+        .map((p) => toPublicProduct(withStockHold(enrichProductWithAuthoritativePrice(p, metalRates, diamondRates, activeRule), reservedSkus)));
 
       const rateCard = buildOwnerMarketRateCard({
         metalRates,
@@ -3278,6 +3414,7 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
         return;
       }
 
+      const reservedSkus = await backend.listReservedSkus();
       const products = allProducts
         .filter((p) => {
           if (handle === 'all') return true;
@@ -3285,7 +3422,7 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
           if (collection && collection.productSkus.includes(p.sku)) return true;
           return p.category.toLowerCase().replace(/\s+/g, '-') === handle;
         })
-        .map((p) => toPublicProduct(enrichProductWithAuthoritativePrice(p, metalRates, diamondRates, activeRule)));
+        .map((p) => toPublicProduct(withStockHold(enrichProductWithAuthoritativePrice(p, metalRates, diamondRates, activeRule), reservedSkus)));
 
       res.json({
         collection: collection || {
@@ -3457,6 +3594,33 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
     })),
   });
 
+  /**
+   * Online buying while Razorpay is in TEST mode: only signed-in accounts on the purchase-tester list may buy.
+   * (The live switch is refused by assertRazorpayTestMode and stays blocked until the GST details are filled in.)
+   */
+  const purchaseAccess = async (email: string | undefined): Promise<{ canPurchase: boolean; checkoutMode: 'TEST_TESTERS_ONLY' }> => ({
+    canPurchase: Boolean(email) && (await accountStore.isTester(email!)),
+    checkoutMode: 'TEST_TESTERS_ONLY',
+  });
+
+  /** The signed-in customer as the storefront sees it (login, register, /me). */
+  const customerSessionView = async (customer: CustomerRecord) => ({
+    id: customer.id,
+    email: customer.email,
+    firstName: customer.firstName,
+    lastName: customer.lastName,
+    phone: customer.phone,
+    city: customer.city,
+    state: customer.state,
+    totalOrdersCount: customer.totalOrdersCount,
+    totalSpentInr: customer.totalSpentInr,
+    signUpMethod: customerSignUpMethod(customer),
+    hasPassword: Boolean(customer.passwordHash),
+    needsPhone: !customer.phone,
+    panOnFile: Boolean(customer.panLast4),
+    ...(await purchaseAccess(customer.email)),
+  });
+
   app.post(
     '/api/auth/register',
     authRateLimit,
@@ -3467,20 +3631,48 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
         return;
       }
 
-      if (!isEmailVerificationConfigured()) {
-        res.status(503).json({
-          error: 'EMAIL_VERIFICATION_UNAVAILABLE',
-          message: 'Account registration is temporarily unavailable because email verification is not configured.',
-        });
-        return;
-      }
-
+      const verifyByEmail = isEmailVerificationConfigured();
       const email = normalizeEmail(parsed.data.email);
       const existing = await backend.findCustomerByEmail(email);
       if (existing) {
         res.status(409).json({
           error: 'EMAIL_ALREADY_REGISTERED',
           message: 'An account with this email already exists.',
+        });
+        return;
+      }
+
+      if (!verifyByEmail) {
+        // Email is not configured (owner decision 2026-12-11): the account works straight away, unverified.
+        const created = await backend.createCustomer({
+          email,
+          passwordHash: hashPassword(parsed.data.password),
+          firstName: parsed.data.firstName,
+          lastName: parsed.data.lastName,
+          phone: parsed.data.phone,
+          city: parsed.data.city,
+          state: parsed.data.state,
+          emailVerified: false,
+        });
+        await accountStore.setSignUpMethod(created.id, 'EMAIL');
+        // Grandfathered: keeps signing in after email verification is switched on later.
+        await accountStore.markEmailGrandfathered(created.id, new Date());
+        await backend.addAuditLog({
+          actorEmail: created.email,
+          actorRole: 'CUSTOMER',
+          action: 'CUSTOMER_REGISTERED',
+          entityType: 'Customer',
+          entityId: created.id,
+          summary: 'Account created with email and password while email verification was off (grandfathered as verified-at-signup).',
+        });
+        const sessionToken = signCustomerToken({ id: created.id, email: created.email });
+        issueSessionCookie(res, 'customer', sessionToken);
+        res.status(201).json({
+          verificationRequired: false,
+          token: sessionToken,
+          csrfToken: deriveCsrfToken(sessionToken, getJwtSecret()),
+          customer: await customerSessionView((await backend.findCustomerById(created.id)) ?? created),
+          orders: [],
         });
         return;
       }
@@ -3500,6 +3692,7 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
         emailVerificationExpiresAt: new Date(verification.expiresAt),
         emailVerificationLastSentAt: now,
       });
+      await accountStore.setSignUpMethod(customer.id, 'EMAIL');
 
       try {
         await sendEmailVerification(customer.email, verification.token);
@@ -3614,7 +3807,7 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
       if (
         !customer ||
         customer.isActive === false ||
-        customer.emailVerified !== true ||
+        !customerMaySignIn(customer) ||
         !customer.passwordHash ||
         !verifyPassword(parsed.data.password, customer.passwordHash)
       ) {
@@ -3629,17 +3822,7 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
       res.json({
         token,
         csrfToken: deriveCsrfToken(token, getJwtSecret()),
-        customer: {
-          id: customer.id,
-          email: customer.email,
-          firstName: customer.firstName,
-          lastName: customer.lastName,
-          phone: customer.phone,
-          city: customer.city,
-          state: customer.state,
-          totalOrdersCount: customer.totalOrdersCount,
-          totalSpentInr: customer.totalSpentInr,
-        },
+        customer: await customerSessionView(customer),
         orders: orders.map(toCustomerOrderSummary),
       });
     })
@@ -3656,17 +3839,7 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
 
     res.json({
       csrfToken: deriveCsrfToken(req.sessionToken!, getJwtSecret()),
-      customer: {
-        id: customer.id,
-        email: customer.email,
-        firstName: customer.firstName,
-        lastName: customer.lastName,
-        phone: customer.phone,
-        city: customer.city,
-        state: customer.state,
-        totalOrdersCount: customer.totalOrdersCount,
-        totalSpentInr: customer.totalSpentInr,
-      },
+      customer: await customerSessionView(customer),
       orders: orders.map(toCustomerOrderSummary),
     });
   });
@@ -3676,6 +3849,7 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
 
   // Customer accounts (reset, profile, PAN, addresses, wishlist, deletion) and their admin views.
   registerAccountRoutes(app, { backend, store: accountStore });
+  registerGoogleRoutes(app, { backend, store: accountStore });
 
   // Cart Endpoints
   async function recalculateCart(cartId: string, persistIfChanged = true) {
@@ -4062,7 +4236,7 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
   // Checkout, Order Creation & Razorpay Payment Verification
   app.post(
     '/api/checkout/create-order',
-    optionalCustomerAuth,
+    requireCustomerAuth,
     asyncHandler(async (req: Request, res: Response) => {
       const parsed = CheckoutCreateOrderSchema.safeParse(req.body);
       if (!parsed.success) {
@@ -4071,6 +4245,23 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
       }
 
       const input = parsed.data;
+      // Test-mode online buying: signed-in purchase testers only, Razorpay only.
+      if (!(await purchaseAccess(req.customerUser!.email)).canPurchase) {
+        res.status(403).json({
+          error: 'PURCHASE_NOT_ENABLED',
+          message: 'Online buying is in test mode and open only to accounts on the purchase tester list.',
+        });
+        return;
+      }
+      if (input.paymentMethod !== 'RAZORPAY') {
+        res.status(422).json({ error: 'PAYMENT_METHOD_UNAVAILABLE', message: 'Only online payment (Razorpay) is available.' });
+        return;
+      }
+      // Free pieces held by abandoned checkouts (30 min, unpaid at Razorpay) before checking stock.
+      const productsBySkuOrHandle = new Map((await backend.listProducts()).flatMap((p) => [[p.sku.toLowerCase(), p.sku.toLowerCase()], [p.handle.toLowerCase(), p.sku.toLowerCase()]] as const));
+      await releaseStalePendingOrders(
+        new Set(input.items.map((i) => productsBySkuOrHandle.get(i.sku.toLowerCase()) ?? i.sku.toLowerCase()))
+      );
       const rawIdempotencyHeader = req.headers['idempotency-key'];
       const idempotencyKey =
         input.idempotencyKey ||
@@ -4199,6 +4390,7 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
           metalPurity: string;
           diamondCarats: string;
           pricingSnapshotId: string;
+          priceBreakup?: Record<string, string | number | boolean>;
           customizationSnapshot?: unknown[];
           customerDesignId?: string;
         }> = [];
@@ -4267,6 +4459,8 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
               }`,
             diamondCarats: `${baseBreakdown.totalDiamondCarats} ct tw`,
             pricingSnapshotId: snapshotId,
+            // The exact breakup this line was priced from (standard pieces), kept with the order for audit.
+            priceBreakup: customResult ? undefined : orderLineBreakupSnapshot(baseBreakdown, unitPrice),
             customizationSnapshot: customResult
               ? customResult.quote.selectionSnapshot
               : undefined,
@@ -4292,6 +4486,34 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
         const finalTotal = Math.max(0, orderSubtotal - discountAmt);
         const netExTax = finalTotal / 1.03;
         const gstTax = finalTotal - netExTax;
+
+        // PAN from PAN_REQUIRED_FROM_INR: typed now (also saved to the account) or already on the account.
+        let buyerPan: { ciphertext: string; last4: string } | null = null;
+        if (finalTotal >= PAN_REQUIRED_FROM_INR) {
+          if (input.pan) {
+            const pan = normalisePan(input.pan);
+            if (!isValidPan(pan)) {
+              res.status(400).json({ error: 'INVALID_PAN', message: 'Enter a valid PAN (for example ABCDE1234F).' });
+              return;
+            }
+            if (!isPiiEncryptionConfigured()) {
+              res.status(503).json({ error: 'PAN_STORAGE_UNAVAILABLE', message: 'PAN cannot be stored securely right now.' });
+              return;
+            }
+            buyerPan = { ciphertext: encryptPii(pan), last4: pan.slice(-4) };
+            await accountStore.setPan(req.customerUser!.id, buyerPan.ciphertext, buyerPan.last4);
+          } else {
+            buyerPan = await accountStore.getPan(req.customerUser!.id);
+          }
+          if (!buyerPan) {
+            res.status(422).json({
+              error: 'PAN_REQUIRED',
+              thresholdInr: PAN_REQUIRED_FROM_INR,
+              message: 'PAN is required for purchases of ₹2,00,000 or more.',
+            });
+            return;
+          }
+        }
 
         const orderNumber = `MRS-${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
         const orderReceiptId = buildRazorpayReceipt(orderNumber);
@@ -4355,6 +4577,7 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
                 : 'Studio Vault Pickup / Insured Payment',
             auditActorEmail: req.customerUser?.email || input.customerEmail,
             auditActorRole: req.customerUser ? 'CUSTOMER' : 'SYSTEM',
+            ...(buyerPan ? { buyerPanCiphertext: buyerPan.ciphertext, buyerPanLast4: buyerPan.last4 } : {}),
           });
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err);
@@ -4744,15 +4967,62 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
       });
       return;
     }
+    if (!['PAID', 'PARTIALLY_REFUNDED'].includes(order.financialStatus)) {
+      res.status(400).json({ error: 'ORDER_NOT_REFUNDABLE', message: `Order ${order.orderNumber} is ${order.financialStatus}.` });
+      return;
+    }
+    const [allPayments, allRefunds] = await Promise.all([backend.listPayments(), backend.listRefunds()]);
+    const capturedPayment = allPayments.find(
+      (p) =>
+        (p.orderId === order.id || p.orderId === order.orderNumber) &&
+        p.providerPaymentId.startsWith('pay_') &&
+        p.status !== 'FAILED' &&
+        p.status !== 'AUTHORIZED'
+    );
+    if (!capturedPayment) {
+      res.status(400).json({ error: 'PAYMENT_NOT_FOUND', message: `No captured Razorpay payment for ${order.orderNumber}.` });
+      return;
+    }
+    const alreadyRefunded = allRefunds
+      .filter((r) => (r.orderId === order.id || r.orderId === order.orderNumber) && r.status !== 'FAILED')
+      .reduce((sum, r) => sum + Number(r.amountInr), 0);
+    const remaining = Number((orderTotal - alreadyRefunded).toFixed(2));
+    if (refundAmt <= 0 || refundAmt > remaining) {
+      res.status(400).json({ error: 'REFUND_EXCEEDS_BALANCE', message: `Refundable balance is ₹${remaining.toFixed(2)}.` });
+      return;
+    }
+    if (refundsInFlight.has(order.id)) {
+      res.status(409).json({ error: 'REFUND_IN_PROGRESS', message: 'A refund for this order is already being processed.' });
+      return;
+    }
 
+    refundsInFlight.add(order.id);
     let result;
     try {
+      let providerRefund;
+      try {
+        providerRefund = await createRazorpayRefund({
+          paymentId: capturedPayment.providerPaymentId,
+          amountPaise: inrToPaise(refundAmt),
+          receipt: `rf-${order.orderNumber}`,
+          notes: { order: order.orderNumber, reason: reason.slice(0, 200) },
+        });
+      } catch (err) {
+        res.status(502).json({ error: 'REFUND_PROVIDER_FAILED', message: `Razorpay did not accept the refund: ${redactRazorpayError(err)}` });
+        return;
+      }
+      if (providerRefund.status === 'failed') {
+        res.status(502).json({ error: 'REFUND_PROVIDER_FAILED', message: 'Razorpay reported the refund as failed.' });
+        return;
+      }
       result = await backend.createRefund({
         orderId: order.id,
         amountInr: refundAmt,
         reason,
         initiatedByEmail: req.adminUser!.email,
         initiatedByRole: req.adminUser!.role,
+        providerRefundId: providerRefund.id,
+        status: providerRefund.status === 'processed' ? 'PROCESSED' : 'PENDING',
       });
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -4761,6 +5031,8 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
         return;
       }
       throw err;
+    } finally {
+      refundsInFlight.delete(order.id);
     }
 
     if (restockItems) {
@@ -4962,6 +5234,15 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
         res.status(401).json({
           error: 'UNAUTHORIZED',
           message: 'Valid authentication or order access token is required to view this GST invoice.',
+        });
+        return;
+      }
+
+      // A tax invoice exists only once the order is paid (it stays available after a refund, for the record).
+      if (!['PAID', 'PARTIALLY_REFUNDED', 'REFUNDED'].includes(order.financialStatus)) {
+        res.status(409).json({
+          error: 'INVOICE_NOT_AVAILABLE',
+          message: 'The tax invoice is issued once payment for this order is confirmed.',
         });
         return;
       }

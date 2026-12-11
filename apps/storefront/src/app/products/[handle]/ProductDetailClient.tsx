@@ -6,7 +6,9 @@ import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { SafeImage } from '../../../components/SafeImage';
 import {
+  DEFAULT_PRODUCT_PAGE_SETTINGS,
   resolveProductImageUrl,
+  type ProductPageSettings,
   type CustomizationProfileRecord,
   type JewelleryProductSpec,
   type MetalPurity,
@@ -30,8 +32,10 @@ import { enquiryHref, productWhatsappMessage, whatsappHref } from '../../../lib/
 import { UNVERIFIED_SPEC_NOTE, verifiedSpecRows } from '../../../lib/product-specs';
 import { categoryHandleOf } from '../../../lib/catalogue-nav';
 import { productThumbnailSources } from '../../../lib/product-image-sources';
+import { ringSizeLabel, stockState } from '../../../lib/stock';
 import ProductCustomizer from '../../../components/ProductCustomizer';
 import { PricingSpecSection } from './PricingSpecSection';
+import { productAssurance } from '../../../lib/product-assurance';
 import { PriceBreakupSection } from './PriceBreakupSection';
 import { ProductGallery } from './ProductGallery';
 import {
@@ -46,7 +50,6 @@ import {
 
 const Product3DViewer = dynamic(() => import('../../../components/Product3DViewer'), { ssr: false });
 
-const RING_SIZES = ['10', '11', '12', '13', '14', '15', '16', '17', '18'];
 const PHONE_DISPLAY = BUSINESS_INFO.supportPhone.replace(/^(\d{5})(\d{5})$/, '$1 $2');
 
 /**
@@ -56,15 +59,17 @@ const PHONE_DISPLAY = BUSINESS_INFO.supportPhone.replace(/^(\d{5})(\d{5})$/, '$1
  */
 export default function ProductDetailClient({
   initialProduct = null,
+  settings = DEFAULT_PRODUCT_PAGE_SETTINGS,
 }: {
   initialProduct?: JewelleryProductSpec | null;
+  settings?: ProductPageSettings;
 }) {
   const params = useParams<{ handle: string }>();
   const router = useRouter();
   const searchParams = useSearchParams();
   const designIdParam = searchParams.get('designId');
   const handle = decodeURIComponent(String(params?.handle || '')).toLowerCase();
-  const { products, productsLoading, addToCart, wishlistHandles, toggleWishlist, customer } = useStorefront();
+  const { products, productsLoading, addToCart, wishlistHandles, toggleWishlist, customer, canPurchase } = useStorefront();
 
   const matchedProduct = useMemo(() => {
     const matches = (p: JewelleryProductSpec) => p.handle.toLowerCase() === handle || p.sku.toLowerCase() === handle;
@@ -78,7 +83,11 @@ export default function ProductDetailClient({
   const [selectedColor, setSelectedColor] = useState<string>(
     (product?.metalColor || 'YELLOW_GOLD').replace('_', ' ')
   );
-  const [selectedRingSize, setSelectedRingSize] = useState<string>(product?.ringSize || '12');
+  // The piece's own ring size (stored size, else the workbook's); there is no size picker for a ready piece.
+  const pieceRingSize = product?.ringSize || pricingSpec?.ringSize || '';
+  const [selectedRingSize, setSelectedRingSize] = useState<string>(pieceRingSize);
+  // Price breakup accordion (phones only; always open on wider screens).
+  const [breakupOpen, setBreakupOpen] = useState(false);
 
   // Reset selections only when the product itself changes (not when the server copy is swapped for the
   // identical catalogue copy, which would discard a choice made before the catalogue loaded).
@@ -87,7 +96,7 @@ export default function ProductDetailClient({
     if (!matchedProduct) return;
     setSelectedPurity(matchedProduct.metalPurity);
     setSelectedColor(matchedProduct.metalColor.replace('_', ' '));
-    setSelectedRingSize(matchedProduct.ringSize || '12');
+    setSelectedRingSize(pieceRingSize);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [matchedSku]);
   const [pincode, setPincode] = useState<string>('');
@@ -224,16 +233,24 @@ export default function ProductDetailClient({
   );
 
   const isPriceOnRequest = Boolean(breakup?.priceOnRequest);
-  // Add-to-bag / Buy-now only when online checkout is live AND the piece has an approved price.
-  const canBuyOnline = CHECKOUT_ENABLED && !isPriceOnRequest;
+  // Ready stock: one physical piece. At 0: 'reserved' while an unpaid checkout holds it, 'sold' once paid;
+  // null for Price-on-request pieces.
+  const stock = product ? stockState(product) : null;
+  // Add-to-bag / Buy-now only for buyers allowed to purchase (public checkout, or a signed-in tester while
+  // checkout runs in test mode), and only on pieces with an approved price that are in stock.
+  const canBuyOnline = canPurchase && !isPriceOnRequest && stock === 'in_stock';
+  // Claims only from real data: unverified pieces (price on request without workbook data, held pieces) get a
+  // neutral eyebrow and no BIS / IGI; verified plain gold shows its hallmarked karat; IGI only with diamonds > 0.
+  const assurance = product
+    ? productAssurance({ ...product, pricingSpec }, selectedPurity)
+    : { verified: false, eyebrow: '', showBis: false, showIgi: false };
   const effectivePrice =
     !product || !breakup || isPriceOnRequest
       ? 0
       : Number(breakup.finalProposedPriceInr || product.currentShopifyPriceInr);
 
   const isWished = product ? wishlistHandles.includes(product.handle) : false;
-  // "Pairs beautifully with": up to 4 other ACTIVE pieces from the same category. (Catalogue pieces are made to
-  // order and carry inventoryQuantity 0, so stock is not used as a filter.)
+  // "Pairs beautifully with": up to 4 other ACTIVE pieces from the same category (stock is not used as a filter).
   const relatedProducts = useMemo(() => {
     if (!product) return [];
     return products
@@ -270,8 +287,16 @@ export default function ProductDetailClient({
 
   const categoryHandle = categoryHandleOf(product);
   const isRing = product.category === 'Rings' || product.category === 'Solitaires';
-  // Ring sizes are offered only for rings that carry a stored size (no active ring has one today).
-  const showRingSizes = isRing && Boolean(product.ringSize);
+  // The ring's actual size ("Size 14"), shown only when the data states one. No resizing is promised.
+  const ringSize = isRing ? ringSizeLabel(pieceRingSize) : null;
+  const sizeEnquiryLink = whatsappHref(`Hi, I'm interested in ${product.title} (${product.sku}) in a different ring size`);
+  const openBreakup = (e?: React.MouseEvent) => {
+    e?.preventDefault();
+    setBreakupOpen(true);
+    requestAnimationFrame(() =>
+      document.getElementById('price-breakup')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    );
+  };
   const specRows = verifiedSpecRows(product);
   const waLink = whatsappHref(productWhatsappMessage(product.title, product.sku));
   const showCustomizer = Boolean(customMode && customConfig?.eligible && customConfig.profile);
@@ -290,7 +315,7 @@ export default function ProductDetailClient({
     addToCart(product, {
       metalPurity: selectedPurity,
       metalColor: selectedColor,
-      ringSize: selectedRingSize,
+      ringSize: selectedRingSize || undefined,
       unitPriceInr: effectivePrice,
       openDrawer,
     });
@@ -346,7 +371,7 @@ export default function ProductDetailClient({
             </ol>
           </nav>
 
-          <p className="mrs-eyebrow pdp__eyebrow">IGI-certified lab-grown diamond</p>
+          <p className="mrs-eyebrow pdp__eyebrow" data-testid="pdp-eyebrow">{assurance.eyebrow}</p>
           <h1 className="mrs-h1 pdp__title">{product.title}</h1>
 
           <div className="pdp__sku">
@@ -373,10 +398,46 @@ export default function ProductDetailClient({
                     <s className="pdp__compare">{formatInr(product.compareAtPriceInr)}</s>
                   )}
                 </p>
-                <p className="pdp__price-note">Inclusive of {Number(breakup.gstRatePercent)}% GST</p>
+                <p className="pdp__price-note">
+                  Inclusive of {Number(breakup.gstRatePercent)}% GST ·{' '}
+                  <a href="#price-breakup" className="pdp__breakup-link" onClick={openBreakup} data-testid="view-breakup">
+                    View price breakup
+                  </a>
+                </p>
+                <ul className="pdp-assure" aria-label="Our assurances" data-testid="price-badges">
+                  <li>
+                    <Link href="/pages/return-policy#exchange-buyback">Lifetime Exchange {settings.exchangePercent}%</Link>
+                  </li>
+                  <li>
+                    <Link href="/pages/return-policy#exchange-buyback">Buyback {settings.buybackPercent}%</Link>
+                  </li>
+                  {assurance.showBis && <li>BIS Hallmarked</li>}
+                  {assurance.showIgi && <li>IGI Certified</li>}
+                </ul>
               </>
             )}
-            <p className="pdp__made-to-order" data-testid="made-to-order">Made to order</p>
+            {stock === 'in_stock' && (
+              <div className="pdp-stock" data-testid="stock-status">
+                <p className="pdp-stock__line">
+                  <span className="pdp-stock__dot" aria-hidden="true" /> In stock · Ready to ship
+                </p>
+                {settings.dispatchTimeText.trim() ? (
+                  <p className="pdp-stock__dispatch" data-testid="dispatch-time">{settings.dispatchTimeText.trim()}</p>
+                ) : null}
+              </div>
+            )}
+            {stock === 'reserved' && (
+              <div className="pdp-stock pdp-stock--sold" data-testid="stock-status">
+                <p className="pdp-stock__line">Reserved</p>
+                <p className="pdp-stock__dispatch">Someone is checking out with this piece. If payment is not completed within 30 minutes it becomes available again.</p>
+              </div>
+            )}
+            {stock === 'sold' && (
+              <div className="pdp-stock pdp-stock--sold" data-testid="stock-status">
+                <p className="pdp-stock__line">Sold</p>
+                <p className="pdp-stock__dispatch">This piece has been sold. Ask us about a similar design.</p>
+              </div>
+            )}
           </div>
 
           {customConfig?.eligible && customConfig.profile ? (
@@ -467,17 +528,13 @@ export default function ProductDetailClient({
                 </>
               )}
 
-              {showRingSizes && (
-                <fieldset className="pdp__options">
-                  <legend className="pdp__label">
-                    Ring size (Indian): <span>{selectedRingSize}</span>
-                  </legend>
-                  {RING_SIZES.map((sz) => (
-                    <button key={sz} type="button" className={`${optionButton(selectedRingSize === sz)} pdp-option--size`} onClick={() => setSelectedRingSize(sz)}>
-                      {sz}
-                    </button>
-                  ))}
-                </fieldset>
+              {ringSize && (
+                <div className="pdp-size" data-testid="ring-size">
+                  <p className="pdp__label pdp-size__value">{ringSize}</p>
+                  <a href={sizeEnquiryLink} target="_blank" rel="noopener noreferrer" className="pdp-size__ask">
+                    Need a different size? Ask us
+                  </a>
+                </div>
               )}
 
               <div className="pdp__ctas" ref={ctaRef}>
@@ -560,6 +617,19 @@ export default function ProductDetailClient({
             </p>
           </form>
 
+          {/* Server-computed price breakup: only when the piece has an approved live price. */}
+          {!isPriceOnRequest && (
+            <PriceBreakupSection
+              breakup={breakup}
+              spec={pricingSpec}
+              sku={product.sku}
+              total={effectivePrice}
+              settings={settings}
+              open={breakupOpen}
+              onToggle={() => setBreakupOpen((o) => !o)}
+            />
+          )}
+
           <section className="pdp-specs" aria-labelledby="pdp-specs-title">
             <h2 id="pdp-specs-title" className="pdp-specs__head">
               Product details
@@ -593,20 +663,27 @@ export default function ProductDetailClient({
           </section>
 
           {/* Workbook facts (no price): only for a product linked to exactly one ProductPricingSpec row. */}
-          {pricingSpec && <PricingSpecSection spec={pricingSpec} stonesInBreakup={!isPriceOnRequest} />}
-
-          {/* Server-computed price breakup: only when the piece has an approved live price. */}
-          {!isPriceOnRequest && <PriceBreakupSection breakup={breakup} spec={pricingSpec} total={effectivePrice} />}
+          {pricingSpec && (
+            <PricingSpecSection
+              spec={pricingSpec}
+              sku={product.sku}
+              goldWeightG={isPriceOnRequest ? null : breakup.computedNetMetalWeightGrams}
+            />
+          )}
 
           <ul className="pdp-trust" aria-label="Our assurances">
-            <li>
-              <DiamondLineIcon size={28} className="pdp-trust__icon" />
-              <span>IGI Certified</span>
-            </li>
-            <li>
-              <HallmarkLineIcon size={28} className="pdp-trust__icon" />
-              <span>BIS Hallmarked</span>
-            </li>
+            {assurance.showIgi && (
+              <li>
+                <DiamondLineIcon size={28} className="pdp-trust__icon" />
+                <span>IGI Certified</span>
+              </li>
+            )}
+            {assurance.showBis && (
+              <li>
+                <HallmarkLineIcon size={28} className="pdp-trust__icon" />
+                <span>BIS Hallmarked</span>
+              </li>
+            )}
             <li>
               <ReturnLineIcon size={28} className="pdp-trust__icon" />
               <Link href="/pages/return-policy">{BUSINESS_INFO.returnWindowDays}-Day Returns</Link>

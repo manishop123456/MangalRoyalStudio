@@ -152,7 +152,7 @@ function MegaPanel({ cat, id, open }: { cat: NavCategory; id: string; open: bool
 /* ---------------------------------------------------------------- Mobile drawer */
 
 function MobileDrawer({ onClose }: { onClose: () => void }) {
-  const { products, productsLoading, customer } = useStorefront();
+  const { products, productsLoading, customer, canPurchase } = useStorefront();
   const cats = visibleCategories(products, !productsLoading);
   const closeRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -262,7 +262,7 @@ function MobileDrawer({ onClose }: { onClose: () => void }) {
               {customer ? `My Account (${customer.firstName})` : 'Sign In / Create Account'}
             </Link>
           </li>
-          {CHECKOUT_ENABLED && (
+          {canPurchase && (
             <li>
               <Link href="/pages/order-tracking" onClick={onClose} className="mrs-drawer__plain">
                 Track Order
@@ -332,7 +332,7 @@ function SearchDialog({ onClose }: { onClose: () => void }) {
 
 export function SiteHeader() {
   const pathname = usePathname();
-  const { products, productsLoading, wishlistHandles, customer, cart, setCartDrawerOpen } = useStorefront();
+  const { products, productsLoading, wishlistHandles, customer, cart, setCartDrawerOpen, canPurchase } = useStorefront();
   const cats = visibleCategories(products, !productsLoading);
   const [condensed, setCondensed] = useState(false);
   const [openMenu, setOpenMenu] = useState<string | null>(null);
@@ -376,7 +376,7 @@ export function SiteHeader() {
         <AccountIcon size={20} />
       </Link>
       {/* Shopping bag only exists when online checkout is live (see lib/commerce-mode.ts). */}
-      {CHECKOUT_ENABLED && (
+      {canPurchase && (
         <button type="button" className="mrs-icon-btn" onClick={() => setCartDrawerOpen(true)} aria-label="Shopping bag">
           <BagIcon size={20} />
           {totalCartCount > 0 && <span className="mrs-icon-badge">{totalCartCount}</span>}

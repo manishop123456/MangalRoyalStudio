@@ -30,6 +30,7 @@ export interface CreateOrderParams {
     metalPurity?: string;
     diamondCarats?: string;
     pricingSnapshotId?: string;
+    priceBreakup?: Record<string, string | number | boolean>;
     customizationSnapshot?: unknown[];
     customerDesignId?: string;
   }>;
@@ -38,6 +39,8 @@ export interface CreateOrderParams {
   idempotencyKey?: string;
   auditActorEmail?: string;
   auditActorRole?: string;
+  buyerPanCiphertext?: string;
+  buyerPanLast4?: string;
 }
 
 const orderInclude = {
@@ -50,6 +53,11 @@ const orderInclude = {
 type OrderWithRelations = Prisma.OrderMetadataGetPayload<{
   include: typeof orderInclude;
 }>;
+
+/** A stored line breakup snapshot (plain JSON object), or undefined. */
+function breakupOf(v: unknown): Record<string, string | number | boolean> | undefined {
+  return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, string | number | boolean>) : undefined;
+}
 
 export function mapOrderToRecord(o: OrderWithRelations): OrderRecord {
   const addr = (o.shippingAddressJson || {}) as Record<string, unknown>;
@@ -82,6 +90,7 @@ export function mapOrderToRecord(o: OrderWithRelations): OrderRecord {
         ? meta.razorpayOrderId
         : capturedPayment?.providerOrderId || undefined,
     razorpayPaymentId: capturedPayment?.providerPaymentId || undefined,
+    buyerPanLast4: o.buyerPanLast4 || undefined,
     lineItems:
       o.items.length > 0
         ? o.items.map((item) => {
@@ -94,6 +103,7 @@ export function mapOrderToRecord(o: OrderWithRelations): OrderRecord {
               metalPurity: item.metalPurity || '18K',
               diamondCarats: String(snap?.diamondCarats || '0.000'),
               pricingSnapshotId: String(snap?.pricingSnapshotId || 'snap-immutable'),
+              priceBreakup: breakupOf(item.pricingSnapshotJson) ?? breakupOf(snap?.priceBreakup),
               customizationSnapshot: Array.isArray(item.customizationSnapshotJson)
                 ? (item.customizationSnapshotJson as unknown[])
                 : undefined,
@@ -108,6 +118,7 @@ export function mapOrderToRecord(o: OrderWithRelations): OrderRecord {
             metalPurity: String(s.metalPurity || '18K'),
             diamondCarats: String(s.diamondCarats || '0.000'),
             pricingSnapshotId: String(s.pricingSnapshotId || 'snap-immutable'),
+            priceBreakup: breakupOf(s.priceBreakup),
           })),
     placedAt: o.placedAt.toISOString(),
   };
@@ -115,6 +126,15 @@ export function mapOrderToRecord(o: OrderWithRelations): OrderRecord {
 
 export class PostgresOrderRepository {
   constructor(private prisma: PrismaClient = getPrismaClient()) {}
+
+  async listReservedSkus(): Promise<Set<string>> {
+    const rows = await this.prisma.orderItem.findMany({
+      where: { orderMetadata: { financialStatus: 'PENDING', fulfillmentStatus: { not: 'CANCELLED' } } },
+      select: { sku: true },
+      distinct: ['sku'],
+    });
+    return new Set(rows.map((r) => r.sku));
+  }
 
   async listOrders(): Promise<OrderRecord[]> {
     const rows = await this.prisma.orderMetadata.findMany({
@@ -370,6 +390,8 @@ export class PostgresOrderRepository {
           lineItemsSnapshot: params.lineItems as unknown as Prisma.InputJsonValue,
           pricingSnapshotsJson: pricingMeta as Prisma.InputJsonValue,
           shippingAddressJson: shippingAddress as Prisma.InputJsonValue,
+          buyerPanCiphertext: params.buyerPanCiphertext || null,
+          buyerPanLast4: params.buyerPanLast4 || null,
           items: {
             create: params.lineItems.map((item) => ({
               productMetadataId: productIdBySku.get(item.sku) || null,
@@ -379,6 +401,7 @@ export class PostgresOrderRepository {
               unitPriceInr: Number(item.purchaseTimePriceInr),
               totalPriceInr: Number(item.purchaseTimePriceInr) * item.quantity,
               metalPurity: item.metalPurity || '18K',
+              pricingSnapshotJson: item.priceBreakup ? (item.priceBreakup as Prisma.InputJsonValue) : undefined,
               customizationSnapshotJson:
                 item.customizationSnapshot !== undefined
                   ? (item.customizationSnapshot as Prisma.InputJsonValue)
@@ -686,6 +709,8 @@ export class PostgresOrderRepository {
     reason: string;
     initiatedByEmail: string;
     initiatedByRole: string;
+    providerRefundId?: string;
+    status?: 'PROCESSED' | 'PENDING';
   }) {
     return this.prisma.$transaction(async (tx) => {
       const order = await tx.orderMetadata.findFirst({
@@ -708,7 +733,7 @@ export class PostgresOrderRepository {
       }
 
       const alreadyRefunded = order.refunds
-        .filter((r) => r.status === 'PROCESSED')
+        .filter((r) => r.status !== 'FAILED')
         .reduce((sum, r) => sum + Number(r.amountInr), 0);
       const orderTotal = Number(order.totalPriceInr);
       const remainingRefundable = Number((orderTotal - alreadyRefunded).toFixed(2));
@@ -719,7 +744,8 @@ export class PostgresOrderRepository {
         );
       }
 
-      const providerRefundId = `rfnd_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      const providerRefundId = params.providerRefundId || `rfnd_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      const refundStatus = params.status ?? 'PROCESSED';
       const refund = await tx.refundRecord.create({
         data: {
           orderMetadataId: order.id,
@@ -728,9 +754,9 @@ export class PostgresOrderRepository {
           amountInr: params.amountInr,
           currency: 'INR',
           reason: params.reason,
-          status: 'PROCESSED',
+          status: refundStatus,
           initiatedBy: params.initiatedByEmail,
-          processedAt: new Date(),
+          processedAt: refundStatus === 'PROCESSED' ? new Date() : null,
         },
       });
 
@@ -756,7 +782,7 @@ export class PostgresOrderRepository {
           action: 'ORDER_REFUNDED',
           entityType: 'RefundRecord',
           entityId: refund.id,
-          summary: `Processed refund ${providerRefundId} of ₹${params.amountInr.toFixed(2)} for ${order.orderNumber}`,
+          summary: `${refundStatus === 'PROCESSED' ? 'Processed' : 'Initiated'} refund ${providerRefundId} of ₹${params.amountInr.toFixed(2)} for ${order.orderNumber}`,
           afterData: {
             orderId: order.id,
             amountInr: params.amountInr,
@@ -780,6 +806,46 @@ export class PostgresOrderRepository {
         },
         order: mapOrderToRecord(updatedOrder),
       };
+    });
+  }
+
+  async settleRefund(params: { providerRefundId: string; status: 'PROCESSED' | 'FAILED'; actorEmail: string }) {
+    return this.prisma.$transaction(async (tx) => {
+      const refund = await tx.refundRecord.findUnique({ where: { providerRefundId: params.providerRefundId } });
+      if (!refund) return null;
+      if (refund.status === params.status || refund.status === 'FAILED') {
+        return { changed: false, orderId: refund.orderMetadataId };
+      }
+      await tx.refundRecord.update({
+        where: { id: refund.id },
+        data: { status: params.status, processedAt: params.status === 'PROCESSED' ? new Date() : refund.processedAt },
+      });
+      if (params.status === 'FAILED') {
+        const order = await tx.orderMetadata.findUnique({ where: { id: refund.orderMetadataId }, include: { refunds: true } });
+        if (order) {
+          const live = order.refunds
+            .filter((r) => r.id !== refund.id && r.status !== 'FAILED')
+            .reduce((sum, r) => sum + Number(r.amountInr), 0);
+          const total = Number(order.totalPriceInr);
+          const financialStatus = live <= 0.009 ? 'PAID' : live >= total - 0.01 ? 'REFUNDED' : 'PARTIALLY_REFUNDED';
+          await tx.orderMetadata.update({ where: { id: order.id }, data: { financialStatus } });
+          await tx.paymentRecord.update({
+            where: { id: refund.paymentRecordId },
+            data: { status: financialStatus === 'PAID' ? 'CAPTURED' : financialStatus },
+          });
+        }
+      }
+      await tx.auditLog.create({
+        data: {
+          actorEmail: params.actorEmail,
+          actorRole: 'SYSTEM',
+          action: params.status === 'PROCESSED' ? 'REFUND_PROCESSED' : 'REFUND_FAILED',
+          entityType: 'RefundRecord',
+          entityId: refund.id,
+          summary: `Razorpay reported refund ${refund.providerRefundId} ${params.status.toLowerCase()}`,
+        },
+      });
+      return { changed: true, orderId: refund.orderMetadataId };
     });
   }
 

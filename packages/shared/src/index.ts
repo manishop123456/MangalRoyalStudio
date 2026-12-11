@@ -5,3 +5,4 @@ export * from './customization-pricing.js';
 export * from './utils.js';
 
 
+export * from './product-page.js';

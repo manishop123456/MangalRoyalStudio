@@ -235,3 +235,23 @@
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
+
+/* Ready stock tag (priced pieces): bottom-left of the photo, so card heights never change. */
+.pc__stock {
+  position: absolute;
+  bottom: var(--space-3);
+  left: var(--space-3);
+  z-index: 1;
+  padding: 3px 8px;
+  border-radius: var(--r-sm);
+  background: rgba(255, 255, 255, 0.92);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--mrs-burgundy);
+  pointer-events: none;
+}
+.pc__stock--sold {
+  color: var(--mrs-muted);
+}

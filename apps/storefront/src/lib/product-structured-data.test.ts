@@ -18,6 +18,7 @@ const base = {
 const priced = {
   ...base,
   priceOnRequest: false,
+  inventoryQuantity: 1,
   effectivePriceInr: '113976.00',
   priceBreakup: { priceOnRequest: false, finalProposedPriceInr: '113976.00' },
 } as unknown as JewelleryProductSpec;
@@ -36,7 +37,12 @@ describe('productStructuredData', () => {
     process.env.SITE_URL = saved;
   });
 
-  it('priced product: name, image, sku, brand, description and an INR MadeToOrder offer', () => {
+  it('sold piece (stock 0): the offer says OutOfStock', () => {
+    const d = productStructuredData({ ...priced, inventoryQuantity: 0 } as JewelleryProductSpec);
+    expect((d.offers as Record<string, unknown>).availability).toBe('https://schema.org/OutOfStock');
+  });
+
+  it('priced product: name, image, sku, brand, description and an INR InStock offer', () => {
     const d = productStructuredData(priced);
     expect(d).toMatchObject({
       '@context': 'https://schema.org',
@@ -50,7 +56,7 @@ describe('productStructuredData', () => {
         '@type': 'Offer',
         price: 113976,
         priceCurrency: 'INR',
-        availability: 'https://schema.org/MadeToOrder',
+        availability: 'https://schema.org/InStock',
       },
     });
     expect(d.image).toEqual([
@@ -66,6 +72,8 @@ describe('productStructuredData', () => {
     expect(text).not.toMatch(/price/i);
     expect(text).not.toContain('113976');
     expect(text).not.toContain('99999');
+    // Ready stock is not stated for price-on-request pieces: no availability claim of any kind.
+    expect(text).not.toMatch(/availability|InStock|OutOfStock|PreOrder|BackOrder|MadeToOrder/i);
   });
 
   it('never prices a product whose price-on-request state is unknown', () => {

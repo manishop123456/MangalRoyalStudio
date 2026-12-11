@@ -91,7 +91,8 @@ export interface RuntimeBackend {
     email: string;
     firstName: string;
     lastName: string;
-    passwordHash: string;
+    /** Absent for accounts created by Google sign-in. */
+    passwordHash?: string;
     phone?: string;
     city?: string;
     state?: string;
@@ -110,6 +111,8 @@ export interface RuntimeBackend {
 
   // Orders, Payments, Refunds, Shipments
   listOrders(): Promise<OrderRecord[]>;
+  /** SKUs held by unpaid (PENDING), uncancelled orders: their stock shows as "Reserved", not "Sold". */
+  listReservedSkus(): Promise<Set<string>>;
   findOrderByIdOrNumber(idOrNumber: string): Promise<OrderRecord | null>;
   findOrderByIdempotencyKey(idempotencyKey: string): Promise<OrderRecord | null>;
   attachRazorpayOrderToOrder(params: {
@@ -149,7 +152,17 @@ export interface RuntimeBackend {
     reason: string;
     initiatedByEmail: string;
     initiatedByRole: string;
+    /** Razorpay refund id (rfnd_...); absent only for legacy/test paths. */
+    providerRefundId?: string;
+    /** PENDING until Razorpay reports refund.processed. Default PROCESSED. */
+    status?: 'PROCESSED' | 'PENDING';
   }): Promise<{ refund: RefundRecordItem; order: OrderRecord }>;
+  /** Applies refund.processed / refund.failed. null when the refund id is unknown. */
+  settleRefund(params: {
+    providerRefundId: string;
+    status: 'PROCESSED' | 'FAILED';
+    actorEmail: string;
+  }): Promise<{ changed: boolean; orderId: string } | null>;
   cancelOrderWithRestock(
     orderId: string,
     actorEmail: string,
@@ -433,6 +446,8 @@ export class PostgresRuntimeBackend implements RuntimeBackend {
           isActive: cust.isActive,
           emailVerified: cust.emailVerified,
           passwordHash: cust.passwordHash,
+          googleSubject: cust.googleSubject,
+          emailGrandfatheredAt: cust.emailGrandfatheredAt,
           passwordChangedAt: cust.passwordChangedAt,
         };
       },
@@ -520,6 +535,9 @@ export class PostgresRuntimeBackend implements RuntimeBackend {
   listOrders() {
     return this.orders.listOrders();
   }
+  listReservedSkus() {
+    return this.orders.listReservedSkus();
+  }
   findOrderByIdOrNumber(idOrNumber: string) {
     return this.orders.findOrderByIdOrNumber(idOrNumber);
   }
@@ -562,6 +580,9 @@ export class PostgresRuntimeBackend implements RuntimeBackend {
       },
       idempotent: res.idempotent,
     };
+  }
+  settleRefund(params: Parameters<RuntimeBackend['settleRefund']>[0]) {
+    return this.orders.settleRefund(params);
   }
   createRefund(params: Parameters<RuntimeBackend['createRefund']>[0]) {
     return this.orders.createRefund(params);
@@ -1133,6 +1154,12 @@ export class JsonRuntimeBackend implements RuntimeBackend {
   async listOrders() {
     return this.store.getState().orders;
   }
+  async listReservedSkus() {
+    const held = this.store
+      .getState()
+      .orders.filter((o) => o.financialStatus === 'PENDING' && o.fulfillmentStatus !== 'CANCELLED');
+    return new Set(held.flatMap((o) => o.lineItems.map((li) => li.sku)));
+  }
   async findOrderByIdOrNumber(idOrNumber: string) {
     return (
       this.store.getState().orders.find((o) => o.id === idOrNumber || o.orderNumber === idOrNumber) || null
@@ -1257,6 +1284,7 @@ export class JsonRuntimeBackend implements RuntimeBackend {
       paymentGateway: params.paymentGateway || 'RAZORPAY',
       idempotencyKey: params.idempotencyKey,
       razorpayOrderId: params.razorpayOrderId,
+      ...(params.buyerPanLast4 ? { buyerPanLast4: params.buyerPanLast4, buyerPanCiphertext: params.buyerPanCiphertext } : {}),
       lineItems: params.lineItems.map((i) => ({
         sku: i.sku,
         title: i.title,
@@ -1265,6 +1293,7 @@ export class JsonRuntimeBackend implements RuntimeBackend {
         metalPurity: i.metalPurity || '18K',
         diamondCarats: i.diamondCarats || '0.000',
         pricingSnapshotId: i.pricingSnapshotId || 'snap-immutable',
+        ...(i.priceBreakup ? { priceBreakup: i.priceBreakup } : {}),
       })),
       placedAt: new Date().toISOString(),
     };
@@ -1339,7 +1368,7 @@ export class JsonRuntimeBackend implements RuntimeBackend {
     const payment = s.payments.find((p) => p.orderId === order.id && p.status === 'CAPTURED');
     if (!payment) throw new Error(`PAYMENT_NOT_FOUND: No captured payment for ${order.orderNumber}`);
     const alreadyRefunded = s.refunds
-      .filter((r) => r.orderId === order.id && r.status === 'PROCESSED')
+      .filter((r) => r.orderId === order.id && r.status !== 'FAILED')
       .reduce((sum, r) => sum + Number(r.amountInr), 0);
     const remaining = Number((Number(order.totalPriceInr) - alreadyRefunded).toFixed(2));
     if (params.amountInr <= 0 || params.amountInr > remaining) {
@@ -1350,10 +1379,10 @@ export class JsonRuntimeBackend implements RuntimeBackend {
       orderId: order.id,
       orderNumber: order.orderNumber,
       paymentId: payment.id,
-      providerRefundId: `rfnd_${Date.now()}`,
+      providerRefundId: params.providerRefundId || `rfnd_${Date.now()}`,
       amountInr: params.amountInr.toFixed(2),
       reason: params.reason,
-      status: 'PROCESSED',
+      status: params.status ?? 'PROCESSED',
       initiatedByEmail: params.initiatedByEmail,
       processedAt: new Date().toISOString(),
     };
@@ -1369,6 +1398,31 @@ export class JsonRuntimeBackend implements RuntimeBackend {
     });
     this.persistOrThrow();
     return { refund, order };
+  }
+  async settleRefund(params: Parameters<RuntimeBackend['settleRefund']>[0]) {
+    const s = this.store.getState();
+    const refund = s.refunds.find((r) => r.providerRefundId === params.providerRefundId);
+    if (!refund) return null;
+    if (refund.status === params.status || refund.status === 'FAILED') return { changed: false, orderId: refund.orderId };
+    refund.status = params.status;
+    if (params.status === 'PROCESSED') refund.processedAt = new Date().toISOString();
+    const order = s.orders.find((o) => o.id === refund.orderId);
+    if (order && params.status === 'FAILED') {
+      const live = s.refunds
+        .filter((r) => r.orderId === order.id && r.status !== 'FAILED')
+        .reduce((sum, r) => sum + Number(r.amountInr), 0);
+      order.financialStatus = live <= 0.009 ? 'PAID' : live >= Number(order.totalPriceInr) - 0.01 ? 'REFUNDED' : 'PARTIALLY_REFUNDED';
+    }
+    this.store.stageAuditLog({
+      actorEmail: params.actorEmail,
+      actorRole: 'SYSTEM',
+      action: params.status === 'PROCESSED' ? 'REFUND_PROCESSED' : 'REFUND_FAILED',
+      entityType: 'RefundRecord',
+      entityId: refund.id,
+      summary: `Razorpay reported refund ${refund.providerRefundId} ${params.status.toLowerCase()}`,
+    });
+    this.persistOrThrow();
+    return { changed: true, orderId: refund.orderId };
   }
   async cancelOrderWithRestock(orderId: string, actorEmail: string, _cancelReason = 'Customer cancellation', actorRole = 'CUSTOMER') {
     const s = this.store.getState();

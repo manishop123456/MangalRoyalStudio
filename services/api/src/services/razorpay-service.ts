@@ -174,6 +174,39 @@ export function createRazorpayOrder(input: {
   });
 }
 
+export interface RazorpayRefundResponse {
+  id: string;
+  entity: string;
+  amount: number;
+  currency: string;
+  payment_id: string;
+  status: 'pending' | 'processed' | 'failed' | string;
+}
+
+/** Real refund against a captured payment (test keys in TEST mode). Amount in paise. */
+export function createRazorpayRefund(input: {
+  paymentId: string;
+  amountPaise: number;
+  receipt: string;
+  notes?: Record<string, string>;
+}): Promise<RazorpayRefundResponse> {
+  if (!Number.isInteger(input.amountPaise) || input.amountPaise <= 0) {
+    throw new Error('Razorpay refund amount must be a positive integer in paise.');
+  }
+  if (!/^pay_[A-Za-z0-9_-]+$/.test(input.paymentId)) {
+    throw new Error('Razorpay refund needs a Razorpay payment id (pay_...).');
+  }
+  return razorpayRequest<RazorpayRefundResponse>(`/payments/${encodeURIComponent(input.paymentId)}/refund`, {
+    method: 'POST',
+    body: JSON.stringify({
+      amount: input.amountPaise,
+      speed: 'normal',
+      receipt: input.receipt.slice(0, 40),
+      ...(input.notes ? { notes: input.notes } : {}),
+    }),
+  });
+}
+
 export function fetchRazorpayPayment(paymentId: string): Promise<RazorpayPaymentResponse> {
   return razorpayRequest<RazorpayPaymentResponse>(`/payments/${encodeURIComponent(paymentId)}`);
 }

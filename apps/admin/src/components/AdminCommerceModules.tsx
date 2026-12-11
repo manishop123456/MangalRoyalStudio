@@ -266,6 +266,9 @@ function OrderDetail({
   const [tracking, setTracking] = useState('');
   const [carrier, setCarrier] = useState('');
   const [note, setNote] = useState('');
+  const [refundAmount, setRefundAmount] = useState('');
+  const [refundReason, setRefundReason] = useState('');
+  const [refundRestock, setRefundRestock] = useState(true);
   const [busy, setBusy] = useState(false);
   const canManage = permissions.includes('ORDERS_MANAGE');
 
@@ -341,10 +344,45 @@ function OrderDetail({
     }
   }
 
+  async function submitRefund(e: React.FormEvent) {
+    e.preventDefault();
+    const amount = Number(refundAmount);
+    if (!(amount > 0) || refundReason.trim().length < 3) return;
+    const message =
+      `Refund ${inr(amount)} on order ${detail?.order?.orderNumber} through Razorpay?\n\n` +
+      'Razorpay sends the money back to the customer. This cannot be undone.' +
+      (refundRestock ? '\nThe piece(s) will be put back in stock.' : '');
+    if (!window.confirm(message)) return;
+    setBusy(true);
+    try {
+      const res = await adminFetch(`${apiBase}/api/admin/orders/${encodeURIComponent(orderId)}/refund`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ orderId, amountInr: amount.toFixed(2), reason: refundReason.trim(), restockItems: refundRestock }),
+      });
+      const data = await readJson(res);
+      if (!res.ok) throw new Error(errorText(data, 'Refund refused.'));
+      notify(`Refund ${data.refund?.providerRefundId} ${data.refund?.status === 'PROCESSED' ? 'processed' : 'initiated (Razorpay will confirm)'}.`);
+      setRefundAmount('');
+      setRefundReason('');
+      await load();
+      onChanged();
+    } catch (err: any) {
+      notify(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (error) return <p role="alert" style={{ color: 'var(--mrs-danger)', marginTop: 16 }}>{error}</p>;
   if (!detail || !workflow) return <p style={{ marginTop: 16 }}>Loading order…</p>;
   const order = detail.order;
   const payment = (detail.payments || [])[0];
+  const refundedSoFar = (detail.refunds || [])
+    .filter((r: any) => r.status !== 'FAILED')
+    .reduce((sum: number, r: any) => sum + Number(r.amountInr), 0);
+  const refundable = Math.max(0, Number(order.totalPriceInr) - refundedSoFar);
+  const canRefund = canManage && ['PAID', 'PARTIALLY_REFUNDED'].includes(order.financialStatus) && refundable > 0.009;
   return (
     <section data-testid="order-detail" style={{ marginTop: 20, padding: 18, border: '1px solid var(--mrs-border)', borderRadius: 10 }}>
       <div className="mrs-card-header">
@@ -381,7 +419,12 @@ function OrderDetail({
         <div>
           <div className="mrs-label">Shipping</div>
           <div>Tracking: {workflow.tracking?.trackingNumber || '—'}{workflow.tracking?.carrier ? ` (${workflow.tracking.carrier})` : ''}</div>
-          <div>Refunds: {(detail.refunds || []).length ? (detail.refunds || []).map((r: any) => inr(r.amountInr)).join(', ') : 'none'}</div>
+          <div>Refunds: {(detail.refunds || []).length ? '' : 'none'}</div>
+          {(detail.refunds || []).map((r: any) => (
+            <div key={r.id} style={{ fontSize: 12 }}>
+              {inr(r.amountInr)} · {r.status} · {when(r.processedAt)} · <code>{r.providerRefundId}</code>{r.reason ? ` · ${r.reason}` : ''}
+            </div>
+          ))}
         </div>
       </div>
 
@@ -402,12 +445,12 @@ function OrderDetail({
                 <td><strong>{inr(li.purchaseTimePriceInr)}</strong></td>
                 <td>
                   {li.priceBreakup ? (
-                    <details>
+                    <details data-testid="line-breakup">
                       <summary>View</summary>
-                      <pre style={{ fontSize: 11, whiteSpace: 'pre-wrap' }}>{JSON.stringify(li.priceBreakup, null, 2)}</pre>
+                      <LineBreakup b={li.priceBreakup} />
                     </details>
                   ) : (
-                    <span style={{ color: 'var(--mrs-muted)' }}>{li.pricingSnapshotId ? `snapshot ${li.pricingSnapshotId}` : '—'}</span>
+                    <span style={{ color: 'var(--mrs-muted)' }}>{li.customizationSnapshot ? 'Bespoke quote (see selections)' : 'Not recorded (order placed before line snapshots)'}</span>
                   )}
                 </td>
               </tr>
@@ -450,6 +493,23 @@ function OrderDetail({
             <textarea className="mrs-input" rows={3} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} aria-label="Internal note" />
             <button className="mrs-btn mrs-btn-secondary" style={{ marginTop: 8 }} type="submit" disabled={busy || !note.trim()}>Add note</button>
           </form>
+          {canRefund ? (
+            <form onSubmit={submitRefund} data-testid="refund-form">
+              <h4 style={{ margin: '0 0 8px' }}>Refund through Razorpay</h4>
+              <div style={{ fontSize: 12, color: 'var(--mrs-muted)', marginBottom: 6 }}>
+                Refundable: {inr(refundable)}{refundedSoFar > 0 ? ` (already refunded ${inr(refundedSoFar)})` : ''}
+              </div>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <input className="mrs-input" type="number" min="1" step="0.01" max={refundable.toFixed(2)} required placeholder="Amount (₹)" aria-label="Refund amount" value={refundAmount} onChange={(e) => setRefundAmount(e.target.value)} />
+                <button type="button" className="mrs-btn mrs-btn-secondary" onClick={() => setRefundAmount(refundable.toFixed(2))}>Full</button>
+              </div>
+              <input className="mrs-input" style={{ marginTop: 8 }} required minLength={3} maxLength={300} placeholder="Reason" aria-label="Refund reason" value={refundReason} onChange={(e) => setRefundReason(e.target.value)} />
+              <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 13, marginTop: 8 }}>
+                <input type="checkbox" checked={refundRestock} onChange={(e) => setRefundRestock(e.target.checked)} /> Put the piece(s) back in stock
+              </label>
+              <button className="mrs-btn mrs-btn-gold" style={{ marginTop: 8 }} type="submit" disabled={busy}>Refund</button>
+            </form>
+          ) : null}
         </div>
       ) : null}
 
@@ -517,11 +577,11 @@ export function CustomersModule({ apiBase, adminFetch, permissions, notify }: Co
       <div className="mrs-table-wrap">
         <table className="mrs-table">
           <thead>
-            <tr><th>Name</th><th>Email</th><th>Phone</th><th>Signed up</th><th>Email verified</th><th>Orders</th><th /></tr>
+            <tr><th>Name</th><th>Email</th><th>Phone</th><th>Signed up</th><th>Method</th><th>Email verified</th><th>Orders</th><th /></tr>
           </thead>
           <tbody>
             {customers.length === 0 ? (
-              <tr><td colSpan={7} style={{ color: 'var(--mrs-muted)' }}>No customers yet.</td></tr>
+              <tr><td colSpan={8} style={{ color: 'var(--mrs-muted)' }}>No customers yet.</td></tr>
             ) : (
               customers.map((c) => (
                 <tr key={c.id} style={selected === c.id ? { background: 'var(--mrs-blush)' } : undefined}>
@@ -529,6 +589,7 @@ export function CustomersModule({ apiBase, adminFetch, permissions, notify }: Co
                   <td>{c.email}</td>
                   <td>{c.phone || '—'}</td>
                   <td>{when(c.createdAt)}</td>
+                  <td>{c.signUpMethod || '—'}</td>
                   <td>{c.emailVerified ? 'Yes' : 'No'}</td>
                   <td>{c.totalOrdersCount ?? 0}</td>
                   <td>
@@ -556,6 +617,17 @@ function CustomerDetail({ customerId, apiBase, adminFetch, permissions, notify, 
   const [data, setData] = useState<any>(null);
   const [error, setError] = useState<string | null>(null);
   const canManageTesters = permissions.includes('SETTINGS_MANAGE') && permissions.includes('CUSTOMERS_PII_VIEW');
+  const canResetPassword = permissions.includes('USERS_MANAGE');
+  const [resetLink, setResetLink] = useState<{ url: string; expiresAt: string } | null>(null);
+
+  async function generateResetLink() {
+    const c = data.customer;
+    if (!window.confirm(`Create a one-time password reset link for ${c.email}?\n\nIt works once, for 30 minutes. Send it only to the customer's registered mobile number on WhatsApp. Any earlier link stops working.`)) return;
+    const res = await adminFetch(`${apiBase}/api/admin/customers/${encodeURIComponent(customerId)}/reset-link`, { method: 'POST' });
+    const body = await readJson(res);
+    if (!res.ok) notify(errorText(body, 'Could not create a reset link.'));
+    else setResetLink(body);
+  }
 
   const load = useCallback(async () => {
     const res = await adminFetch(`${apiBase}/api/admin/customers/${encodeURIComponent(customerId)}/profile`);
@@ -600,13 +672,34 @@ function CustomerDetail({ customerId, apiBase, adminFetch, permissions, notify, 
               {c.purchaseTester ? 'Remove from testers' : 'Add to purchase testers'}
             </button>
           ) : null}
+          {canResetPassword && c.isActive ? (
+            <button type="button" className="mrs-btn mrs-btn-secondary" onClick={generateResetLink} data-testid="generate-reset-link">
+              Generate reset link
+            </button>
+          ) : null}
           <button type="button" className="mrs-btn mrs-btn-secondary" onClick={onClose}>Close</button>
         </div>
       </div>
+      {resetLink ? (
+        <div data-testid="reset-link" style={{ margin: '0 0 14px', padding: 12, border: '1px dashed var(--mrs-border)', borderRadius: 8, fontSize: 13 }}>
+          <div className="mrs-label">One-time reset link (expires {when(resetLink.expiresAt)})</div>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 6 }}>
+            <input className="mrs-input" readOnly value={resetLink.url} aria-label="Reset link" onFocus={(e) => e.currentTarget.select()} />
+            <button
+              type="button"
+              className="mrs-btn mrs-btn-secondary"
+              onClick={() => navigator.clipboard.writeText(resetLink.url).then(() => notify('Reset link copied.'), () => notify('Copy failed; select the link and copy it.'))}
+            >
+              Copy
+            </button>
+          </div>
+          <div style={{ color: 'var(--mrs-muted)', marginTop: 6 }}>Send it on WhatsApp to the mobile number on this account only. It is not shown again.</div>
+        </div>
+      ) : null}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12, fontSize: 13 }}>
         <div><div className="mrs-label">Email</div>{c.email} {c.emailVerified ? '(verified)' : '(not verified)'}</div>
         <div><div className="mrs-label">Phone</div>{c.phone || '—'}</div>
-        <div><div className="mrs-label">Signed up</div>{when(c.createdAt)}</div>
+        <div><div className="mrs-label">Signed up</div>{when(c.createdAt)}<div style={{ color: 'var(--mrs-muted)' }}>{c.signUpMethod || ''}</div></div>
         <div><div className="mrs-label">Account</div>{c.isActive ? 'Active' : 'Disabled'} · tester: {c.purchaseTester ? 'yes' : 'no'}</div>
         <div><div className="mrs-label">PAN</div>{c.pan || 'Not on file'}</div>
         <div><div className="mrs-label">Orders</div>{c.totalOrdersCount ?? 0}{c.totalSpentInr !== undefined ? ` · ${inr(c.totalSpentInr)}` : ''}</div>
@@ -620,6 +713,19 @@ function CustomerDetail({ customerId, apiBase, adminFetch, permissions, notify, 
             <li key={a.id}>
               {[a.fullName, a.line1, a.line2, a.city, a.state, a.pincode].filter(Boolean).join(', ')}
               {a.isDefault ? ' (default)' : ''}
+            </li>
+          ))}
+        </ul>
+      )}
+      <h4 style={{ margin: '16px 0 6px' }}>Wishlist</h4>
+      {(data.wishlist || []).length === 0 ? (
+        <p style={{ color: 'var(--mrs-muted)', fontSize: 13 }}>Empty.</p>
+      ) : (
+        <ul style={{ fontSize: 13, paddingLeft: 18 }} data-testid="customer-wishlist">
+          {data.wishlist.map((w: any) => (
+            <li key={w.sku || w.handle}>
+              {w.title || w.handle} {w.sku ? <code>{w.sku}</code> : null}
+              {w.status !== 'ACTIVE' ? <span style={{ color: 'var(--mrs-muted)' }}> (no longer listed)</span> : null}
             </li>
           ))}
         </ul>
@@ -908,6 +1014,305 @@ export function InvoiceSettingsModule({ apiBase, adminFetch, permissions, notify
           ) : null}
         </form>
       ) : null}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Product page settings: dispatch line, exchange / buyback %, standard studio rates and the two display toggles.
+// None of these values change a price.
+// ---------------------------------------------------------------------------------------------------------------
+
+interface ProductPageForm {
+  dispatchTimeText: string;
+  exchangePercent: string;
+  buybackPercent: string;
+  showExchangeValue: boolean;
+  standardMakingChargePerGramInr: string;
+  standardDiamondRatePerCaratInr: string;
+  showStandardRateComparison: boolean;
+}
+
+const toForm = (s: any): ProductPageForm => ({
+  dispatchTimeText: String(s?.dispatchTimeText ?? ''),
+  exchangePercent: String(s?.exchangePercent ?? ''),
+  buybackPercent: String(s?.buybackPercent ?? ''),
+  showExchangeValue: Boolean(s?.showExchangeValue),
+  standardMakingChargePerGramInr: String(s?.standardMakingChargePerGramInr ?? ''),
+  standardDiamondRatePerCaratInr: String(s?.standardDiamondRatePerCaratInr ?? ''),
+  showStandardRateComparison: Boolean(s?.showStandardRateComparison),
+});
+
+export function ProductPageSettingsModule({ apiBase, adminFetch, permissions, notify }: CommonProps) {
+  const [form, setForm] = useState<ProductPageForm | null>(null);
+  const [meta, setMeta] = useState<{ updatedBy: string | null; updatedAt: string | null } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const canEdit = permissions.includes('SETTINGS_MANAGE');
+
+  const apply = (data: any) => {
+    setForm(toForm(data.settings));
+    setMeta({ updatedBy: data.settings?.updatedBy ?? null, updatedAt: data.settings?.updatedAt ?? null });
+  };
+
+  useEffect(() => {
+    adminFetch(`${apiBase}/api/admin/settings/product-page`).then(async (res) => {
+      const data = await readJson(res);
+      if (!res.ok) setError(errorText(data, 'Could not load product page settings.'));
+      else apply(data);
+    });
+  }, [adminFetch, apiBase]);
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    if (!form) return;
+    setBusy(true);
+    try {
+      const body = {
+        dispatchTimeText: form.dispatchTimeText.trim(),
+        exchangePercent: Number(form.exchangePercent),
+        buybackPercent: Number(form.buybackPercent),
+        showExchangeValue: form.showExchangeValue,
+        standardMakingChargePerGramInr: Number(form.standardMakingChargePerGramInr),
+        standardDiamondRatePerCaratInr: Number(form.standardDiamondRatePerCaratInr),
+        showStandardRateComparison: form.showStandardRateComparison,
+      };
+      const res = await adminFetch(`${apiBase}/api/admin/settings/product-page`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const data = await readJson(res);
+      if (!res.ok) {
+        const fields = data?.details?.fieldErrors;
+        throw new Error(
+          fields && typeof fields === 'object'
+            ? Object.entries(fields).map(([k, v]) => `${k}: ${(v as string[]).join(', ')}`).join('; ')
+            : errorText(data, 'Could not save.')
+        );
+      }
+      apply(data);
+      notify('Product page settings saved. The storefront picks them up within a minute.');
+      setError(null);
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const text = (key: keyof ProductPageForm, label: string, hint: string, inputMode?: 'numeric' | 'decimal') =>
+    form ? (
+      <div className="mrs-form-row">
+        <label className="mrs-label" htmlFor={`ppg-${key}`}>{label}</label>
+        <input
+          id={`ppg-${key}`}
+          className="mrs-input"
+          inputMode={inputMode}
+          value={form[key] as string}
+          readOnly={!canEdit}
+          onChange={(e) => setForm({ ...form, [key]: e.target.value })}
+        />
+        <div style={{ fontSize: 11.5, color: 'var(--mrs-muted)', marginTop: 2 }}>{hint}</div>
+      </div>
+    ) : null;
+
+  const toggle = (key: 'showExchangeValue' | 'showStandardRateComparison', label: string, hint: string) =>
+    form ? (
+      <div className="mrs-form-row" style={{ gridColumn: '1 / -1' }}>
+        <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontWeight: 600 }}>
+          <input
+            type="checkbox"
+            data-testid={`ppg-${key}`}
+            checked={form[key]}
+            disabled={!canEdit}
+            onChange={(e) => setForm({ ...form, [key]: e.target.checked })}
+          />
+          {label}: {form[key] ? 'ON' : 'OFF'}
+        </label>
+        <div style={{ fontSize: 11.5, color: 'var(--mrs-muted)', marginTop: 2 }}>{hint}</div>
+      </div>
+    ) : null;
+
+  return (
+    <div className="mrs-card" data-testid="product-page-settings-module">
+      <div className="mrs-card-header">
+        <div>
+          <h2 className="mrs-card-title">Product page settings</h2>
+          <p style={{ fontSize: 13, color: 'var(--mrs-muted)', marginTop: 4 }}>
+            What every priced product page says about dispatch, exchange / buyback and the standard studio rates.
+            Prices and checkout amounts are not affected. Stock per piece is set under Inventory Management.
+          </p>
+          {meta?.updatedAt ? (
+            <p style={{ fontSize: 12, color: 'var(--mrs-muted)', marginTop: 4 }}>
+              Last saved {when(meta.updatedAt)} by {meta.updatedBy}
+            </p>
+          ) : (
+            <p style={{ fontSize: 12, color: 'var(--mrs-muted)', marginTop: 4 }}>Showing defaults (never saved).</p>
+          )}
+        </div>
+      </div>
+      {error ? <p role="alert" style={{ color: 'var(--mrs-danger)' }}>{error}</p> : null}
+      {form ? (
+        <form onSubmit={save} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 14 }}>
+          {text('dispatchTimeText', 'Dispatch time', 'e.g. "Ships in 2–4 business days". Leave blank to show no dispatch line.')}
+          {text('exchangePercent', 'Lifetime exchange (%)', 'Of the piece\'s current gold + diamond value.', 'decimal')}
+          {text('buybackPercent', 'Buyback (%)', 'Of the piece\'s current gold + diamond value.', 'decimal')}
+          {text('standardMakingChargePerGramInr', 'Standard making charge (₹/g)', 'Shown struck through next to the actual making rate.', 'numeric')}
+          {text('standardDiamondRatePerCaratInr', 'Standard diamond rate (₹/ct)', 'Shown struck through next to the actual diamond rate.', 'numeric')}
+          {toggle(
+            'showStandardRateComparison',
+            'Show standard-rate comparison',
+            'ON: struck standard rates and "You save ₹X". OFF: a "Special online making charge" badge instead.'
+          )}
+          {toggle(
+            'showExchangeValue',
+            'Show today\'s exchange / buyback value in the price breakup',
+            'Keep OFF until the client confirms the basis: gold at today\'s rate × gold weight + diamonds at today\'s rate; no making, GST or coloured stones.'
+          )}
+          {canEdit ? (
+            <div style={{ gridColumn: '1 / -1' }}>
+              <button className="mrs-btn mrs-btn-gold" type="submit" disabled={busy}>Save product page settings</button>
+            </div>
+          ) : null}
+        </form>
+      ) : null}
+    </div>
+  );
+}
+
+/** Inventory table cell: shows the stock count and, with PRODUCTS_WRITE, lets the admin set it (audited). */
+export function StockQuantityCell({
+  apiBase,
+  adminFetch,
+  permissions,
+  notify,
+  sku,
+  quantity,
+  onSaved,
+}: CommonProps & { sku: string; quantity: number; onSaved: (qty: number) => void }) {
+  const [value, setValue] = useState(String(quantity ?? 0));
+  const [busy, setBusy] = useState(false);
+  useEffect(() => setValue(String(quantity ?? 0)), [quantity]);
+  const canEdit = permissions.includes('PRODUCTS_WRITE');
+  if (!canEdit) return <strong>{quantity} units</strong>;
+  const dirty = value !== String(quantity ?? 0);
+
+  async function save() {
+    const next = Number(value);
+    if (!Number.isInteger(next) || next < 0) {
+      notify('Stock must be a whole number, 0 or more.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await adminFetch(`${apiBase}/api/admin/inventory/adjust`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sku, setQuantity: next, expectedQuantity: quantity, reason: 'Stock set in admin inventory table' }),
+      });
+      const data = await readJson(res);
+      if (!res.ok) throw new Error(errorText(data, 'Could not save stock.'));
+      onSaved(Number(data.inventoryQuantity));
+      notify(`${sku}: stock ${data.previousQuantity} → ${data.inventoryQuantity}`);
+    } catch (err: any) {
+      notify(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+      <input
+        aria-label={`Stock for ${sku}`}
+        className="mrs-input"
+        style={{ width: 72, padding: '4px 8px' }}
+        inputMode="numeric"
+        value={value}
+        onChange={(e) => setValue(e.target.value.replace(/[^0-9]/g, ''))}
+      />
+      {dirty ? (
+        <button type="button" className="mrs-btn mrs-btn-gold" style={{ padding: '4px 10px' }} disabled={busy} onClick={save}>
+          Save
+        </button>
+      ) : (
+        <span style={{ fontSize: 12, color: 'var(--mrs-muted)' }}>{quantity > 0 ? 'in stock' : 'sold / none'}</span>
+      )}
+    </span>
+  );
+}
+
+/** One order line's price breakup as charged at checkout (snapshot saved with the order). */
+function LineBreakup({ b }: { b: Record<string, any> }) {
+  const rows: [string, string, string][] = [
+    [`Gold ${b.metalPurity ?? ''}`, `${b.goldWeightGrams ?? '—'} g × ${inr(b.metalRatePerGramInr)}/g`, inr(b.goldValueInr)],
+    ['Making', `${b.goldWeightGrams ?? '—'} g × ${inr(b.makingChargeRateInr)}/g`, inr(b.makingChargeValueInr)],
+  ];
+  if (Number(b.diamondCarats) > 0) rows.push(['Diamonds', `${Number(b.diamondCarats)} ct × ${inr(b.diamondRatePerCaratInr)}/ct`, inr(b.diamondValueInr)]);
+  rows.push([`GST ${Number(b.gstRatePercent)}%`, '', inr(b.gstAmountInr)]);
+  return (
+    <table style={{ fontSize: 11.5, marginTop: 6 }}>
+      <tbody>
+        {rows.map(([label, basis, amount]) => (
+          <tr key={label}><td style={{ paddingRight: 10 }}>{label}</td><td style={{ paddingRight: 10, color: 'var(--mrs-muted)' }}>{basis}</td><td style={{ textAlign: 'right' }}>{amount}</td></tr>
+        ))}
+        <tr><td><strong>Total</strong></td><td style={{ color: 'var(--mrs-muted)' }}>rates of {when(b.calculatedAt)}</td><td style={{ textAlign: 'right' }}><strong>{inr(b.totalInr)}</strong></td></tr>
+        {b.matchesChargedPrice === false ? (
+          <tr><td colSpan={3} style={{ color: 'var(--mrs-danger)' }}>Charged {inr(b.chargedUnitPriceInr)} per piece, which differs from this breakup total.</td></tr>
+        ) : null}
+      </tbody>
+    </table>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Refunds: every refund recorded against an order.
+// ---------------------------------------------------------------------------------------------------------------
+
+export function RefundsModule({ apiBase, adminFetch }: Omit<CommonProps, 'notify'>) {
+  const [refunds, setRefunds] = useState<any[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    adminFetch(`${apiBase}/api/admin/refunds`).then(async (res) => {
+      const data = await readJson(res);
+      if (!res.ok) setError(errorText(data, 'Could not load refunds.'));
+      else setRefunds(data.refunds || []);
+    });
+  }, [adminFetch, apiBase]);
+  return (
+    <div className="mrs-card" data-testid="refunds-module">
+      <div className="mrs-card-header">
+        <h2 className="mrs-card-title">Refunds</h2>
+      </div>
+      {error ? <p role="alert" style={{ color: 'var(--mrs-danger)' }}>{error}</p> : null}
+      <div className="mrs-table-wrap">
+        <table className="mrs-table">
+          <thead>
+            <tr><th>Processed</th><th>Order #</th><th>Amount</th><th>Status</th><th>Razorpay refund ID</th><th>Payment ID</th><th>Reason</th><th>By</th></tr>
+          </thead>
+          <tbody>
+            {!refunds ? (
+              <tr><td colSpan={8}>Loading…</td></tr>
+            ) : refunds.length === 0 ? (
+              <tr><td colSpan={8} style={{ color: 'var(--mrs-muted)' }}>No refunds yet.</td></tr>
+            ) : (
+              refunds.map((r) => (
+                <tr key={r.id}>
+                  <td>{when(r.processedAt)}</td>
+                  <td>{r.orderNumber}</td>
+                  <td><strong>{inr(r.amountInr)}</strong></td>
+                  <td>{r.status}</td>
+                  <td><code>{r.providerRefundId}</code></td>
+                  <td><code>{r.paymentId}</code></td>
+                  <td>{r.reason || '—'}</td>
+                  <td>{r.initiatedByEmail}</td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

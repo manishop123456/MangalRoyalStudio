@@ -98,14 +98,15 @@ function jwtExpiryEpochSeconds(token: string): number | null {
   }
 }
 
-function serializeCookie(
+export function serializeCookie(
   name: string,
   value: string,
-  options: { maxAgeSeconds: number; sameSite: 'Strict' | 'Lax' | 'None'; secure: boolean }
+  options: { maxAgeSeconds: number; sameSite: 'Strict' | 'Lax' | 'None'; secure: boolean },
+  path = '/'
 ): string {
   const parts = [
     `${name}=${encodeURIComponent(value)}`,
-    'Path=/',
+    `Path=${path}`,
     'HttpOnly',
     `SameSite=${options.sameSite}`,
     `Max-Age=${Math.max(0, Math.floor(options.maxAgeSeconds))}`,
@@ -114,7 +115,7 @@ function serializeCookie(
   return parts.join('; ');
 }
 
-function appendSetCookie(res: Response, cookie: string): void {
+export function appendSetCookie(res: Response, cookie: string): void {
   const existing = res.getHeader('Set-Cookie');
   const list = Array.isArray(existing) ? existing.map(String) : existing ? [String(existing)] : [];
   res.setHeader('Set-Cookie', [...list, cookie]);

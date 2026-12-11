@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import type { Express, NextFunction, Request, RequestHandler, Response } from 'express';
 import { z } from 'zod';
-import { CustomerPasswordSchema, IndianMobileSchema } from '@mrs/shared';
+import { CustomerPasswordSchema, IndianMobileSchema, ProductPageSettingsSchema } from '@mrs/shared';
 import type { PermissionCode } from '@mrs/shared';
 import type { RuntimeBackend } from '../db/runtime-backend.js';
 import type { CustomerRecord, OrderRecord } from '../store/data-store.js';
@@ -43,6 +43,8 @@ const asyncHandler =
   };
 
 const RESET_TOKEN_TTL_MS = 30 * 60 * 1000;
+export const STUDIO_WHATSAPP_DISPLAY = '98678 98400';
+export const FORGOT_PASSWORD_WHATSAPP_MESSAGE = `WhatsApp us on ${STUDIO_WHATSAPP_DISPLAY} from your registered mobile number and we will send you a one-time reset link.`;
 const RESET_RESEND_COOLDOWN_MS = 60 * 1000;
 
 const hashToken = (token: string) => crypto.createHash('sha256').update(token).digest('hex');
@@ -161,10 +163,8 @@ export function registerAccountRoutes(app: Express, deps: AccountRouteDeps): voi
       if (!parsed.success) return validationError(res, parsed.error);
       const storefrontUrl = storefrontPublicUrl();
       if (!isEmailConfigured() || !storefrontUrl) {
-        res.status(503).json({
-          error: 'EMAIL_UNAVAILABLE',
-          message: 'Password reset is temporarily unavailable because email is not configured.',
-        });
+        // No email yet: the studio sends a one-time link generated in admin (Customers > Generate reset link).
+        res.status(200).json({ channel: 'WHATSAPP', whatsapp: STUDIO_WHATSAPP_DISPLAY, message: FORGOT_PASSWORD_WHATSAPP_MESSAGE });
         return;
       }
       const customer = await backend.findCustomerByEmail(normalizeEmail(parsed.data.email));
@@ -567,6 +567,40 @@ export function registerAccountRoutes(app: Express, deps: AccountRouteDeps): voi
   // Admin: customers
   // -----------------------------------------------------------------------------------------------------------
 
+  // Admin: one-time password reset link (single use, 30 minutes) to send to the customer by WhatsApp.
+  app.post(
+    '/api/admin/customers/:customerId/reset-link',
+    requireAuth,
+    requirePermission('USERS_MANAGE'),
+    asyncHandler(async (req, res) => {
+      const customer = await backend.findCustomerById(String(req.params.customerId));
+      if (!customer || customer.isActive === false) {
+        res.status(404).json({ error: 'CUSTOMER_NOT_FOUND', message: 'No active customer with this id.' });
+        return;
+      }
+      const storefrontUrl = storefrontPublicUrl();
+      if (!storefrontUrl) {
+        res.status(503).json({ error: 'STOREFRONT_URL_MISSING', message: 'STOREFRONT_PUBLIC_URL is not configured.' });
+        return;
+      }
+      const token = crypto.randomBytes(32).toString('base64url');
+      const now = new Date();
+      const expiresAt = new Date(now.getTime() + RESET_TOKEN_TTL_MS);
+      // Replaces any earlier link: only the newest one works.
+      await store.setPasswordReset(customer.id, hashToken(token), expiresAt, now);
+      await audit({
+        actorEmail: req.adminUser!.email,
+        actorRole: req.adminUser!.role,
+        action: 'CUSTOMER_RESET_LINK_GENERATED',
+        entityType: 'Customer',
+        entityId: customer.id,
+        summary: `One-time password reset link generated for ${customer.email} (expires ${expiresAt.toISOString()}).`,
+      });
+      res.setHeader('Cache-Control', 'no-store');
+      res.status(201).json({ url: `${storefrontUrl}/account/reset-password#token=${token}`, expiresAt: expiresAt.toISOString() });
+    })
+  );
+
   app.get(
     '/api/admin/customers/:customerId/profile',
     requireAuth,
@@ -579,12 +613,20 @@ export function registerAccountRoutes(app: Express, deps: AccountRouteDeps): voi
         return;
       }
       const pii = has(req, 'CUSTOMERS_PII_VIEW');
-      const [addresses, orders, deletionRequests, tester] = await Promise.all([
+      const [addresses, orders, deletionRequests, tester, wishlist, products] = await Promise.all([
         store.listAddresses(customer.id),
         backend.listOrdersByCustomer(customer.id, customer.email),
         store.listDeletionRequests(),
         store.isTester(customer.email),
+        store.getAccountWishlist(customer.id),
+        backend.listProducts(),
       ]);
+      // The account wishlist stores SKUs (older entries may be handles): match either, case-insensitively.
+      const byKey = new Map<string, (typeof products)[number]>();
+      for (const p of products) {
+        byKey.set(p.sku.toLowerCase(), p);
+        byKey.set(p.handle.toLowerCase(), p);
+      }
       res.json({
         customer: {
           id: customer.id,
@@ -595,6 +637,7 @@ export function registerAccountRoutes(app: Express, deps: AccountRouteDeps): voi
           emailVerified: customer.emailVerified === true,
           isActive: customer.isActive !== false,
           createdAt: customer.createdAt,
+          signUpMethod: customer.passwordHash ? 'Email & password' : 'Guest checkout',
           pan: pii ? maskPan(customer.panLast4) : customer.panLast4 ? 'on file' : null,
           totalOrdersCount: customer.totalOrdersCount,
           totalSpentInr: pii ? customer.totalSpentInr : undefined,
@@ -611,6 +654,10 @@ export function registerAccountRoutes(app: Express, deps: AccountRouteDeps): voi
             totalPriceInr: o.totalPriceInr,
           })),
         deletionRequests: deletionRequests.filter((d) => d.customerId === customer.id),
+        wishlist: wishlist.map((key) => {
+          const p = byKey.get(String(key).toLowerCase());
+          return { handle: p?.handle ?? key, sku: p?.sku ?? key, title: p?.title ?? null, status: p ? p.status ?? 'ACTIVE' : 'REMOVED' };
+        }),
       });
     })
   );
@@ -904,6 +951,63 @@ export function registerAccountRoutes(app: Express, deps: AccountRouteDeps): voi
         afterData: saved,
       });
       res.json({ settings: saved, printedGstin: printedGstin(saved), missing: gaps, liveSwitchAllowed: gaps.length === 0 });
+    })
+  );
+
+  // Product-page settings: public read (the storefront renders stock, exchange and standard-rate lines from it),
+  // owner/settings-manager write with an audit row. None of these values change a price.
+  app.get(
+    '/api/public/product-page-settings',
+    asyncHandler(async (_req, res) => {
+      const { updatedBy: _by, updatedAt: _at, ...settings } = await store.getProductPageSettings();
+      res.set('Cache-Control', 'public, max-age=60');
+      res.json({ settings });
+    })
+  );
+
+  app.get(
+    '/api/admin/settings/product-page',
+    requireAuth,
+    requirePermission('PRODUCTS_VIEW'),
+    asyncHandler(async (_req, res) => {
+      res.json({ settings: await store.getProductPageSettings() });
+    })
+  );
+
+  app.put(
+    '/api/admin/settings/product-page',
+    requireAuth,
+    requirePermission('SETTINGS_MANAGE'),
+    asyncHandler(async (req, res) => {
+      const parsed = ProductPageSettingsSchema.safeParse(req.body ?? {});
+      if (!parsed.success) return validationError(res, parsed.error);
+      const before = await store.getProductPageSettings();
+      const saved = await store.saveProductPageSettings(parsed.data, req.adminUser!.email);
+      await audit({
+        actorEmail: req.adminUser!.email,
+        actorRole: req.adminUser!.role,
+        action: 'PRODUCT_PAGE_SETTINGS_UPDATED',
+        entityType: 'StoreSetting',
+        entityId: 'productPageSettings',
+        summary: 'Product page settings saved (dispatch line, exchange/buyback %, standard rates, toggles).',
+        beforeData: before,
+        afterData: saved,
+      });
+      res.json({ settings: saved });
+    })
+  );
+
+  // Every refund recorded against an order (newest first), for the admin Refunds screen.
+  app.get(
+    '/api/admin/refunds',
+    requireAuth,
+    requirePermission('PAYMENTS_VIEW'),
+    asyncHandler(async (_req, res) => {
+      const refunds = await backend.listRefunds();
+      res.json({
+        total: refunds.length,
+        refunds: [...refunds].sort((a, b) => String(b.processedAt).localeCompare(String(a.processedAt))),
+      });
     })
   );
 }
