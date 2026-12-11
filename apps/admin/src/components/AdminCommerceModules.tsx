@@ -266,6 +266,9 @@ function OrderDetail({
   const [tracking, setTracking] = useState('');
   const [carrier, setCarrier] = useState('');
   const [note, setNote] = useState('');
+  const [refundAmount, setRefundAmount] = useState('');
+  const [refundReason, setRefundReason] = useState('');
+  const [refundRestock, setRefundRestock] = useState(true);
   const [busy, setBusy] = useState(false);
   const canManage = permissions.includes('ORDERS_MANAGE');
 
@@ -341,10 +344,45 @@ function OrderDetail({
     }
   }
 
+  async function submitRefund(e: React.FormEvent) {
+    e.preventDefault();
+    const amount = Number(refundAmount);
+    if (!(amount > 0) || refundReason.trim().length < 3) return;
+    const message =
+      `Refund ${inr(amount)} on order ${detail?.order?.orderNumber} through Razorpay?\n\n` +
+      'Razorpay sends the money back to the customer. This cannot be undone.' +
+      (refundRestock ? '\nThe piece(s) will be put back in stock.' : '');
+    if (!window.confirm(message)) return;
+    setBusy(true);
+    try {
+      const res = await adminFetch(`${apiBase}/api/admin/orders/${encodeURIComponent(orderId)}/refund`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ orderId, amountInr: amount.toFixed(2), reason: refundReason.trim(), restockItems: refundRestock }),
+      });
+      const data = await readJson(res);
+      if (!res.ok) throw new Error(errorText(data, 'Refund refused.'));
+      notify(`Refund ${data.refund?.providerRefundId} ${data.refund?.status === 'PROCESSED' ? 'processed' : 'initiated (Razorpay will confirm)'}.`);
+      setRefundAmount('');
+      setRefundReason('');
+      await load();
+      onChanged();
+    } catch (err: any) {
+      notify(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (error) return <p role="alert" style={{ color: 'var(--mrs-danger)', marginTop: 16 }}>{error}</p>;
   if (!detail || !workflow) return <p style={{ marginTop: 16 }}>Loading order…</p>;
   const order = detail.order;
   const payment = (detail.payments || [])[0];
+  const refundedSoFar = (detail.refunds || [])
+    .filter((r: any) => r.status !== 'FAILED')
+    .reduce((sum: number, r: any) => sum + Number(r.amountInr), 0);
+  const refundable = Math.max(0, Number(order.totalPriceInr) - refundedSoFar);
+  const canRefund = canManage && ['PAID', 'PARTIALLY_REFUNDED'].includes(order.financialStatus) && refundable > 0.009;
   return (
     <section data-testid="order-detail" style={{ marginTop: 20, padding: 18, border: '1px solid var(--mrs-border)', borderRadius: 10 }}>
       <div className="mrs-card-header">
@@ -455,6 +493,23 @@ function OrderDetail({
             <textarea className="mrs-input" rows={3} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} aria-label="Internal note" />
             <button className="mrs-btn mrs-btn-secondary" style={{ marginTop: 8 }} type="submit" disabled={busy || !note.trim()}>Add note</button>
           </form>
+          {canRefund ? (
+            <form onSubmit={submitRefund} data-testid="refund-form">
+              <h4 style={{ margin: '0 0 8px' }}>Refund through Razorpay</h4>
+              <div style={{ fontSize: 12, color: 'var(--mrs-muted)', marginBottom: 6 }}>
+                Refundable: {inr(refundable)}{refundedSoFar > 0 ? ` (already refunded ${inr(refundedSoFar)})` : ''}
+              </div>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <input className="mrs-input" type="number" min="1" step="0.01" max={refundable.toFixed(2)} required placeholder="Amount (₹)" aria-label="Refund amount" value={refundAmount} onChange={(e) => setRefundAmount(e.target.value)} />
+                <button type="button" className="mrs-btn mrs-btn-secondary" onClick={() => setRefundAmount(refundable.toFixed(2))}>Full</button>
+              </div>
+              <input className="mrs-input" style={{ marginTop: 8 }} required minLength={3} maxLength={300} placeholder="Reason" aria-label="Refund reason" value={refundReason} onChange={(e) => setRefundReason(e.target.value)} />
+              <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 13, marginTop: 8 }}>
+                <input type="checkbox" checked={refundRestock} onChange={(e) => setRefundRestock(e.target.checked)} /> Put the piece(s) back in stock
+              </label>
+              <button className="mrs-btn mrs-btn-gold" style={{ marginTop: 8 }} type="submit" disabled={busy}>Refund</button>
+            </form>
+          ) : null}
         </div>
       ) : null}
 
@@ -562,6 +617,17 @@ function CustomerDetail({ customerId, apiBase, adminFetch, permissions, notify, 
   const [data, setData] = useState<any>(null);
   const [error, setError] = useState<string | null>(null);
   const canManageTesters = permissions.includes('SETTINGS_MANAGE') && permissions.includes('CUSTOMERS_PII_VIEW');
+  const canResetPassword = permissions.includes('USERS_MANAGE');
+  const [resetLink, setResetLink] = useState<{ url: string; expiresAt: string } | null>(null);
+
+  async function generateResetLink() {
+    const c = data.customer;
+    if (!window.confirm(`Create a one-time password reset link for ${c.email}?\n\nIt works once, for 30 minutes. Send it only to the customer's registered mobile number on WhatsApp. Any earlier link stops working.`)) return;
+    const res = await adminFetch(`${apiBase}/api/admin/customers/${encodeURIComponent(customerId)}/reset-link`, { method: 'POST' });
+    const body = await readJson(res);
+    if (!res.ok) notify(errorText(body, 'Could not create a reset link.'));
+    else setResetLink(body);
+  }
 
   const load = useCallback(async () => {
     const res = await adminFetch(`${apiBase}/api/admin/customers/${encodeURIComponent(customerId)}/profile`);
@@ -606,9 +672,30 @@ function CustomerDetail({ customerId, apiBase, adminFetch, permissions, notify, 
               {c.purchaseTester ? 'Remove from testers' : 'Add to purchase testers'}
             </button>
           ) : null}
+          {canResetPassword && c.isActive ? (
+            <button type="button" className="mrs-btn mrs-btn-secondary" onClick={generateResetLink} data-testid="generate-reset-link">
+              Generate reset link
+            </button>
+          ) : null}
           <button type="button" className="mrs-btn mrs-btn-secondary" onClick={onClose}>Close</button>
         </div>
       </div>
+      {resetLink ? (
+        <div data-testid="reset-link" style={{ margin: '0 0 14px', padding: 12, border: '1px dashed var(--mrs-border)', borderRadius: 8, fontSize: 13 }}>
+          <div className="mrs-label">One-time reset link (expires {when(resetLink.expiresAt)})</div>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 6 }}>
+            <input className="mrs-input" readOnly value={resetLink.url} aria-label="Reset link" onFocus={(e) => e.currentTarget.select()} />
+            <button
+              type="button"
+              className="mrs-btn mrs-btn-secondary"
+              onClick={() => navigator.clipboard.writeText(resetLink.url).then(() => notify('Reset link copied.'), () => notify('Copy failed; select the link and copy it.'))}
+            >
+              Copy
+            </button>
+          </div>
+          <div style={{ color: 'var(--mrs-muted)', marginTop: 6 }}>Send it on WhatsApp to the mobile number on this account only. It is not shown again.</div>
+        </div>
+      ) : null}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12, fontSize: 13 }}>
         <div><div className="mrs-label">Email</div>{c.email} {c.emailVerified ? '(verified)' : '(not verified)'}</div>
         <div><div className="mrs-label">Phone</div>{c.phone || '—'}</div>

@@ -199,6 +199,11 @@ export interface CustomerRecord {
   /** JSON backend only: encrypted PAN (Postgres keeps it in Customer.panCiphertext and never maps it out). */
   panCiphertext?: string;
   panLast4?: string;
+  /** Google account id (OpenID sub) once Google sign-in is used or linked. */
+  googleSubject?: string;
+  googleLinkedAt?: string;
+  /** EMAIL or GOOGLE; absent on older records. */
+  signUpMethod?: 'EMAIL' | 'GOOGLE';
   totalOrdersCount: number;
   totalSpentInr: string;
   tags: string[];
@@ -269,7 +274,7 @@ export interface RefundRecordItem {
   providerRefundId: string;
   amountInr: string;
   reason: string;
-  status: 'PROCESSED' | 'INITIATED' | 'FAILED';
+  status: 'PROCESSED' | 'PENDING' | 'INITIATED' | 'FAILED';
   initiatedByEmail: string;
   processedAt: string;
 }
@@ -315,6 +320,10 @@ export interface OrderRecord {
   idempotencyKey?: string;
   razorpayOrderId?: string;
   razorpayPaymentId?: string;
+  /** Buyer PAN captured at checkout for orders from PAN_REQUIRED_FROM_INR (last 4 only leave the server). */
+  buyerPanLast4?: string;
+  /** JSON backend only (Postgres keeps it in OrderMetadata.buyerPanCiphertext and never maps it out). */
+  buyerPanCiphertext?: string;
   lineItems: Array<{
     sku: string;
     title: string;

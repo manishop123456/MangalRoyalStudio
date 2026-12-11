@@ -43,6 +43,8 @@ const asyncHandler =
   };
 
 const RESET_TOKEN_TTL_MS = 30 * 60 * 1000;
+export const STUDIO_WHATSAPP_DISPLAY = '98678 98400';
+export const FORGOT_PASSWORD_WHATSAPP_MESSAGE = `WhatsApp us on ${STUDIO_WHATSAPP_DISPLAY} from your registered mobile number and we will send you a one-time reset link.`;
 const RESET_RESEND_COOLDOWN_MS = 60 * 1000;
 
 const hashToken = (token: string) => crypto.createHash('sha256').update(token).digest('hex');
@@ -161,10 +163,8 @@ export function registerAccountRoutes(app: Express, deps: AccountRouteDeps): voi
       if (!parsed.success) return validationError(res, parsed.error);
       const storefrontUrl = storefrontPublicUrl();
       if (!isEmailConfigured() || !storefrontUrl) {
-        res.status(503).json({
-          error: 'EMAIL_UNAVAILABLE',
-          message: 'Password reset is temporarily unavailable because email is not configured.',
-        });
+        // No email yet: the studio sends a one-time link generated in admin (Customers > Generate reset link).
+        res.status(200).json({ channel: 'WHATSAPP', whatsapp: STUDIO_WHATSAPP_DISPLAY, message: FORGOT_PASSWORD_WHATSAPP_MESSAGE });
         return;
       }
       const customer = await backend.findCustomerByEmail(normalizeEmail(parsed.data.email));
@@ -566,6 +566,40 @@ export function registerAccountRoutes(app: Express, deps: AccountRouteDeps): voi
   // -----------------------------------------------------------------------------------------------------------
   // Admin: customers
   // -----------------------------------------------------------------------------------------------------------
+
+  // Admin: one-time password reset link (single use, 30 minutes) to send to the customer by WhatsApp.
+  app.post(
+    '/api/admin/customers/:customerId/reset-link',
+    requireAuth,
+    requirePermission('USERS_MANAGE'),
+    asyncHandler(async (req, res) => {
+      const customer = await backend.findCustomerById(String(req.params.customerId));
+      if (!customer || customer.isActive === false) {
+        res.status(404).json({ error: 'CUSTOMER_NOT_FOUND', message: 'No active customer with this id.' });
+        return;
+      }
+      const storefrontUrl = storefrontPublicUrl();
+      if (!storefrontUrl) {
+        res.status(503).json({ error: 'STOREFRONT_URL_MISSING', message: 'STOREFRONT_PUBLIC_URL is not configured.' });
+        return;
+      }
+      const token = crypto.randomBytes(32).toString('base64url');
+      const now = new Date();
+      const expiresAt = new Date(now.getTime() + RESET_TOKEN_TTL_MS);
+      // Replaces any earlier link: only the newest one works.
+      await store.setPasswordReset(customer.id, hashToken(token), expiresAt, now);
+      await audit({
+        actorEmail: req.adminUser!.email,
+        actorRole: req.adminUser!.role,
+        action: 'CUSTOMER_RESET_LINK_GENERATED',
+        entityType: 'Customer',
+        entityId: customer.id,
+        summary: `One-time password reset link generated for ${customer.email} (expires ${expiresAt.toISOString()}).`,
+      });
+      res.setHeader('Cache-Control', 'no-store');
+      res.status(201).json({ url: `${storefrontUrl}/account/reset-password#token=${token}`, expiresAt: expiresAt.toISOString() });
+    })
+  );
 
   app.get(
     '/api/admin/customers/:customerId/profile',

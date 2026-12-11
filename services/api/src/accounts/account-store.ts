@@ -102,6 +102,18 @@ export interface AccountStore {
   completePasswordChange(customerId: string, passwordHash: string, at: Date): Promise<void>;
   updateProfile(customerId: string, profile: { firstName: string; lastName: string; phone: string | null }): Promise<void>;
   setPan(customerId: string, ciphertext: string | null, last4: string | null): Promise<void>;
+  /** Encrypted PAN on the customer profile (never decrypted here), or null. */
+  getPan(customerId: string): Promise<{ ciphertext: string; last4: string } | null>;
+
+  /** Customer id linked to this Google account id (OpenID "sub"), or null. */
+  findCustomerIdByGoogleSubject(googleSubject: string): Promise<string | null>;
+  /**
+   * Links a Google account. markEmailVerified: Google confirmed the address. discardPassword: the account's
+   * password was set before the address was ever verified, so it is removed and older sessions end (stops
+   * someone who pre-registered the address from keeping access once the real owner signs in with Google).
+   */
+  linkGoogle(customerId: string, googleSubject: string, opts: { at: Date; markEmailVerified: boolean; discardPassword: boolean; signUpMethod?: 'EMAIL' | 'GOOGLE' }): Promise<void>;
+  setSignUpMethod(customerId: string, method: 'EMAIL' | 'GOOGLE'): Promise<void>;
 
   listAddresses(customerId: string): Promise<AddressView[]>;
   addAddress(customerId: string, input: AddressInput): Promise<AddressView>;
@@ -186,6 +198,35 @@ export class PostgresAccountStore implements AccountStore {
 
   async setPan(customerId: string, ciphertext: string | null, last4: string | null) {
     await this.prisma.customer.update({ where: { id: customerId }, data: { panCiphertext: ciphertext, panLast4: last4 } });
+  }
+
+  async getPan(customerId: string) {
+    const r = await this.prisma.customer.findUnique({ where: { id: customerId }, select: { panCiphertext: true, panLast4: true } });
+    return r?.panCiphertext && r.panLast4 ? { ciphertext: r.panCiphertext, last4: r.panLast4 } : null;
+  }
+
+  async findCustomerIdByGoogleSubject(googleSubject: string) {
+    const r = await this.prisma.customer.findUnique({ where: { googleSubject }, select: { id: true } });
+    return r?.id ?? null;
+  }
+
+  async linkGoogle(customerId: string, googleSubject: string, opts: { at: Date; markEmailVerified: boolean; discardPassword: boolean; signUpMethod?: 'EMAIL' | 'GOOGLE' }) {
+    await this.prisma.customer.update({
+      where: { id: customerId },
+      data: {
+        googleSubject,
+        googleLinkedAt: opts.at,
+        ...(opts.signUpMethod ? { signUpMethod: opts.signUpMethod } : {}),
+        ...(opts.markEmailVerified ? { emailVerified: true, emailVerifiedAt: opts.at } : {}),
+        ...(opts.discardPassword
+          ? { passwordHash: null, passwordChangedAt: opts.at, passwordResetTokenHash: null, passwordResetExpiresAt: null }
+          : {}),
+      },
+    });
+  }
+
+  async setSignUpMethod(customerId: string, method: 'EMAIL' | 'GOOGLE') {
+    await this.prisma.customer.update({ where: { id: customerId }, data: { signUpMethod: method } });
   }
 
   private toAddress(a: {
@@ -395,6 +436,8 @@ export class PostgresAccountStore implements AccountStore {
           passwordChangedAt: new Date(),
           panCiphertext: null,
           panLast4: null,
+          googleSubject: null,
+          googleLinkedAt: null,
           tags: [],
         },
       });
@@ -581,6 +624,38 @@ export class MemoryAccountStore implements AccountStore {
     this.persist();
   }
 
+  async getPan(customerId: string) {
+    const c = this.customer(customerId);
+    return c.panCiphertext && c.panLast4 ? { ciphertext: c.panCiphertext, last4: c.panLast4 } : null;
+  }
+
+  async findCustomerIdByGoogleSubject(googleSubject: string) {
+    return this.store.getState().customers.find((x) => x.googleSubject === googleSubject)?.id ?? null;
+  }
+
+  async linkGoogle(customerId: string, googleSubject: string, opts: { at: Date; markEmailVerified: boolean; discardPassword: boolean; signUpMethod?: 'EMAIL' | 'GOOGLE' }) {
+    const c = this.customer(customerId);
+    c.googleSubject = googleSubject;
+    c.googleLinkedAt = opts.at.toISOString();
+    if (opts.signUpMethod) c.signUpMethod = opts.signUpMethod;
+    if (opts.markEmailVerified) {
+      c.emailVerified = true;
+      c.emailVerifiedAt = opts.at.toISOString();
+    }
+    if (opts.discardPassword) {
+      c.passwordHash = undefined;
+      c.passwordChangedAt = opts.at.toISOString();
+      c.passwordResetTokenHash = undefined;
+      c.passwordResetExpiresAt = undefined;
+    }
+    this.persist();
+  }
+
+  async setSignUpMethod(customerId: string, method: 'EMAIL' | 'GOOGLE') {
+    this.customer(customerId).signUpMethod = method;
+    this.persist();
+  }
+
   async listAddresses(customerId: string) {
     return [...(this.addresses.get(customerId) ?? [])].sort((a, b) => Number(b.isDefault) - Number(a.isDefault));
   }
@@ -679,6 +754,8 @@ export class MemoryAccountStore implements AccountStore {
       passwordChangedAt: new Date().toISOString(),
       panCiphertext: undefined,
       panLast4: undefined,
+      googleSubject: undefined,
+      googleLinkedAt: undefined,
       tags: [],
       addresses: [],
     });

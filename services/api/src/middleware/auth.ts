@@ -5,6 +5,18 @@ import net from 'node:net';
 import { ROLE_PERMISSIONS, type AdminRoleName, type PermissionCode } from '@mrs/shared';
 import { dbStore } from '../store/data-store.js';
 import { resolveSessionToken } from './session.js';
+import { isEmailVerificationConfigured } from '../services/customer-email-verification.js';
+
+/**
+ * Whether a customer account may hold a session: it needs a way to sign in (a password or a linked Google
+ * account), and while email verification is configured the address must be verified. Google sign-ins are
+ * always verified (Google confirms the address). With email not configured, email/password accounts work
+ * unverified, as the owner decided on 2026-12-11.
+ */
+export function customerMaySignIn(c: { emailVerified?: boolean; passwordHash?: string; googleSubject?: string }): boolean {
+  if (!c.passwordHash && !c.googleSubject) return false;
+  return c.emailVerified === true || !isEmailVerificationConfigured();
+}
 
 export type RoleName = AdminRoleName;
 export type Permission = PermissionCode;
@@ -39,6 +51,7 @@ export interface AuthLookupProvider {
     isActive?: boolean;
     emailVerified?: boolean;
     passwordHash?: string;
+    googleSubject?: string;
     /** ISO time of the last password change; sessions issued before it are rejected. */
     passwordChangedAt?: string;
   } | null>;
@@ -347,6 +360,8 @@ export function signAdminToken(payload: AuthenticatedAdmin): string {
       purpose: 'ADMIN',
       iat: nowSec,
       exp: expSec,
+      // Unique per session, so logging out one session never revokes another issued in the same second.
+      jti: crypto.randomBytes(12).toString('base64url'),
     })
   ).toString('base64url');
   const signature = crypto
@@ -627,6 +642,8 @@ export function signCustomerToken(payload: { id: string; email: string }): strin
       purpose: 'CUSTOMER',
       iat: nowSec,
       exp: expSec,
+      // Unique per session, so logging out one session never revokes another issued in the same second.
+      jti: crypto.randomBytes(12).toString('base64url'),
     })
   ).toString('base64url');
   const signature = crypto
@@ -702,12 +719,7 @@ export function verifyCustomerToken(token: string): AuthenticatedCustomer | null
         (c) => c.id === decoded.id && c.email.toLowerCase() === decoded.email!.toString().toLowerCase()
       );
 
-    if (
-      !serverCustomer ||
-      serverCustomer.isActive === false ||
-      serverCustomer.emailVerified !== true ||
-      !serverCustomer.passwordHash
-    ) {
+    if (!serverCustomer || serverCustomer.isActive === false || !customerMaySignIn(serverCustomer)) {
       return null;
     }
 
@@ -773,12 +785,7 @@ export async function verifyCustomerTokenWithLookup(
     if (decoded.exp <= Math.floor(Date.now() / 1000)) return null;
 
     const serverCustomer = await lookup.findCustomerByIdAndEmail(decoded.id, decoded.email);
-    if (
-      !serverCustomer ||
-      serverCustomer.isActive === false ||
-      serverCustomer.emailVerified !== true ||
-      !serverCustomer.passwordHash
-    ) {
+    if (!serverCustomer || serverCustomer.isActive === false || !customerMaySignIn(serverCustomer)) {
       return null;
     }
     if (!sessionIssuedAfterPasswordChange((decoded as { iat?: unknown }).iat, serverCustomer.passwordChangedAt)) {

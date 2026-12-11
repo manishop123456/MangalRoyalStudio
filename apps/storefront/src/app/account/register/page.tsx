@@ -1,9 +1,12 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { API_BASE_URL } from '../../../lib/storefront-data';
+import { API_BASE_URL, storefrontFetch } from '../../../lib/storefront-data';
 import { friendlyApiError } from '../../../lib/customer-messages';
+import { GoogleSignInButton } from '../../../components/GoogleSignInButton';
+import { useStorefront } from '../../../components/StorefrontShell';
+import { safeNextPath } from '../../../lib/safe-next-path';
 
 export default function CustomerRegisterPage() {
   const [firstName, setFirstName] = useState('');
@@ -15,12 +18,18 @@ export default function CustomerRegisterPage() {
   const [verificationSent, setVerificationSent] = useState(false);
   const [resendMessage, setResendMessage] = useState('');
   const [showResend, setShowResend] = useState(false);
+  const [nextPath, setNextPath] = useState('/account');
+  const storefront = useStorefront();
+
+  useEffect(() => {
+    setNextPath(safeNextPath(new URLSearchParams(window.location.search).get('next')));
+  }, []);
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage('');
     try {
-      const res = await fetch(`${API_BASE_URL}/auth/register`, {
+      const res = await storefrontFetch(`${API_BASE_URL}/auth/register`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ firstName, lastName, email, phone, password }),
@@ -28,6 +37,12 @@ export default function CustomerRegisterPage() {
       const data = await res.json().catch(() => ({}));
       if (res.status === 202 && data.verificationRequired === true) {
         setVerificationSent(true);
+        return;
+      }
+      // Email verification is off (no email provider configured): the API signs the new account straight in.
+      if (res.status === 201 && data.verificationRequired === false && data.customer && typeof data.csrfToken === 'string') {
+        storefront.setCustomer(data.customer, data.csrfToken);
+        window.location.assign(nextPath);
         return;
       }
       setShowResend(data.error === 'EMAIL_ALREADY_REGISTERED' || data.error === 'VERIFICATION_EMAIL_UNAVAILABLE');
@@ -75,6 +90,7 @@ export default function CustomerRegisterPage() {
       </div>
 
       <form onSubmit={handleRegister} style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: '14px' }}>
+        <GoogleSignInButton returnTo={nextPath} label="Sign up with Google" />
         {errorMessage ? <div role="alert" style={{ padding: '10px 12px', background: '#FDF2F2', border: '1px solid #E5B4B4', color: 'var(--mrs-burgundy)', fontSize: '13px' }}>{errorMessage}</div> : null}
         {showResend ? <button type="button" onClick={handleResendVerification} style={{ padding: '10px', border: '1px solid var(--mrs-burgundy)', color: 'var(--mrs-burgundy)', background: '#FFFFFF' }}>Resend verification email</button> : null}
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: '12px' }}>

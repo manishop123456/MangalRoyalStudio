@@ -27,7 +27,7 @@ const CARD_SIZES = '(min-width: 1440px) 320px, (min-width: 1024px) 25vw, (min-wi
  */
 export function ProductCard({ product, priority = false }: { product: JewelleryProductSpec; priority?: boolean }) {
   const router = useRouter();
-  const { addToCart, wishlistHandles, toggleWishlist } = useStorefront();
+  const { addToCart, wishlistHandles, toggleWishlist, canPurchase } = useStorefront();
   const isWished = wishlistHandles.includes(product.handle);
 
   const rawMainImg = resolveProductImageUrl(product.imageUrl, API_ORIGIN) || PRODUCT_IMAGE_PLACEHOLDER;
@@ -40,7 +40,8 @@ export function ProductCard({ product, priority = false }: { product: JewelleryP
 
   const isPriceOnRequest = Boolean(product.priceOnRequest || product.priceBreakup?.priceOnRequest);
   const stock = stockState(product);
-  const canBuyOnline = CHECKOUT_ENABLED && !isPriceOnRequest && stock !== 'sold';
+  // Only priced pieces that are in stock, and only for buyers allowed to purchase (public checkout or a tester).
+  const canBuyOnline = canPurchase && !isPriceOnRequest && stock === 'in_stock';
   // Prices show for every piece that has one, in enquiry mode too; only the buy actions depend on checkout.
   const displayPrice = isPriceOnRequest ? 'Price on request' : formatProductPrice(product);
   const effectiveNumericPrice = Number(

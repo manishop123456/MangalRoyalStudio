@@ -56,6 +56,14 @@ export interface CustomerProfile {
   phone: string;
   city: string;
   state: string;
+  signUpMethod?: string;
+  hasPassword?: boolean;
+  /** True after a first Google sign-in until the customer adds a mobile number. */
+  needsPhone?: boolean;
+  panOnFile?: boolean;
+  /** Server decision: testers may buy while checkout runs in TEST_TESTERS_ONLY mode. */
+  canPurchase?: boolean;
+  checkoutMode?: string;
 }
 
 interface StorefrontContextValue {
@@ -92,6 +100,8 @@ interface StorefrontContextValue {
   customer: CustomerProfile | null;
   customerToken: string | null;
   setCustomer: (customer: CustomerProfile | null, token?: string | null) => void;
+  /** Bag, Add to bag, Buy now and checkout: on when checkout is public, or for a signed-in tester. */
+  canPurchase: boolean;
 }
 
 const StorefrontContext = createContext<StorefrontContextValue | null>(null);
@@ -116,6 +126,7 @@ export function StorefrontShell({ children }: { children: React.ReactNode }) {
   const [isCartDrawerOpen, setCartDrawerOpen] = useState(false);
   const [customer, setCustomerState] = useState<CustomerProfile | null>(null);
   const [customerToken, setCustomerTokenState] = useState<string | null>(null);
+  const canPurchase = CHECKOUT_ENABLED || customer?.canPurchase === true;
 
   const loadProducts = useCallback(() => {
     setProductsLoading(true);
@@ -373,6 +384,7 @@ export function StorefrontShell({ children }: { children: React.ReactNode }) {
         customer,
         customerToken,
         setCustomer,
+        canPurchase,
       }}
     >
       <AnnouncementBar />
@@ -380,7 +392,7 @@ export function StorefrontShell({ children }: { children: React.ReactNode }) {
 
 
       {/* SLIDE-OUT CART DRAWER (snippets/cart-drawer.liquid) */}
-      {CHECKOUT_ENABLED && isCartDrawerOpen && (
+      {canPurchase && isCartDrawerOpen && (
         <div
           style={{
             position: 'fixed',
@@ -583,7 +595,7 @@ export function StorefrontShell({ children }: { children: React.ReactNode }) {
                     View Bag
                   </Link>
                   <Link
-                    href={CHECKOUT_ENABLED ? '/checkout' : '/contact'}
+                    href={canPurchase ? '/checkout' : '/contact'}
                     onClick={() => setCartDrawerOpen(false)}
                     style={{
                       padding: '12px',
@@ -595,7 +607,7 @@ export function StorefrontShell({ children }: { children: React.ReactNode }) {
                       textTransform: 'uppercase',
                     }}
                   >
-                    {CHECKOUT_ENABLED ? 'Checkout' : 'Enquire'}
+                    {canPurchase ? 'Checkout' : 'Enquire'}
                   </Link>
                 </div>
               </div>

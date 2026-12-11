@@ -12,6 +12,7 @@ import { getRazorpayKeySecret } from './services/shiprocket-service.js';
 import { DataStore, dbStore, hashPassword, verifyPassword } from './store/data-store.js';
 import { issueSessionCookie } from './middleware/session.js';
 import { testSeedAdminPassword, testSeedCustomerPassword } from './test-support/test-credentials.js';
+import { addTester, testerHeaders } from './test-support/tester-session.js';
 
 interface SimulatedHttpResponse {
   status: number;
@@ -142,6 +143,7 @@ async function invokeApp(
 
 describe('Mangal Royal Studio API (@mrs/api)', () => {
   const app = createApp();
+  const testerAuth = (email: string) => testerHeaders((o) => invokeApp(app, o), email);
   const priorEnv = new Map<string, string | undefined>();
   const sentVerificationTokens: string[] = [];
   const providerOrders = new Map<string, { amount: number; currency: string }>();
@@ -197,6 +199,14 @@ describe('Mangal Royal Studio API (@mrs/api)', () => {
             currency: providerOrder.currency,
             status: paid ? 'paid' : 'attempted',
           }),
+          { status: 200 }
+        );
+      }
+      const refundMatch = url.match(/^https:\/\/api\.razorpay\.com\/v1\/payments\/([^/]+)\/refund$/);
+      if (refundMatch && init?.method === 'POST') {
+        const body = JSON.parse(String(init?.body || '{}')) as { amount: number };
+        return new Response(
+          JSON.stringify({ id: `rfnd_test_${crypto.randomUUID().replace(/-/g, '').slice(0, 14)}`, entity: 'refund', amount: body.amount, currency: 'INR', payment_id: decodeURIComponent(refundMatch[1]!), status: 'processed' }),
           { status: 200 }
         );
       }
@@ -564,6 +574,7 @@ describe('Mangal Royal Studio API (@mrs/api)', () => {
     const oversellRes = await invokeApp(app, {
       method: 'POST',
       url: '/api/v1/checkout/create-order',
+      headers: await testerAuth('buyer@example.com'),
       body: {
         customerEmail: 'buyer@example.com',
         customerName: 'Kavita Nair',
@@ -584,6 +595,7 @@ describe('Mangal Royal Studio API (@mrs/api)', () => {
     const checkoutRes = await invokeApp(app, {
       method: 'POST',
       url: '/api/v1/checkout/create-order',
+      headers: await testerAuth('buyer@example.com'),
       body: {
         customerEmail: 'buyer@example.com',
         customerName: 'Kavita Nair',
@@ -614,6 +626,7 @@ describe('Mangal Royal Studio API (@mrs/api)', () => {
     const verifyRes = await invokeApp(app, {
       method: 'POST',
       url: '/api/v1/payments/razorpay/verify',
+      headers: await testerAuth('buyer@example.com'),
       body: {
         orderId: createdOrderId,
         razorpayOrderId: rzpOrderId,
@@ -624,11 +637,17 @@ describe('Mangal Royal Studio API (@mrs/api)', () => {
     expect(verifyRes.status, JSON.stringify(verifyRes.body)).toBe(200);
     expect(verifyRes.body.order.financialStatus).toBe('PAID');
 
-    // Fetch GST Tax Invoice using the signed order access token issued at checkout
-    const invRes = await invokeApp(app, {
+    // Fetch the GST tax invoice as the signed-in buyer (orders belong to accounts; the order token alone is not enough)
+    const tokenOnly = await invokeApp(app, {
       method: 'GET',
       url: `/api/v1/orders/${createdOrderId}/invoice`,
       headers: { 'x-mrs-order-token': orderAccessToken },
+    });
+    expect(tokenOnly.status).toBe(401);
+    const invRes = await invokeApp(app, {
+      method: 'GET',
+      url: `/api/v1/orders/${createdOrderId}/invoice`,
+      headers: await testerAuth('buyer@example.com'),
     });
     expect(invRes.status).toBe(200);
     expect(invRes.body.seller.hsnCode).toContain('7113');
@@ -1361,7 +1380,8 @@ describe('Mangal Royal Studio API (@mrs/api)', () => {
         testSeedCustomerPassword()
       );
 
-      // Create an unfulfilled order for Rohan Mehta
+      // Create an unfulfilled order for Rohan Mehta (checkout is purchase testers only in test mode)
+      await addTester((o) => invokeApp(app, o), 'rohan.mehta@example.com');
       const prod = dbStore.getState().products.find((p) => p.sku === 'MRS-EAR-2001')!;
       const stockBeforeOrder = prod.inventoryQuantity;
 
@@ -1436,6 +1456,7 @@ describe('Mangal Royal Studio API (@mrs/api)', () => {
       const checkoutRes = await invokeApp(app, {
         method: 'POST',
         url: '/api/checkout/create-order',
+        headers: await testerAuth('priya.desai@example.com'),
         body: {
           customerEmail: 'priya.desai@example.com',
           customerName: 'Priya Desai',
@@ -1458,6 +1479,7 @@ describe('Mangal Royal Studio API (@mrs/api)', () => {
       const fakePrefixRes = await invokeApp(app, {
         method: 'POST',
         url: '/api/payments/razorpay/verify',
+        headers: await testerAuth('priya.desai@example.com'),
         body: {
           orderId,
           razorpayOrderId: rzpOrderId,
@@ -1475,6 +1497,7 @@ describe('Mangal Royal Studio API (@mrs/api)', () => {
       const invalidHmacRes = await invokeApp(app, {
         method: 'POST',
         url: '/api/payments/razorpay/verify',
+        headers: await testerAuth('priya.desai@example.com'),
         body: {
           orderId,
           razorpayOrderId: rzpOrderId,
@@ -1494,6 +1517,7 @@ describe('Mangal Royal Studio API (@mrs/api)', () => {
         const missingSecretRes = await invokeApp(app, {
           method: 'POST',
           url: '/api/payments/razorpay/verify',
+          headers: await testerAuth('priya.desai@example.com'),
           body: {
             orderId,
             razorpayOrderId: rzpOrderId,
@@ -1522,6 +1546,7 @@ describe('Mangal Royal Studio API (@mrs/api)', () => {
       const mismatchOrderRes = await invokeApp(app, {
         method: 'POST',
         url: '/api/payments/razorpay/verify',
+        headers: await testerAuth('priya.desai@example.com'),
         body: {
           orderId,
           razorpayOrderId: wrongRzpOrderId,
@@ -1545,6 +1570,7 @@ describe('Mangal Royal Studio API (@mrs/api)', () => {
       const mismatchAmountRes = await invokeApp(app, {
         method: 'POST',
         url: '/api/payments/razorpay/verify',
+        headers: await testerAuth('priya.desai@example.com'),
         body: {
           orderId,
           razorpayOrderId: rzpOrderId,
@@ -1560,6 +1586,7 @@ describe('Mangal Royal Studio API (@mrs/api)', () => {
       providerPaymentCurrency = 'USD';
       const mismatchCurrencyRes = await invokeApp(app, {
         method: 'POST', url: '/api/payments/razorpay/verify',
+        headers: await testerAuth('priya.desai@example.com'),
         body: { orderId, razorpayOrderId: rzpOrderId, razorpayPaymentId: paymentId, razorpaySignature: validSig },
       });
       expect(mismatchCurrencyRes.status).toBe(400);
@@ -1571,6 +1598,7 @@ describe('Mangal Royal Studio API (@mrs/api)', () => {
       providerCaptured = false;
       const notCapturedRes = await invokeApp(app, {
         method: 'POST', url: '/api/payments/razorpay/verify',
+        headers: await testerAuth('priya.desai@example.com'),
         body: { orderId, razorpayOrderId: rzpOrderId, razorpayPaymentId: paymentId, razorpaySignature: validSig },
       });
       expect(notCapturedRes.status).toBe(409);
@@ -1583,6 +1611,7 @@ describe('Mangal Royal Studio API (@mrs/api)', () => {
       const validVerifyRes = await invokeApp(app, {
         method: 'POST',
         url: '/api/payments/razorpay/verify',
+        headers: await testerAuth('priya.desai@example.com'),
         body: {
           orderId,
           razorpayOrderId: rzpOrderId,
@@ -1600,6 +1629,7 @@ describe('Mangal Royal Studio API (@mrs/api)', () => {
       const replayVerifyRes = await invokeApp(app, {
         method: 'POST',
         url: '/api/payments/razorpay/verify',
+        headers: await testerAuth('priya.desai@example.com'),
         body: {
           orderId,
           razorpayOrderId: rzpOrderId,
@@ -1621,6 +1651,7 @@ describe('Mangal Royal Studio API (@mrs/api)', () => {
       const conflictVerifyRes = await invokeApp(app, {
         method: 'POST',
         url: '/api/payments/razorpay/verify',
+        headers: await testerAuth('priya.desai@example.com'),
         body: {
           orderId,
           razorpayOrderId: rzpOrderId,
@@ -1703,7 +1734,7 @@ describe('Mangal Royal Studio API (@mrs/api)', () => {
       expect(rawJson).not.toContain('pay_MrsRzp99201441');
     });
 
-    it('9. refuses customer authentication and guest-order access until email ownership is verified', async () => {
+    it('9. while email verification is configured, refuses sign-in and checkout until email ownership is verified', async () => {
       const customer = dbStore.getState().customers.find((entry) => entry.email === 'ananya.sharma@example.com')!;
       const previousVerified = customer.emailVerified;
       customer.emailVerified = false;
@@ -1721,28 +1752,32 @@ describe('Mangal Royal Studio API (@mrs/api)', () => {
         });
         expect(customerOrdersRes.status).toBe(401);
 
-        const guestOrderRes = await invokeApp(app, {
+        // Checkout needs a signed-in account; an unverified one (while email verification is configured) is refused.
+        const unverifiedCheckout = await invokeApp(app, {
+          method: 'POST', url: '/api/checkout/create-order',
+          headers: { authorization: `Bearer ${forgedSession}` },
+          body: {
+            customerEmail: customer.email, customerName: 'Unverified Buyer', customerPhone: '+91 9800012345',
+            shippingAddress: { line1: '1 Test Road', city: 'Mumbai', state: 'Maharashtra', pincode: '400050' },
+            items: [{ sku: 'MRS-EAR-2001', quantity: 1 }], paymentMethod: 'RAZORPAY',
+          },
+        });
+        expect(unverifiedCheckout.status).toBe(401);
+        const anonymousCheckout = await invokeApp(app, {
           method: 'POST', url: '/api/checkout/create-order',
           body: {
             customerEmail: customer.email, customerName: 'Guest Buyer', customerPhone: '+91 9800012345',
             shippingAddress: { line1: '1 Test Road', city: 'Mumbai', state: 'Maharashtra', pincode: '400050' },
-            items: [{ sku: 'MRS-EAR-2001', quantity: 1 }], paymentMethod: 'COD_STUDIO_PICKUP',
+            items: [{ sku: 'MRS-EAR-2001', quantity: 1 }], paymentMethod: 'RAZORPAY',
           },
         });
-        expect(guestOrderRes.status).toBe(201);
-        const guestOrderId = guestOrderRes.body.order.id as string;
-        expect(guestOrderRes.body.order.customerId).toBe('cust-guest');
-        const guestInvoiceUsingUnverifiedCustomer = await invokeApp(app, {
-          method: 'GET', url: `/api/orders/${guestOrderId}/invoice`,
-          headers: { authorization: `Bearer ${forgedSession}` },
-        });
-        expect(guestInvoiceUsingUnverifiedCustomer.status).toBe(401);
+        expect(anonymousCheckout.status).toBe(401);
       } finally {
         customer.emailVerified = previousVerified;
       }
     });
 
-    it('10. fails registration closed when email provider configuration is missing and issues no session token', async () => {
+    it('10. without an email provider, registration creates a usable (unverified) email account and signs it in', async () => {
       const originalKey = process.env.RESEND_API_KEY;
       delete process.env.RESEND_API_KEY;
       const email = `no-provider-${Date.now()}@example.net`;
@@ -1751,9 +1786,21 @@ describe('Mangal Royal Studio API (@mrs/api)', () => {
           method: 'POST', url: '/api/auth/register',
           body: { firstName: 'Test', lastName: 'Buyer', email, phone: '9820911223', password: 'StrongPassword#2026' },
         });
-        expect(response.status).toBe(503);
-        expect(response.body.token).toBeUndefined();
-        expect(dbStore.getState().customers.some((entry) => entry.email === email)).toBe(false);
+        expect(response.status).toBe(201);
+        expect(response.body.verificationRequired).toBe(false);
+        expect(response.body.customer).toMatchObject({ email, signUpMethod: 'Email & password', canPurchase: false });
+        const stored = dbStore.getState().customers.find((entry) => entry.email === email)!;
+        expect(stored.emailVerified).toBe(false);
+        expect(stored.signUpMethod).toBe('EMAIL');
+        const me = await invokeApp(app, { method: 'GET', url: '/api/auth/customer/me', headers: { authorization: `Bearer ${response.body.token}` } });
+        expect(me.status).toBe(200);
+        const login = await invokeApp(app, { method: 'POST', url: '/api/auth/customer/login', body: { email, password: 'StrongPassword#2026' } });
+        expect(login.status).toBe(200);
+        const duplicate = await invokeApp(app, {
+          method: 'POST', url: '/api/auth/register',
+          body: { firstName: 'Test', lastName: 'Buyer', email, phone: '9820911223', password: 'StrongPassword#2026' },
+        });
+        expect(duplicate.status).toBe(409);
       } finally {
         if (originalKey === undefined) delete process.env.RESEND_API_KEY;
         else process.env.RESEND_API_KEY = originalKey;
@@ -1786,6 +1833,7 @@ describe('Mangal Royal Studio API (@mrs/api)', () => {
       try {
         const response = await invokeApp(app, {
           method: 'POST', url: '/api/checkout/create-order',
+          headers: await testerAuth('buyer@example.net'),
           body: {
             customerEmail: 'buyer@example.net', customerName: 'Test Buyer', customerPhone: '+91 9800012345',
             shippingAddress: { line1: '1 Test Road', city: 'Mumbai', state: 'Maharashtra', pincode: '400050' },
@@ -1805,8 +1853,10 @@ describe('Mangal Royal Studio API (@mrs/api)', () => {
     });
 
     it('10c. concurrent payment verification produces at most one financial transition per order', async () => {
+      const buyer = await testerAuth(`concurrent-${crypto.randomUUID()}@example.net`);
       const checkout = await invokeApp(app, {
         method: 'POST', url: '/api/checkout/create-order',
+        headers: buyer,
         body: {
           customerEmail: `concurrent-${crypto.randomUUID()}@example.net`, customerName: 'Test Buyer', customerPhone: '+91 9800012345',
           shippingAddress: { line1: '1 Test Road', city: 'Mumbai', state: 'Maharashtra', pincode: '400050' },
@@ -1822,8 +1872,8 @@ describe('Mangal Royal Studio API (@mrs/api)', () => {
       providerPaymentDelayMs = 40;
       try {
         const requests = await Promise.all([
-          invokeApp(app, { method: 'POST', url: '/api/payments/razorpay/verify', body: { orderId, razorpayOrderId, razorpayPaymentId: paymentId, razorpaySignature: signature } }),
-          invokeApp(app, { method: 'POST', url: '/api/payments/razorpay/verify', body: { orderId, razorpayOrderId, razorpayPaymentId: paymentId, razorpaySignature: signature } }),
+          invokeApp(app, { method: 'POST', url: '/api/payments/razorpay/verify', headers: buyer, body: { orderId, razorpayOrderId, razorpayPaymentId: paymentId, razorpaySignature: signature } }),
+          invokeApp(app, { method: 'POST', url: '/api/payments/razorpay/verify', headers: buyer, body: { orderId, razorpayOrderId, razorpayPaymentId: paymentId, razorpaySignature: signature } }),
         ]);
         expect(requests.filter((response) => response.status === 200)).toHaveLength(1);
         expect(requests.filter((response) => response.status === 409)).toHaveLength(1);
@@ -1839,8 +1889,9 @@ describe('Mangal Royal Studio API (@mrs/api)', () => {
       const stockBefore = product.inventoryQuantity;
       providerOrderDelayMs = 40;
       try {
-        const createOrder = () => invokeApp(app, {
+        const createOrder = async () => invokeApp(app, {
           method: 'POST', url: '/api/checkout/create-order',
+          headers: await testerAuth(`checkout-${crypto.randomUUID()}@example.net`),
           body: {
             customerEmail: `checkout-${crypto.randomUUID()}@example.net`, customerName: 'Test Buyer', customerPhone: '+91 9800012345',
             shippingAddress: { line1: '1 Test Road', city: 'Mumbai', state: 'Maharashtra', pincode: '400050' },
@@ -1877,34 +1928,38 @@ describe('Mangal Royal Studio API (@mrs/api)', () => {
       }
     });
 
-    it('12. guest invoice tokens are order-scoped and invoice DTO omits internal order fields', async () => {
+    it('12. invoices: the owning account may read its order invoice, other accounts and bare order tokens may not; DTO omits internal fields', async () => {
       const testedProduct = dbStore.getState().products.find((entry) => entry.sku === 'MRS-PND-4001')!;
       const priorStock = testedProduct.inventoryQuantity;
       testedProduct.inventoryQuantity = 100;
-      const makeGuestOrder = async (sku: string) => {
+      const firstBuyer = await testerAuth(`invoice-a-${crypto.randomUUID()}@example.net`);
+      const secondBuyer = await testerAuth(`invoice-b-${crypto.randomUUID()}@example.net`);
+      const makeOrder = async (headers: Record<string, string>) => {
         const response = await invokeApp(app, {
           method: 'POST', url: '/api/checkout/create-order',
+          headers,
           body: {
-            customerEmail: `guest-${Date.now()}-${sku}@example.net`, customerName: 'Guest Buyer', customerPhone: '+91 9800012345',
+            customerEmail: 'ignored@example.net', customerName: 'Invoice Buyer', customerPhone: '+91 9800012345',
             shippingAddress: { line1: '1 Test Road', city: 'Mumbai', state: 'Maharashtra', pincode: '400050' },
-            items: [{ sku, quantity: 1 }], paymentMethod: 'COD_STUDIO_PICKUP',
+            items: [{ sku: 'MRS-PND-4001', quantity: 1 }], paymentMethod: 'RAZORPAY',
           },
         });
         expect(response.status).toBe(201);
-        return response.body as { order: { id: string }; orderAccessToken: string };
+        return response.body as { order: { id: string; customerEmail: string }; orderAccessToken: string };
       };
-      const first = await makeGuestOrder('MRS-PND-4001');
-      const second = await makeGuestOrder('MRS-PND-4001');
+      const first = await makeOrder(firstBuyer);
+      const second = await makeOrder(secondBuyer);
       testedProduct.inventoryQuantity = priorStock;
-      const denied = await invokeApp(app, {
-        method: 'GET', url: `/api/orders/${second.order.id}/invoice`,
-        headers: { 'x-mrs-order-token': first.orderAccessToken },
-      });
-      expect(denied.status).toBe(401);
-      const allowed = await invokeApp(app, {
+      // The order is recorded against the signed-in account's email, not the one typed in the form.
+      expect(first.order.customerEmail).toMatch(/^invoice-a-/);
+      const otherAccount = await invokeApp(app, { method: 'GET', url: `/api/orders/${second.order.id}/invoice`, headers: firstBuyer });
+      expect(otherAccount.status).toBe(403);
+      const tokenOnly = await invokeApp(app, {
         method: 'GET', url: `/api/orders/${first.order.id}/invoice`,
         headers: { 'x-mrs-order-token': first.orderAccessToken },
       });
+      expect(tokenOnly.status).toBe(401);
+      const allowed = await invokeApp(app, { method: 'GET', url: `/api/orders/${first.order.id}/invoice`, headers: firstBuyer });
       expect(allowed.status).toBe(200);
       expect(allowed.body.order.customerEmail).toBeUndefined();
       expect(allowed.body.order.customerPhone).toBeUndefined();
@@ -2075,6 +2130,7 @@ describe('Mangal Royal Studio API (@mrs/api)', () => {
       };
       const checkout = await invokeApp(app, {
         method: 'POST', url: '/api/checkout/create-order',
+        headers: await testerAuth(`webhook-${crypto.randomUUID()}@example.net`),
         body: {
           customerEmail: `webhook-${crypto.randomUUID()}@example.net`, customerName: 'Test Buyer', customerPhone: '+91 9800012345',
           shippingAddress: { line1: '1 Test Road', city: 'Mumbai', state: 'Maharashtra', pincode: '400050' },

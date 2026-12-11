@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { API_BASE_URL } from '../../../lib/storefront-data';
 import { friendlyApiError } from '../../../lib/customer-messages';
+import { whatsappHref } from '../../../lib/site-links';
 
 const inputStyle: React.CSSProperties = { padding: '12px 14px', border: '1px solid #D5CBC8' };
 const buttonStyle: React.CSSProperties = {
@@ -22,6 +23,8 @@ export default function ForgotPasswordPage() {
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState('');
+  /** Set when the studio resets passwords over WhatsApp (no email provider configured). */
+  const [whatsappMessage, setWhatsappMessage] = useState('');
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -36,6 +39,10 @@ export default function ForgotPasswordPage() {
       const data = await res.json().catch(() => ({}));
       if (res.status === 202) {
         setSent(true);
+        return;
+      }
+      if (res.ok && data.channel === 'WHATSAPP' && typeof data.message === 'string') {
+        setWhatsappMessage(data.message);
         return;
       }
       setError(friendlyApiError(res.status, data, 'We could not send a reset link. Please try again.'));
@@ -56,7 +63,25 @@ export default function ForgotPasswordPage() {
           RESET PASSWORD
         </h1>
       </div>
-      {sent ? (
+      {whatsappMessage ? (
+        <div role="status" data-testid="forgot-whatsapp" style={{ textAlign: 'center', fontSize: '14px', color: '#4A433E', lineHeight: 1.6 }}>
+          <p>{whatsappMessage}</p>
+          <p>The link works once and expires in 30 minutes.</p>
+          <a
+            href={whatsappHref(`Hi, please send me a password reset link for my Mangal Royal Studio account (${email.trim().toLowerCase()}).`)}
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{ ...buttonStyle, display: 'inline-block', margin: '8px 0 16px', textDecoration: 'none' }}
+          >
+            WhatsApp 98678 98400
+          </a>
+          <div>
+            <Link href="/account/login" style={{ color: 'var(--mrs-burgundy)', textDecoration: 'underline' }}>
+              Back to sign in
+            </Link>
+          </div>
+        </div>
+      ) : sent ? (
         <div role="status" style={{ textAlign: 'center', fontSize: '14px', color: '#4A433E', lineHeight: 1.6 }}>
           <p>If an account exists for {email.trim().toLowerCase()}, we have emailed a link to choose a new password.</p>
           <p>The link works once and expires in 30 minutes. Check your spam folder if it does not arrive.</p>

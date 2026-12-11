@@ -6,6 +6,15 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from './app.js';
 import { DataStore } from './store/data-store.js';
 import { testSeedAdminPassword } from './test-support/test-credentials.js';
+import { testerHeaders } from './test-support/tester-session.js';
+
+/** supertest adapter for the tester-session helper. */
+const st =
+  (target: Parameters<typeof request>[0]) =>
+  (o: { method: string; url: string; headers?: Record<string, string>; body?: unknown }) =>
+    (request(target) as unknown as Record<string, (u: string) => request.Test>)[o.method.toLowerCase()]!(o.url)
+      .set(o.headers ?? {})
+      .send(o.body as object);
 
 /**
  * Public catalogue exposure & Price-on-request enforcement (MRS final audit, 2026-11-21).
@@ -56,9 +65,11 @@ function createTempStore(): DataStore {
 
 describe('Public catalogue exposure and Price-on-request enforcement', () => {
   let app: ReturnType<typeof createApp>;
+  let store: DataStore;
 
   beforeEach(() => {
-    app = createApp(createTempStore());
+    store = createTempStore();
+    app = createApp(store);
   });
 
   it('public list returns ACTIVE products only, with no internal fields', async () => {
@@ -153,13 +164,14 @@ describe('Public catalogue exposure and Price-on-request enforcement', () => {
 
     const checkout = await request(app)
       .post('/api/checkout/create-order')
+      .set(await testerHeaders(st(app), 'buyer@example.com', store))
       .send({
         customerEmail: 'buyer@example.com',
         customerName: 'Test Buyer',
         customerPhone: '9876543210',
         shippingAddress: { line1: '101 Royal Chambers', city: 'Mumbai', state: 'Maharashtra', pincode: '400050' },
         items: [{ sku: POR_SKU, quantity: 1, unitPriceInr: '100.00', priceInr: '100.00' }],
-        paymentMethod: 'COD_STUDIO_PICKUP',
+        paymentMethod: 'RAZORPAY',
       });
     expect(checkout.status).toBe(422);
     expect(checkout.body.error).toBe('PRICE_ON_REQUEST');
@@ -169,13 +181,14 @@ describe('Public catalogue exposure and Price-on-request enforcement', () => {
   it('checkout rejects a draft SKU with 404', async () => {
     const checkout = await request(app)
       .post('/api/checkout/create-order')
+      .set(await testerHeaders(st(app), 'buyer@example.com', store))
       .send({
         customerEmail: 'buyer@example.com',
         customerName: 'Test Buyer',
         customerPhone: '9876543210',
         shippingAddress: { line1: '101 Royal Chambers', city: 'Mumbai', state: 'Maharashtra', pincode: '400050' },
         items: [{ sku: DRAFT_SKU, quantity: 1 }],
-        paymentMethod: 'COD_STUDIO_PICKUP',
+        paymentMethod: 'RAZORPAY',
       });
     expect(checkout.status).toBe(404);
   });
@@ -217,7 +230,7 @@ describe('Fail-closed pricing when the rate card is not owner-approved', () => {
     customerPhone: '9876543210',
     shippingAddress: { line1: '101 Royal Chambers', city: 'Mumbai', state: 'Maharashtra', pincode: '400050' },
     items: [{ sku, quantity: 1, unitPriceInr: '100.00' }],
-    paymentMethod: 'COD_STUDIO_PICKUP',
+    paymentMethod: 'RAZORPAY',
   });
 
   it('placeholder rate card (as on staging before owner publish): every product Price on request, no sale', async () => {
@@ -237,7 +250,7 @@ describe('Fail-closed pricing when the rate card is not owner-approved', () => {
     const cart = await request(app).post('/api/cart/fc-cart/items').send({ sku: 'MRS-RNG-1001', quantity: 1 });
     expect(cart.status).toBe(422);
     expect(cart.body.reason).toBe('PRICING_RULE_NOT_APPROVED');
-    const checkout = await request(app).post('/api/checkout/create-order').send(checkoutBody('MRS-RNG-1001'));
+    const checkout = await request(app).post('/api/checkout/create-order').set(await testerHeaders(st(app), 'buyer@example.com', store)).send(checkoutBody('MRS-RNG-1001'));
     expect(checkout.status).toBe(422);
     expect(checkout.body.error).toBe('PRICE_ON_REQUEST');
   });
@@ -257,7 +270,7 @@ describe('Fail-closed pricing when the rate card is not owner-approved', () => {
     const cart = await request(app).post('/api/cart/nr-cart/items').send({ sku: 'MRS-RNG-1001', quantity: 1 });
     expect(cart.status).toBe(422);
     expect(cart.body.reason).toBe('NO_APPROVED_PRICING_RULE');
-    const checkout = await request(app).post('/api/checkout/create-order').send(checkoutBody('MRS-RNG-1001'));
+    const checkout = await request(app).post('/api/checkout/create-order').set(await testerHeaders(st(app), 'buyer@example.com', store)).send(checkoutBody('MRS-RNG-1001'));
     expect(checkout.status).toBe(422);
     expect(checkout.body.reason).toBe('NO_APPROVED_PRICING_RULE');
   });

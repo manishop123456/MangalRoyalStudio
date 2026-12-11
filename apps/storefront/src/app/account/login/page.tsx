@@ -1,11 +1,14 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { API_BASE_URL, storefrontFetch } from '../../../lib/storefront-data';
 import { useStorefront } from '../../../components/StorefrontShell';
 import { friendlyApiError } from '../../../lib/customer-messages';
+import { GoogleSignInButton, GOOGLE_SIGNIN_ERRORS } from '../../../components/GoogleSignInButton';
+import { safeNextPath } from '../../../lib/safe-next-path';
+
 
 export default function CustomerLoginPage() {
   const router = useRouter();
@@ -13,6 +16,14 @@ export default function CustomerLoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
+  const [nextPath, setNextPath] = useState('/account');
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    setNextPath(safeNextPath(params.get('next')));
+    const googleError = params.get('google');
+    if (googleError) setErrorMessage(GOOGLE_SIGNIN_ERRORS[googleError] ?? GOOGLE_SIGNIN_ERRORS.failed!);
+  }, []);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -26,7 +37,7 @@ export default function CustomerLoginPage() {
       const data = await res.json().catch(() => ({}));
       if (res.ok && typeof data.csrfToken === 'string' && data.csrfToken && data.customer) {
         setCustomer(data.customer, data.csrfToken);
-        router.push('/account');
+        router.push(nextPath);
         return;
       }
       setErrorMessage(friendlyApiError(res.status, data, 'Invalid email or password.'));
@@ -49,10 +60,11 @@ export default function CustomerLoginPage() {
 
       <form onSubmit={handleLogin} style={{ display: 'grid', gap: '16px' }}>
         {errorMessage ? (
-          <div style={{ padding: '10px 12px', background: '#FDF2F2', border: '1px solid #E5B4B4', color: 'var(--mrs-burgundy)', fontSize: '13px' }}>
+          <div role="alert" style={{ padding: '10px 12px', background: '#FDF2F2', border: '1px solid #E5B4B4', color: 'var(--mrs-burgundy)', fontSize: '13px' }}>
             {errorMessage}
           </div>
         ) : null}
+        <GoogleSignInButton returnTo={nextPath} />
         <input
           type="email"
           required
@@ -94,7 +106,7 @@ export default function CustomerLoginPage() {
 
       <div style={{ textAlign: 'center', marginTop: '20px', fontSize: '13px' }}>
         New to Mangal Royal Studio?{' '}
-        <Link href="/account/register" style={{ color: 'var(--mrs-burgundy)', textDecoration: 'underline' }}>
+        <Link href={nextPath === '/account' ? '/account/register' : `/account/register?next=${encodeURIComponent(nextPath)}`} style={{ color: 'var(--mrs-burgundy)', textDecoration: 'underline' }}>
           Create an Account
         </Link>
       </div>

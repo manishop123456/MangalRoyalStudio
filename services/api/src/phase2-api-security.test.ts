@@ -3,12 +3,21 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import request from 'supertest';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from './app.js';
 import { DataStore } from './store/data-store.js';
 import { hashPassword } from './store/data-store.js';
 import { generateSampleWorkbookBuffer } from './scripts/generate-sample-excel.js';
 import { testSeedAdminPassword } from './test-support/test-credentials.js';
+import { testerHeaders } from './test-support/tester-session.js';
+
+/** supertest adapter for the tester-session helper. */
+const st =
+  (target: Parameters<typeof request>[0]) =>
+  (o: { method: string; url: string; headers?: Record<string, string>; body?: unknown }) =>
+    (request(target) as unknown as Record<string, (u: string) => request.Test>)[o.method.toLowerCase()]!(o.url)
+      .set(o.headers ?? {})
+      .send(o.body as object);
 
 function createTempStore(): DataStore {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mrs-p2-test-'));
@@ -273,27 +282,45 @@ describe('Phase 2 API, Security, Pricing & 3D Model Validation', () => {
     expect(cartRes.status).toBe(200);
     expect(cartRes.body.cart.items[0].unitPriceInr).toBe(serverUnitPrice);
 
-    const orderRes = await request(app)
-      .post('/api/checkout/create-order')
-      .send({
-        customerEmail: 'buyer@example.com',
-        customerName: 'Test Buyer',
-        customerPhone: '9876543210',
-        shippingAddress: {
-          line1: '101 Royal Chambers',
-          city: 'Mumbai',
-          state: 'Maharashtra',
-          pincode: '400050',
-        },
-        items: [
-          {
-            sku: prod.sku,
-            quantity: 1,
-            selections,
+    // Checkout is Razorpay-only (test mode): stub Razorpay's order API with synthetic test credentials.
+    const priorKeys = { id: process.env.RAZORPAY_KEY_ID, secret: process.env.RAZORPAY_KEY_SECRET };
+    process.env.RAZORPAY_KEY_ID = 'rzp_test_phase2price';
+    process.env.RAZORPAY_KEY_SECRET = 'phase2-synthetic-test-secret';
+    vi.stubGlobal('fetch', async (_url: string | URL | Request, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body || '{}')) as { amount: number };
+      return new Response(JSON.stringify({ id: 'order_phase2price', amount: body.amount, currency: 'INR', status: 'created' }), { status: 200 });
+    });
+    let orderRes;
+    try {
+      orderRes = await request(app)
+        .post('/api/checkout/create-order')
+        .set(await testerHeaders(st(app), 'buyer@example.com', store))
+        .send({
+          customerEmail: 'buyer@example.com',
+          customerName: 'Test Buyer',
+          customerPhone: '9876543210',
+          shippingAddress: {
+            line1: '101 Royal Chambers',
+            city: 'Mumbai',
+            state: 'Maharashtra',
+            pincode: '400050',
           },
-        ],
-        paymentMethod: 'COD_STUDIO_PICKUP',
-      });
+          items: [
+            {
+              sku: prod.sku,
+              quantity: 1,
+              selections,
+            },
+          ],
+          paymentMethod: 'RAZORPAY',
+        });
+    } finally {
+      vi.unstubAllGlobals();
+      for (const [k, v] of [['RAZORPAY_KEY_ID', priorKeys.id], ['RAZORPAY_KEY_SECRET', priorKeys.secret]] as const) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+    }
     expect(orderRes.status).toBe(201);
     expect(orderRes.body.order.totalPriceInr).toBe(serverUnitPrice);
     expect(orderRes.body.order.lineItems[0].purchaseTimePriceInr).toBe(serverUnitPrice);

@@ -295,6 +295,9 @@ export const CartItemInputSchema = z.object({
   customerDesignId: z.string().optional(),
 });
 
+/** Orders at or above this total (INR, incl. GST) need the buyer's PAN (Income-tax Rule 114B). */
+export const PAN_REQUIRED_FROM_INR = 200000;
+
 export const CheckoutCreateOrderSchema = z.object({
   customerEmail: z.string().email(),
   customerName: z.string().min(2),
@@ -322,6 +325,8 @@ export const CheckoutCreateOrderSchema = z.object({
   discountCode: z.string().optional(),
   paymentMethod: z.enum(['RAZORPAY', 'COD_STUDIO_PICKUP']).default('RAZORPAY'),
   idempotencyKey: z.string().min(8).max(128).optional(),
+  /** Buyer PAN; needed from PAN_REQUIRED_FROM_INR unless one is already saved on the account. */
+  pan: z.string().trim().max(20).optional(),
 });
 
 export const RazorpayVerifyPaymentSchema = z.object({

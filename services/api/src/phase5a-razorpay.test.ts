@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createApp } from './app.js';
 import { dbStore } from './store/data-store.js';
+import { testerHeaders } from './test-support/tester-session.js';
 import { resetRateLimitBuckets } from './middleware/auth.js';
 import {
   assertRazorpayTestMode,
@@ -130,6 +131,7 @@ describe('Phase 5A: Razorpay Payment Gateway Integration (Test Mode Only)', () =
   let mockCreateOrderFails = false;
   let originalFetch: typeof fetch;
   let app: ReturnType<typeof createApp>;
+  const testerAuth = (email: string) => testerHeaders((o) => invokeApp(app, o), email);
 
   beforeAll(() => {
     for (const key of [
@@ -201,6 +203,14 @@ describe('Phase 5A: Razorpay Payment Gateway Integration (Test Mode Only)', () =
         );
       }
 
+      const refundMatch = url.match(/^https:\/\/api\.razorpay\.com\/v1\/payments\/([^/]+)\/refund$/);
+      if (refundMatch && init?.method === 'POST') {
+        const body = JSON.parse(String(init?.body || '{}')) as { amount: number };
+        return new Response(
+          JSON.stringify({ id: `rfnd_test_${crypto.randomUUID().replace(/-/g, '').slice(0, 14)}`, entity: 'refund', amount: body.amount, currency: 'INR', payment_id: decodeURIComponent(refundMatch[1]!), status: 'processed' }),
+          { status: 200 }
+        );
+      }
       if (url.startsWith('https://api.razorpay.com/v1/payments/')) {
         const paymentId = decodeURIComponent(url.split('/').pop() || '');
         const entry = providerOrders.get(latestProviderOrderId);
@@ -283,6 +293,7 @@ describe('Phase 5A: Razorpay Payment Gateway Integration (Test Mode Only)', () =
     const failRes = await invokeApp(app, {
       method: 'POST',
       url: '/api/v1/checkout/create-order',
+      headers: await testerAuth('buyer5a@example.com'),
       body: {
         customerEmail: 'buyer5a@example.com',
         customerName: 'Aarav Mehta',
@@ -311,6 +322,7 @@ describe('Phase 5A: Razorpay Payment Gateway Integration (Test Mode Only)', () =
     const first = await invokeApp(app, {
       method: 'POST',
       url: '/api/v1/checkout/create-order',
+      headers: await testerAuth(payload.customerEmail),
       body: payload,
     });
     expect(first.status).toBe(201);
@@ -321,6 +333,7 @@ describe('Phase 5A: Razorpay Payment Gateway Integration (Test Mode Only)', () =
     const retry = await invokeApp(app, {
       method: 'POST',
       url: '/api/v1/checkout/create-order',
+      headers: await testerAuth(payload.customerEmail),
       body: payload,
     });
     expect(retry.status).toBe(200);
@@ -334,6 +347,7 @@ describe('Phase 5A: Razorpay Payment Gateway Integration (Test Mode Only)', () =
     const checkout = await invokeApp(app, {
       method: 'POST',
       url: '/api/v1/checkout/create-order',
+      headers: await testerAuth('verify5a@example.com'),
       body: {
         customerEmail: 'verify5a@example.com',
         customerName: 'Diya Kapoor',
@@ -430,6 +444,7 @@ describe('Phase 5A: Razorpay Payment Gateway Integration (Test Mode Only)', () =
     const checkout = await invokeApp(app, {
       method: 'POST',
       url: '/api/v1/checkout/create-order',
+      headers: await testerAuth('webhook5a@example.com'),
       body: {
         customerEmail: 'webhook5a@example.com',
         customerName: 'Kabir Shah',
@@ -520,6 +535,7 @@ describe('Phase 5A: Razorpay Payment Gateway Integration (Test Mode Only)', () =
     const checkout = await invokeApp(app, {
       method: 'POST',
       url: '/api/v1/checkout/create-order',
+      headers: await testerAuth('race5a@example.com'),
       body: {
         customerEmail: 'race5a@example.com',
         customerName: 'Rohan Joshi',

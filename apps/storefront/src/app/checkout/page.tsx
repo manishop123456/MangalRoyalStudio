@@ -1,12 +1,17 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { PAN_REQUIRED_FROM_INR } from '@mrs/shared';
 import { API_BASE_URL, formatInr, storefrontFetch } from '../../lib/storefront-data';
 import { validateCheckoutInput } from '../../lib/storefront-helpers';
 import { useStorefront } from '../../components/StorefrontShell';
-import { friendlyApiError } from '../../lib/customer-messages';
+import { friendlyApiError, hasCustomerSessionHint } from '../../lib/customer-messages';
 import { CHECKOUT_ENABLED } from '../../lib/commerce-mode';
+import { GoogleSignInButton } from '../../components/GoogleSignInButton';
+
+/** Same shape the API checks (Income Tax PAN): 5 letters, 4 digits, 1 letter. */
+const PAN_PATTERN = /^[A-Z]{5}[0-9]{4}[A-Z]$/;
 
 declare global {
   interface Window {
@@ -38,7 +43,7 @@ async function loadRazorpayCheckout(): Promise<boolean> {
 }
 
 export default function CheckoutPage() {
-  const { cart, discountCode, discountPercent, clearCart, customer } = useStorefront();
+  const { cart, discountCode, discountPercent, clearCart, customer, canPurchase } = useStorefront();
 
   const [fullName, setFullName] = useState(customer ? `${customer.firstName} ${customer.lastName}` : '');
   const [email, setEmail] = useState(customer?.email || '');
@@ -47,7 +52,11 @@ export default function CheckoutPage() {
   const [city, setCity] = useState(customer?.city || '');
   const [stateName, setStateName] = useState(customer?.state || '');
   const [pincode, setPincode] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState<'RAZORPAY' | 'COD_STUDIO_PICKUP'>('RAZORPAY');
+  // Razorpay is the only online payment method; studio payments are arranged by enquiry, not through checkout.
+  const paymentMethod = 'RAZORPAY' as const;
+  const [pan, setPan] = useState('');
+  const [serverAskedForPan, setServerAskedForPan] = useState(false);
+  const [sessionPending, setSessionPending] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [createdOrder, setCreatedOrder] = useState<{
@@ -69,6 +78,28 @@ export default function CheckoutPage() {
   const subtotal = cart.reduce((sum, i) => sum + i.unitPriceInr * i.quantity, 0);
   const discountInr = Math.round((subtotal * discountPercent) / 100);
   const finalTotal = Math.max(0, subtotal - discountInr);
+  // PAN is required by law for jewellery purchases of Rs 2,00,000 or more. The API decides on its own recalculated
+  // total; this only shows the field early. A PAN already saved on the account is reused.
+  const panNeeded = (finalTotal >= PAN_REQUIRED_FROM_INR || serverAskedForPan) && !customer?.panOnFile;
+
+  // The customer session loads asynchronously; fill the form once it arrives and stop showing "loading".
+  useEffect(() => {
+    if (customer) {
+      setFullName((v) => v || `${customer.firstName} ${customer.lastName}`.trim());
+      setEmail(customer.email);
+      setPhone((v) => v || customer.phone || '');
+      setCity((v) => v || customer.city || '');
+      setStateName((v) => v || customer.state || '');
+      setSessionPending(false);
+      return;
+    }
+    if (!hasCustomerSessionHint()) {
+      setSessionPending(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setSessionPending(false), 4000);
+    return () => window.clearTimeout(timer);
+  }, [customer]);
 
   const openRazorpay = async (order: NonNullable<typeof createdOrder>) => {
     if (!order.razorpayOrder) {
@@ -198,6 +229,11 @@ export default function CheckoutPage() {
       setErrorMessage(validation.message);
       return;
     }
+    const normalisedPan = pan.replace(/\s+/g, '').toUpperCase();
+    if (panNeeded && !PAN_PATTERN.test(normalisedPan)) {
+      setErrorMessage(`Please enter a valid PAN (for example ABCDE1234F). PAN is required for purchases of ${formatInr(PAN_REQUIRED_FROM_INR)} or more.`);
+      return;
+    }
 
     setIsSubmitting(true);
 
@@ -267,10 +303,16 @@ export default function CheckoutPage() {
           discountCode: discountCode || undefined,
           paymentMethod,
           idempotencyKey,
+          ...(panNeeded ? { pan: normalisedPan } : {}),
         }),
       });
 
       const data = await createRes.json();
+      if (createRes.status === 422 && data.error === 'PAN_REQUIRED') {
+        setServerAskedForPan(true);
+        setErrorMessage(`PAN is required for purchases of ${formatInr(PAN_REQUIRED_FROM_INR)} or more. Please enter your PAN below and place the order again.`);
+        return;
+      }
       if (!createRes.ok || !data.order?.id || !['PENDING', 'PAID'].includes(data.paymentStatus)) {
         setErrorMessage(friendlyApiError(createRes.status, data, 'We could not create your order. Your cart has been kept unchanged.'));
         return;
@@ -309,7 +351,36 @@ export default function CheckoutPage() {
     }
   };
 
-  const onlineCheckoutEnabled = CHECKOUT_ENABLED;
+  // Checkout always needs an account, so every order appears in My Orders.
+  if (!customer && !createdOrder) {
+    if (sessionPending) {
+      return <div style={{ maxWidth: '520px', margin: '0 auto', padding: '72px 24px', textAlign: 'center', color: '#6B5B5B' }}>Loading your account…</div>;
+    }
+    return (
+      <div style={{ maxWidth: '460px', margin: '0 auto', padding: '64px 24px 80px' }} data-testid="checkout-signin">
+        <div style={{ textAlign: 'center', marginBottom: '24px' }}>
+          <h1 className="mrs-section-heading-serif" style={{ fontSize: '28px', marginBottom: '10px' }}>
+            SIGN IN TO CHECK OUT
+          </h1>
+          <p style={{ fontSize: '14px', color: '#6B5B5B', lineHeight: 1.6 }}>
+            Your order, invoice and delivery updates are kept in your account.
+          </p>
+        </div>
+        <div style={{ display: 'grid', gap: '14px' }}>
+          <GoogleSignInButton returnTo="/checkout" />
+          <Link href="/account/login?next=%2Fcheckout" style={{ padding: '14px', background: 'var(--mrs-burgundy)', color: '#FFFFFF', textAlign: 'center', fontSize: '12px', letterSpacing: '1.2px', textTransform: 'uppercase' }}>
+            Sign in with email
+          </Link>
+          <Link href="/account/register?next=%2Fcheckout" style={{ padding: '14px', border: '1px solid var(--mrs-burgundy)', color: 'var(--mrs-burgundy)', textAlign: 'center', fontSize: '12px', letterSpacing: '1.2px', textTransform: 'uppercase' }}>
+            Create an account
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  // Public checkout (CHECKOUT_ENABLED) or, while checkout runs in test mode, signed-in testers only.
+  const onlineCheckoutEnabled = CHECKOUT_ENABLED || canPurchase;
 
   if (!onlineCheckoutEnabled) {
     return (
@@ -436,7 +507,7 @@ export default function CheckoutPage() {
 
           <div style={{ display: 'flex', justifyContent: 'center', gap: '16px', flexWrap: 'wrap' }}>
             <Link
-              href={`/pages/order-tracking?orderNumber=${createdOrder.orderNumber}`}
+              href="/account"
               style={{
                 padding: '13px 28px',
                 background: 'var(--mrs-burgundy)',
@@ -446,7 +517,7 @@ export default function CheckoutPage() {
                 textTransform: 'uppercase',
               }}
             >
-              View Order Status
+              View in My Orders
             </Link>
             <Link
               href="/collections/all"
@@ -512,10 +583,12 @@ export default function CheckoutPage() {
             <input
               type="email"
               required
+              readOnly
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              aria-label="Account email"
+              title="Orders are placed on your signed-in account"
               placeholder="Email Address"
-              style={{ padding: '12px', border: '1px solid #D5CBC8' }}
+              style={{ padding: '12px', border: '1px solid #D5CBC8', background: '#F6F2F0' }}
             />
             <input
               type="tel"
@@ -565,22 +638,41 @@ export default function CheckoutPage() {
           <h2 style={{ fontFamily: 'var(--font-serif)', fontSize: '22px', margin: '16px 0 0' }}>
             2. Payment Method
           </h2>
+          {panNeeded ? (
+            <div style={{ display: 'grid', gap: '6px' }} data-testid="pan-field">
+              <label htmlFor="checkout-pan" style={{ fontSize: '13px', fontWeight: 600 }}>
+                PAN (required for purchases of {formatInr(PAN_REQUIRED_FROM_INR)} or more)
+              </label>
+              <input
+                id="checkout-pan"
+                required
+                value={pan}
+                onChange={(e) => setPan(e.target.value.toUpperCase())}
+                placeholder="ABCDE1234F"
+                maxLength={10}
+                autoComplete="off"
+                style={{ padding: '12px', border: '1px solid #D5CBC8', letterSpacing: '2px' }}
+              />
+              <span style={{ fontSize: '11px', color: '#6B5B5B' }}>
+                Stored encrypted on your account and shown on your invoice only as XXXXXX and the last 4 characters.
+              </span>
+            </div>
+          ) : null}
+          {customer?.panOnFile && finalTotal >= PAN_REQUIRED_FROM_INR ? (
+            <div style={{ fontSize: '12px', color: '#6B5B5B' }}>The PAN saved on your account will be used for this order.</div>
+          ) : null}
+
           <label
             style={{
               display: 'flex',
               alignItems: 'center',
               gap: '10px',
               padding: '14px',
-              border: paymentMethod === 'RAZORPAY' ? '1.5px solid var(--mrs-burgundy)' : '1px solid #D5CBC8',
-              background: paymentMethod === 'RAZORPAY' ? '#FBE8DB' : '#FFFFFF',
-              cursor: 'pointer',
+              border: '1.5px solid var(--mrs-burgundy)',
+              background: '#FBE8DB',
             }}
           >
-            <input
-              type="radio"
-              checked={paymentMethod === 'RAZORPAY'}
-              onChange={() => setPaymentMethod('RAZORPAY')}
-            />
+            <input type="radio" checked readOnly />
             <div>
               <div style={{ fontWeight: 600, fontSize: '13px' }}>
                 Razorpay Secure Payment (UPI, Credit/Debit Cards, NetBanking, No-Cost EMI)
@@ -591,32 +683,11 @@ export default function CheckoutPage() {
             </div>
           </label>
 
-          <label
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '10px',
-              padding: '14px',
-              border:
-                paymentMethod === 'COD_STUDIO_PICKUP' ? '1.5px solid var(--mrs-burgundy)' : '1px solid #D5CBC8',
-              background: paymentMethod === 'COD_STUDIO_PICKUP' ? '#FBE8DB' : '#FFFFFF',
-              cursor: 'pointer',
-            }}
-          >
-            <input
-              type="radio"
-              checked={paymentMethod === 'COD_STUDIO_PICKUP'}
-              onChange={() => setPaymentMethod('COD_STUDIO_PICKUP')}
-            />
-            <div>
-              <div style={{ fontWeight: 600, fontSize: '13px' }}>
-                Mumbai Studio Vault Appointment / Bank RTGS
-              </div>
-              <div style={{ fontSize: '11px', color: '#6B5B5B' }}>
-                Reserve piece now and complete payment at our Mumbai Showroom
-              </div>
+          {customer?.checkoutMode === 'TEST_TESTERS_ONLY' && !CHECKOUT_ENABLED ? (
+            <div data-testid="test-mode-note" style={{ padding: '10px 12px', background: '#FFF8E6', border: '1px solid #E8D29A', fontSize: '12px', color: '#5C4A1E' }}>
+              Test mode: payments use Razorpay test cards and UPI only; no real money is charged.
             </div>
-          </label>
+          ) : null}
         </div>
 
         <div style={{ background: '#FAF7F4', border: '1px solid #E6E0DE', padding: '28px' }}>

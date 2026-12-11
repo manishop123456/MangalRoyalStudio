@@ -68,7 +68,7 @@ export default function ProductDetailClient({
   const searchParams = useSearchParams();
   const designIdParam = searchParams.get('designId');
   const handle = decodeURIComponent(String(params?.handle || '')).toLowerCase();
-  const { products, productsLoading, addToCart, wishlistHandles, toggleWishlist, customer } = useStorefront();
+  const { products, productsLoading, addToCart, wishlistHandles, toggleWishlist, customer, canPurchase } = useStorefront();
 
   const matchedProduct = useMemo(() => {
     const matches = (p: JewelleryProductSpec) => p.handle.toLowerCase() === handle || p.sku.toLowerCase() === handle;
@@ -234,8 +234,9 @@ export default function ProductDetailClient({
   const isPriceOnRequest = Boolean(breakup?.priceOnRequest);
   // Ready stock: one physical piece. 'sold' once its stock reaches 0; null for Price-on-request pieces.
   const stock = product ? stockState(product) : null;
-  // Add-to-bag / Buy-now only when online checkout is live, the piece has an approved price and is not sold.
-  const canBuyOnline = CHECKOUT_ENABLED && !isPriceOnRequest && stock !== 'sold';
+  // Add-to-bag / Buy-now only for buyers allowed to purchase (public checkout, or a signed-in tester while
+  // checkout runs in test mode), and only on pieces with an approved price that are in stock.
+  const canBuyOnline = canPurchase && !isPriceOnRequest && stock === 'in_stock';
   const effectivePrice =
     !product || !breakup || isPriceOnRequest
       ? 0
