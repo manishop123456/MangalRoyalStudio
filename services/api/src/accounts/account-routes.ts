@@ -579,12 +579,20 @@ export function registerAccountRoutes(app: Express, deps: AccountRouteDeps): voi
         return;
       }
       const pii = has(req, 'CUSTOMERS_PII_VIEW');
-      const [addresses, orders, deletionRequests, tester] = await Promise.all([
+      const [addresses, orders, deletionRequests, tester, wishlist, products] = await Promise.all([
         store.listAddresses(customer.id),
         backend.listOrdersByCustomer(customer.id, customer.email),
         store.listDeletionRequests(),
         store.isTester(customer.email),
+        store.getAccountWishlist(customer.id),
+        backend.listProducts(),
       ]);
+      // The account wishlist stores SKUs (older entries may be handles): match either, case-insensitively.
+      const byKey = new Map<string, (typeof products)[number]>();
+      for (const p of products) {
+        byKey.set(p.sku.toLowerCase(), p);
+        byKey.set(p.handle.toLowerCase(), p);
+      }
       res.json({
         customer: {
           id: customer.id,
@@ -595,6 +603,7 @@ export function registerAccountRoutes(app: Express, deps: AccountRouteDeps): voi
           emailVerified: customer.emailVerified === true,
           isActive: customer.isActive !== false,
           createdAt: customer.createdAt,
+          signUpMethod: customer.passwordHash ? 'Email & password' : 'Guest checkout',
           pan: pii ? maskPan(customer.panLast4) : customer.panLast4 ? 'on file' : null,
           totalOrdersCount: customer.totalOrdersCount,
           totalSpentInr: pii ? customer.totalSpentInr : undefined,
@@ -611,6 +620,10 @@ export function registerAccountRoutes(app: Express, deps: AccountRouteDeps): voi
             totalPriceInr: o.totalPriceInr,
           })),
         deletionRequests: deletionRequests.filter((d) => d.customerId === customer.id),
+        wishlist: wishlist.map((key) => {
+          const p = byKey.get(String(key).toLowerCase());
+          return { handle: p?.handle ?? key, sku: p?.sku ?? key, title: p?.title ?? null, status: p ? p.status ?? 'ACTIVE' : 'REMOVED' };
+        }),
       });
     })
   );
@@ -947,6 +960,20 @@ export function registerAccountRoutes(app: Express, deps: AccountRouteDeps): voi
         afterData: saved,
       });
       res.json({ settings: saved });
+    })
+  );
+
+  // Every refund recorded against an order (newest first), for the admin Refunds screen.
+  app.get(
+    '/api/admin/refunds',
+    requireAuth,
+    requirePermission('PAYMENTS_VIEW'),
+    asyncHandler(async (_req, res) => {
+      const refunds = await backend.listRefunds();
+      res.json({
+        total: refunds.length,
+        refunds: [...refunds].sort((a, b) => String(b.processedAt).localeCompare(String(a.processedAt))),
+      });
     })
   );
 }

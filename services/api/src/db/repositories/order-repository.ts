@@ -30,6 +30,7 @@ export interface CreateOrderParams {
     metalPurity?: string;
     diamondCarats?: string;
     pricingSnapshotId?: string;
+    priceBreakup?: Record<string, string | number | boolean>;
     customizationSnapshot?: unknown[];
     customerDesignId?: string;
   }>;
@@ -50,6 +51,11 @@ const orderInclude = {
 type OrderWithRelations = Prisma.OrderMetadataGetPayload<{
   include: typeof orderInclude;
 }>;
+
+/** A stored line breakup snapshot (plain JSON object), or undefined. */
+function breakupOf(v: unknown): Record<string, string | number | boolean> | undefined {
+  return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, string | number | boolean>) : undefined;
+}
 
 export function mapOrderToRecord(o: OrderWithRelations): OrderRecord {
   const addr = (o.shippingAddressJson || {}) as Record<string, unknown>;
@@ -94,6 +100,7 @@ export function mapOrderToRecord(o: OrderWithRelations): OrderRecord {
               metalPurity: item.metalPurity || '18K',
               diamondCarats: String(snap?.diamondCarats || '0.000'),
               pricingSnapshotId: String(snap?.pricingSnapshotId || 'snap-immutable'),
+              priceBreakup: breakupOf(item.pricingSnapshotJson) ?? breakupOf(snap?.priceBreakup),
               customizationSnapshot: Array.isArray(item.customizationSnapshotJson)
                 ? (item.customizationSnapshotJson as unknown[])
                 : undefined,
@@ -108,6 +115,7 @@ export function mapOrderToRecord(o: OrderWithRelations): OrderRecord {
             metalPurity: String(s.metalPurity || '18K'),
             diamondCarats: String(s.diamondCarats || '0.000'),
             pricingSnapshotId: String(s.pricingSnapshotId || 'snap-immutable'),
+            priceBreakup: breakupOf(s.priceBreakup),
           })),
     placedAt: o.placedAt.toISOString(),
   };
@@ -379,6 +387,7 @@ export class PostgresOrderRepository {
               unitPriceInr: Number(item.purchaseTimePriceInr),
               totalPriceInr: Number(item.purchaseTimePriceInr) * item.quantity,
               metalPurity: item.metalPurity || '18K',
+              pricingSnapshotJson: item.priceBreakup ? (item.priceBreakup as Prisma.InputJsonValue) : undefined,
               customizationSnapshotJson:
                 item.customizationSnapshot !== undefined
                   ? (item.customizationSnapshot as Prisma.InputJsonValue)

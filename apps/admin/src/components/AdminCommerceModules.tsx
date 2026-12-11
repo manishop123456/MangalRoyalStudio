@@ -381,7 +381,12 @@ function OrderDetail({
         <div>
           <div className="mrs-label">Shipping</div>
           <div>Tracking: {workflow.tracking?.trackingNumber || '—'}{workflow.tracking?.carrier ? ` (${workflow.tracking.carrier})` : ''}</div>
-          <div>Refunds: {(detail.refunds || []).length ? (detail.refunds || []).map((r: any) => inr(r.amountInr)).join(', ') : 'none'}</div>
+          <div>Refunds: {(detail.refunds || []).length ? '' : 'none'}</div>
+          {(detail.refunds || []).map((r: any) => (
+            <div key={r.id} style={{ fontSize: 12 }}>
+              {inr(r.amountInr)} · {r.status} · {when(r.processedAt)} · <code>{r.providerRefundId}</code>{r.reason ? ` · ${r.reason}` : ''}
+            </div>
+          ))}
         </div>
       </div>
 
@@ -402,12 +407,12 @@ function OrderDetail({
                 <td><strong>{inr(li.purchaseTimePriceInr)}</strong></td>
                 <td>
                   {li.priceBreakup ? (
-                    <details>
+                    <details data-testid="line-breakup">
                       <summary>View</summary>
-                      <pre style={{ fontSize: 11, whiteSpace: 'pre-wrap' }}>{JSON.stringify(li.priceBreakup, null, 2)}</pre>
+                      <LineBreakup b={li.priceBreakup} />
                     </details>
                   ) : (
-                    <span style={{ color: 'var(--mrs-muted)' }}>{li.pricingSnapshotId ? `snapshot ${li.pricingSnapshotId}` : '—'}</span>
+                    <span style={{ color: 'var(--mrs-muted)' }}>{li.customizationSnapshot ? 'Bespoke quote (see selections)' : 'Not recorded (order placed before line snapshots)'}</span>
                   )}
                 </td>
               </tr>
@@ -517,11 +522,11 @@ export function CustomersModule({ apiBase, adminFetch, permissions, notify }: Co
       <div className="mrs-table-wrap">
         <table className="mrs-table">
           <thead>
-            <tr><th>Name</th><th>Email</th><th>Phone</th><th>Signed up</th><th>Email verified</th><th>Orders</th><th /></tr>
+            <tr><th>Name</th><th>Email</th><th>Phone</th><th>Signed up</th><th>Method</th><th>Email verified</th><th>Orders</th><th /></tr>
           </thead>
           <tbody>
             {customers.length === 0 ? (
-              <tr><td colSpan={7} style={{ color: 'var(--mrs-muted)' }}>No customers yet.</td></tr>
+              <tr><td colSpan={8} style={{ color: 'var(--mrs-muted)' }}>No customers yet.</td></tr>
             ) : (
               customers.map((c) => (
                 <tr key={c.id} style={selected === c.id ? { background: 'var(--mrs-blush)' } : undefined}>
@@ -529,6 +534,7 @@ export function CustomersModule({ apiBase, adminFetch, permissions, notify }: Co
                   <td>{c.email}</td>
                   <td>{c.phone || '—'}</td>
                   <td>{when(c.createdAt)}</td>
+                  <td>{c.signUpMethod || '—'}</td>
                   <td>{c.emailVerified ? 'Yes' : 'No'}</td>
                   <td>{c.totalOrdersCount ?? 0}</td>
                   <td>
@@ -606,7 +612,7 @@ function CustomerDetail({ customerId, apiBase, adminFetch, permissions, notify, 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12, fontSize: 13 }}>
         <div><div className="mrs-label">Email</div>{c.email} {c.emailVerified ? '(verified)' : '(not verified)'}</div>
         <div><div className="mrs-label">Phone</div>{c.phone || '—'}</div>
-        <div><div className="mrs-label">Signed up</div>{when(c.createdAt)}</div>
+        <div><div className="mrs-label">Signed up</div>{when(c.createdAt)}<div style={{ color: 'var(--mrs-muted)' }}>{c.signUpMethod || ''}</div></div>
         <div><div className="mrs-label">Account</div>{c.isActive ? 'Active' : 'Disabled'} · tester: {c.purchaseTester ? 'yes' : 'no'}</div>
         <div><div className="mrs-label">PAN</div>{c.pan || 'Not on file'}</div>
         <div><div className="mrs-label">Orders</div>{c.totalOrdersCount ?? 0}{c.totalSpentInr !== undefined ? ` · ${inr(c.totalSpentInr)}` : ''}</div>
@@ -620,6 +626,19 @@ function CustomerDetail({ customerId, apiBase, adminFetch, permissions, notify, 
             <li key={a.id}>
               {[a.fullName, a.line1, a.line2, a.city, a.state, a.pincode].filter(Boolean).join(', ')}
               {a.isDefault ? ' (default)' : ''}
+            </li>
+          ))}
+        </ul>
+      )}
+      <h4 style={{ margin: '16px 0 6px' }}>Wishlist</h4>
+      {(data.wishlist || []).length === 0 ? (
+        <p style={{ color: 'var(--mrs-muted)', fontSize: 13 }}>Empty.</p>
+      ) : (
+        <ul style={{ fontSize: 13, paddingLeft: 18 }} data-testid="customer-wishlist">
+          {data.wishlist.map((w: any) => (
+            <li key={w.sku || w.handle}>
+              {w.title || w.handle} {w.sku ? <code>{w.sku}</code> : null}
+              {w.status !== 'ACTIVE' ? <span style={{ color: 'var(--mrs-muted)' }}> (no longer listed)</span> : null}
             </li>
           ))}
         </ul>
@@ -1134,5 +1153,79 @@ export function StockQuantityCell({
         <span style={{ fontSize: 12, color: 'var(--mrs-muted)' }}>{quantity > 0 ? 'in stock' : 'sold / none'}</span>
       )}
     </span>
+  );
+}
+
+/** One order line's price breakup as charged at checkout (snapshot saved with the order). */
+function LineBreakup({ b }: { b: Record<string, any> }) {
+  const rows: [string, string, string][] = [
+    [`Gold ${b.metalPurity ?? ''}`, `${b.goldWeightGrams ?? '—'} g × ${inr(b.metalRatePerGramInr)}/g`, inr(b.goldValueInr)],
+    ['Making', `${b.goldWeightGrams ?? '—'} g × ${inr(b.makingChargeRateInr)}/g`, inr(b.makingChargeValueInr)],
+  ];
+  if (Number(b.diamondCarats) > 0) rows.push(['Diamonds', `${Number(b.diamondCarats)} ct × ${inr(b.diamondRatePerCaratInr)}/ct`, inr(b.diamondValueInr)]);
+  rows.push([`GST ${Number(b.gstRatePercent)}%`, '', inr(b.gstAmountInr)]);
+  return (
+    <table style={{ fontSize: 11.5, marginTop: 6 }}>
+      <tbody>
+        {rows.map(([label, basis, amount]) => (
+          <tr key={label}><td style={{ paddingRight: 10 }}>{label}</td><td style={{ paddingRight: 10, color: 'var(--mrs-muted)' }}>{basis}</td><td style={{ textAlign: 'right' }}>{amount}</td></tr>
+        ))}
+        <tr><td><strong>Total</strong></td><td style={{ color: 'var(--mrs-muted)' }}>rates of {when(b.calculatedAt)}</td><td style={{ textAlign: 'right' }}><strong>{inr(b.totalInr)}</strong></td></tr>
+        {b.matchesChargedPrice === false ? (
+          <tr><td colSpan={3} style={{ color: 'var(--mrs-danger)' }}>Charged {inr(b.chargedUnitPriceInr)} per piece, which differs from this breakup total.</td></tr>
+        ) : null}
+      </tbody>
+    </table>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Refunds: every refund recorded against an order.
+// ---------------------------------------------------------------------------------------------------------------
+
+export function RefundsModule({ apiBase, adminFetch }: Omit<CommonProps, 'notify'>) {
+  const [refunds, setRefunds] = useState<any[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    adminFetch(`${apiBase}/api/admin/refunds`).then(async (res) => {
+      const data = await readJson(res);
+      if (!res.ok) setError(errorText(data, 'Could not load refunds.'));
+      else setRefunds(data.refunds || []);
+    });
+  }, [adminFetch, apiBase]);
+  return (
+    <div className="mrs-card" data-testid="refunds-module">
+      <div className="mrs-card-header">
+        <h2 className="mrs-card-title">Refunds</h2>
+      </div>
+      {error ? <p role="alert" style={{ color: 'var(--mrs-danger)' }}>{error}</p> : null}
+      <div className="mrs-table-wrap">
+        <table className="mrs-table">
+          <thead>
+            <tr><th>Processed</th><th>Order #</th><th>Amount</th><th>Status</th><th>Razorpay refund ID</th><th>Payment ID</th><th>Reason</th><th>By</th></tr>
+          </thead>
+          <tbody>
+            {!refunds ? (
+              <tr><td colSpan={8}>Loading…</td></tr>
+            ) : refunds.length === 0 ? (
+              <tr><td colSpan={8} style={{ color: 'var(--mrs-muted)' }}>No refunds yet.</td></tr>
+            ) : (
+              refunds.map((r) => (
+                <tr key={r.id}>
+                  <td>{when(r.processedAt)}</td>
+                  <td>{r.orderNumber}</td>
+                  <td><strong>{inr(r.amountInr)}</strong></td>
+                  <td>{r.status}</td>
+                  <td><code>{r.providerRefundId}</code></td>
+                  <td><code>{r.paymentId}</code></td>
+                  <td>{r.reason || '—'}</td>
+                  <td>{r.initiatedByEmail}</td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
   );
 }

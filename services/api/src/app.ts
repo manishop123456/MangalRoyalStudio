@@ -258,6 +258,40 @@ export function withoutForeignImages<T extends JewelleryProductSpec>(product: T,
  * engine diagnostics are removed. The public price field always equals the authoritative server result, so a
  * stale stored price can never reach the storefront for a Price-on-request product.
  */
+/**
+ * How the customer record came to exist. Only email + password registration exists today (there is no Google /
+ * social sign-in in this codebase); a record without a password was created by a guest checkout.
+ */
+/** Compact, immutable copy of a price breakup for an order line (rates, weights and amounts as charged). */
+export function orderLineBreakupSnapshot(
+  b: PriceCalculationBreakdown,
+  chargedUnitPriceInr: number
+): Record<string, string | number | boolean> {
+  return {
+    chargedUnitPriceInr: chargedUnitPriceInr.toFixed(2),
+    matchesChargedPrice: Math.abs(Number(b.finalProposedPriceInr) - chargedUnitPriceInr) < 0.01,
+    formulaVersion: b.formulaVersion,
+    metalPurity: b.metalPurity,
+    goldWeightGrams: b.computedNetMetalWeightGrams,
+    grossWeightGrams: b.grossWeightGrams,
+    metalRatePerGramInr: b.metalRatePerGramInr,
+    goldValueInr: b.payableMetalValueInr,
+    makingChargeRateInr: b.makingChargeRateInput,
+    makingChargeValueInr: b.makingChargeValueInr,
+    diamondCarats: b.totalDiamondCarats,
+    diamondRatePerCaratInr: b.diamondComponents[0]?.appliedRatePerCaratInr ?? '0',
+    diamondValueInr: b.totalDiamondValueInr,
+    gstRatePercent: b.gstRatePercent,
+    gstAmountInr: b.gstAmountInr,
+    totalInr: b.finalProposedPriceInr,
+    calculatedAt: b.calculatedAt,
+  };
+}
+
+export function customerSignUpMethod(c: { passwordHash?: string | null }): 'Email & password' | 'Guest checkout' {
+  return c.passwordHash ? 'Email & password' : 'Guest checkout';
+}
+
 export function toPublicProduct(enriched: JewelleryProductSpec): JewelleryProductSpec {
   const {
     makingChargeValue: _mcv,
@@ -1535,9 +1569,13 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
           emailVerificationTokenHash: _emailVerificationTokenHash,
           emailVerificationExpiresAt: _emailVerificationExpiresAt,
           emailVerificationLastSentAt: _emailVerificationLastSentAt,
+          passwordResetTokenHash: _passwordResetTokenHash,
+          passwordResetExpiresAt: _passwordResetExpiresAt,
+          passwordResetLastSentAt: _passwordResetLastSentAt,
           addresses: _addresses,
-          ...safeCustomer
+          ...rest
         } = customer;
+        const safeCustomer = { ...rest, signUpMethod: customerSignUpMethod(customer) };
         if (canViewSensitiveCustomerData) return safeCustomer;
 
         const [localPart, domain] = customer.email.split('@');
@@ -4199,6 +4237,7 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
           metalPurity: string;
           diamondCarats: string;
           pricingSnapshotId: string;
+          priceBreakup?: Record<string, string | number | boolean>;
           customizationSnapshot?: unknown[];
           customerDesignId?: string;
         }> = [];
@@ -4267,6 +4306,8 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
               }`,
             diamondCarats: `${baseBreakdown.totalDiamondCarats} ct tw`,
             pricingSnapshotId: snapshotId,
+            // The exact breakup this line was priced from (standard pieces), kept with the order for audit.
+            priceBreakup: customResult ? undefined : orderLineBreakupSnapshot(baseBreakdown, unitPrice),
             customizationSnapshot: customResult
               ? customResult.quote.selectionSnapshot
               : undefined,

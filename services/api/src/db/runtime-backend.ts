@@ -1265,6 +1265,7 @@ export class JsonRuntimeBackend implements RuntimeBackend {
         metalPurity: i.metalPurity || '18K',
         diamondCarats: i.diamondCarats || '0.000',
         pricingSnapshotId: i.pricingSnapshotId || 'snap-immutable',
+        ...(i.priceBreakup ? { priceBreakup: i.priceBreakup } : {}),
       })),
       placedAt: new Date().toISOString(),
     };

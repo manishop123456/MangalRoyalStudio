@@ -345,6 +345,12 @@ describe('Phase 5A: Razorpay Payment Gateway Integration (Test Mode Only)', () =
     });
     expect(checkout.status).toBe(201);
     const { order, orderAccessToken, razorpayOrder } = checkout.body;
+    // Each standard line keeps the breakup it was charged from.
+    const stored = dbStore.getState().orders.find((o) => o.id === order.id)!;
+    const snap = stored.lineItems[0]!.priceBreakup!;
+    expect(snap).toMatchObject({ metalPurity: expect.any(String), totalInr: expect.any(String), gstAmountInr: expect.any(String) });
+    expect(snap.chargedUnitPriceInr).toBe(stored.lineItems[0]!.purchaseTimePriceInr);
+    expect(snap.matchesChargedPrice).toBe(Math.abs(Number(snap.totalInr) - Number(snap.chargedUnitPriceInr)) < 0.01);
 
     const retryOrderRes = await invokeApp(app, {
       method: 'POST',

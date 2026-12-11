@@ -323,6 +323,8 @@ export interface OrderRecord {
     metalPurity: string;
     diamondCarats: string;
     pricingSnapshotId: string;
+    /** Price breakup the line was charged from (checkout snapshot; absent on older orders). */
+    priceBreakup?: Record<string, string | number | boolean>;
     customizationSnapshot?: unknown[];
     customerDesignId?: string;
   }>;

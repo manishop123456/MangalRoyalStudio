@@ -24,6 +24,7 @@ import {
   OrdersModule,
   ProductPageSettingsModule,
   PurchaseTestersModule,
+  RefundsModule,
   StockQuantityCell,
 } from '../components/AdminCommerceModules';
 import { getPermittedModules, resolveVisibleModule } from '../lib/admin-navigation';
@@ -62,7 +63,8 @@ export type AdminModuleKey =
   | 'purchase-testers'
   | 'deletion-requests'
   | 'invoice-settings'
-  | 'product-page-settings';
+  | 'product-page-settings'
+  | 'refunds';
 
 interface ModuleNavItem {
   id: AdminModuleKey;
@@ -90,6 +92,7 @@ const ADMIN_MODULES: ModuleNavItem[] = [
   { id: 'product-page-settings', number: 26, label: 'Product Page Settings', group: 'Overview & Catalog', permission: 'PRODUCTS_VIEW', badge: 'PDP' },
   { id: 'shipping', number: 14, label: 'Shipping (Shiprocket)', group: 'Commerce & Logistics', permission: 'SHIPMENTS_MANAGE', badge: 'AWB' },
   { id: 'payments', number: 15, label: 'Payment (Razorpay)', group: 'Commerce & Logistics', permission: 'PAYMENTS_VIEW' },
+  { id: 'refunds', number: 27, label: 'Refunds', group: 'Commerce & Logistics', permission: 'PAYMENTS_VIEW' },
   { id: 'discounts', number: 11, label: 'Discount Management', group: 'Commerce & Logistics', permission: 'DISCOUNTS_MANAGE' },
   { id: 'banners', number: 12, label: 'Banner Management', group: 'Commerce & Logistics', permission: 'CONTENT_MANAGE' },
   { id: 'content', number: 13, label: 'Content & Policies', group: 'Commerce & Logistics', permission: 'CONTENT_MANAGE' },
@@ -3045,6 +3048,7 @@ export default function MangalRoyalAdminPage() {
             <PurchaseTestersModule apiBase={API_BASE} adminFetch={adminFetch} permissions={authUser.permissions} notify={showToast} />
           )}
 
+          {visibleModule === 'refunds' && <RefundsModule apiBase={API_BASE} adminFetch={adminFetch} permissions={authUser.permissions} />}
           {visibleModule === 'product-page-settings' && (
             <ProductPageSettingsModule apiBase={API_BASE} adminFetch={adminFetch} permissions={authUser.permissions} notify={showToast} />
           )}

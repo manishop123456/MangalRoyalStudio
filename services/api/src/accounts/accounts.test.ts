@@ -273,6 +273,25 @@ describe('customer account and admin routes', () => {
     expect(removed.body.skus).toEqual([]);
   });
 
+  it('admin customer view: wishlist, sign-up method, PAN masked; list carries method and no reset-token fields', async () => {
+    const c = await newCustomer('adminview');
+    const product = dbStore.getState().products[0]!;
+    await invokeApp(app, { method: 'POST', url: '/api/account/wishlist', headers: as(c.token), body: { add: [product.handle] } });
+    const view = await invokeApp(app, { method: 'GET', url: `/api/admin/customers/${c.id}/profile`, headers: as(owner()) });
+    expect(view.status).toBe(200);
+    expect(view.body.customer.signUpMethod).toBe('Email & password');
+    expect(view.body.wishlist).toEqual([expect.objectContaining({ handle: product.handle, sku: product.sku, title: product.title })]);
+    const list = await invokeApp(app, { method: 'GET', url: `/api/admin/customers?search=${encodeURIComponent(c.email)}`, headers: as(owner()) });
+    const row = list.body.customers.find((x: { id: string }) => x.id === c.id);
+    expect(row.signUpMethod).toBe('Email & password');
+    expect(row).not.toHaveProperty('passwordHash');
+    expect(row).not.toHaveProperty('passwordResetTokenHash');
+    const refunds = await invokeApp(app, { method: 'GET', url: '/api/admin/refunds', headers: as(owner()) });
+    expect(refunds.status).toBe(200);
+    expect(Array.isArray(refunds.body.refunds)).toBe(true);
+    expect((await invokeApp(app, { method: 'GET', url: '/api/admin/refunds' })).status).toBe(401);
+  });
+
   it('deletion request: password-confirmed, idempotent, admin completes by anonymising', async () => {
     const c = await newCustomer('del');
     expect((await invokeApp(app, { method: 'POST', url: '/api/account/deletion-request', headers: as(c.token), body: { password: 'wrong' } })).status).toBe(401);
