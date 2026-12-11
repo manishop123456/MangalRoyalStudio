@@ -1959,6 +1959,10 @@ describe('Mangal Royal Studio API (@mrs/api)', () => {
         headers: { 'x-mrs-order-token': first.orderAccessToken },
       });
       expect(tokenOnly.status).toBe(401);
+      // No tax invoice before payment is confirmed.
+      const unpaid = await invokeApp(app, { method: 'GET', url: `/api/orders/${first.order.id}/invoice`, headers: firstBuyer });
+      expect(unpaid.status).toBe(409);
+      dbStore.getState().orders.find((o) => o.id === first.order.id)!.financialStatus = 'PAID';
       const allowed = await invokeApp(app, { method: 'GET', url: `/api/orders/${first.order.id}/invoice`, headers: firstBuyer });
       expect(allowed.status).toBe(200);
       expect(allowed.body.order.customerEmail).toBeUndefined();

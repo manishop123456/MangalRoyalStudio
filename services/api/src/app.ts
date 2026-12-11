@@ -5238,6 +5238,15 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
         return;
       }
 
+      // A tax invoice exists only once the order is paid (it stays available after a refund, for the record).
+      if (!['PAID', 'PARTIALLY_REFUNDED', 'REFUNDED'].includes(order.financialStatus)) {
+        res.status(409).json({
+          error: 'INVOICE_NOT_AVAILABLE',
+          message: 'The tax invoice is issued once payment for this order is confirmed.',
+        });
+        return;
+      }
+
       // Seller details come only from the admin invoice settings; nothing is printed that the owner has not entered.
       const invoiceSettings = await accountStore.getInvoiceSettings();
       res.json({

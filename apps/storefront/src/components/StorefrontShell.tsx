@@ -208,15 +208,22 @@ export function StorefrontShell({ children }: { children: React.ReactNode }) {
     if (hasCustomerSessionHint()) {
       storefrontFetch(`${API_BASE_URL}/auth/customer/me`)
         .then(async (response) => {
-          if (!response.ok) throw new Error('No customer session.');
+          if (response.status === 401 || response.status === 403) {
+            // The server rejected the session: the browser is signed out.
+            setCustomerSessionHint(false);
+            throw new Error('No customer session.');
+          }
+          if (!response.ok) throw new Error(`Session check failed (HTTP ${response.status}).`);
           const data = await response.json();
           if (typeof data.csrfToken !== 'string') throw new Error('No CSRF token.');
           setStorefrontCsrfToken(data.csrfToken);
           setCustomerState(data.customer);
           setCustomerTokenState(data.csrfToken);
         })
-        .catch(() => {
-          setCustomerSessionHint(false);
+        .catch((error: unknown) => {
+          // Network errors, a cancelled request (leaving the page mid-load), rate limits and server errors keep the
+          // sign-in hint, so the next page load retries instead of silently signing the customer out.
+          console.warn('Customer session not loaded', error);
           setStorefrontCsrfToken(null);
           setCustomerState(null);
           setCustomerTokenState(null);

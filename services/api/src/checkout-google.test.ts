@@ -450,6 +450,21 @@ describe('Test-mode checkout, PAN gate, refunds and reservations', () => {
     }
   });
 
+  it('issues the tax invoice only once the order is paid', async () => {
+    const p = product();
+    p.inventoryQuantity = 5;
+    const t = await tester();
+    const created = await request(app).post('/api/checkout/create-order').set(t.auth).send(checkoutBody(p.sku));
+    const orderId = created.body.order.id as string;
+    const unpaid = await request(app).get(`/api/orders/${orderId}/invoice`).set(t.auth);
+    expect(unpaid.status).toBe(409);
+    expect(unpaid.body.error).toBe('INVOICE_NOT_AVAILABLE');
+    await pay(t.auth, orderId, created.body.razorpayOrder.id);
+    const paid = await request(app).get(`/api/orders/${orderId}/invoice`).set(t.auth);
+    expect(paid.status).toBe(200);
+    expect(paid.body.seller.gstin).toBe('pending');
+  });
+
   it('shows a piece held by an unpaid checkout as Reserved, and as Sold only once it is paid', async () => {
     const p = product();
     for (const o of dbStore.getState().orders) {
