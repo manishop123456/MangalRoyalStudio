@@ -101,6 +101,8 @@ describe('breakup redesign helpers', () => {
   it('stock state: priced pieces are in stock at 1, sold at 0; Price on request has none', () => {
     expect(stockState({ priceOnRequest: false, inventoryQuantity: 1 } as never)).toBe('in_stock');
     expect(stockState({ priceOnRequest: false, inventoryQuantity: 0 } as never)).toBe('sold');
+    expect(stockState({ priceOnRequest: false, inventoryQuantity: 0, stockReserved: true } as never)).toBe('reserved');
+    expect(stockState({ priceOnRequest: false, inventoryQuantity: 1, stockReserved: true } as never)).toBe('in_stock');
     expect(stockState({ priceOnRequest: true, inventoryQuantity: 1 } as never)).toBeNull();
   });
 

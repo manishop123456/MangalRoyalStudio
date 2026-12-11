@@ -114,6 +114,8 @@ export interface AccountStore {
    */
   linkGoogle(customerId: string, googleSubject: string, opts: { at: Date; markEmailVerified: boolean; discardPassword: boolean; signUpMethod?: 'EMAIL' | 'GOOGLE' }): Promise<void>;
   setSignUpMethod(customerId: string, method: 'EMAIL' | 'GOOGLE'): Promise<void>;
+  /** Marks an email sign-up made while email verification was off (see Customer.emailGrandfatheredAt). */
+  markEmailGrandfathered(customerId: string, at: Date): Promise<void>;
 
   listAddresses(customerId: string): Promise<AddressView[]>;
   addAddress(customerId: string, input: AddressInput): Promise<AddressView>;
@@ -227,6 +229,10 @@ export class PostgresAccountStore implements AccountStore {
 
   async setSignUpMethod(customerId: string, method: 'EMAIL' | 'GOOGLE') {
     await this.prisma.customer.update({ where: { id: customerId }, data: { signUpMethod: method } });
+  }
+
+  async markEmailGrandfathered(customerId: string, at: Date) {
+    await this.prisma.customer.update({ where: { id: customerId }, data: { emailGrandfatheredAt: at } });
   }
 
   private toAddress(a: {
@@ -653,6 +659,11 @@ export class MemoryAccountStore implements AccountStore {
 
   async setSignUpMethod(customerId: string, method: 'EMAIL' | 'GOOGLE') {
     this.customer(customerId).signUpMethod = method;
+    this.persist();
+  }
+
+  async markEmailGrandfathered(customerId: string, at: Date) {
+    this.customer(customerId).emailGrandfatheredAt = at.toISOString();
     this.persist();
   }
 

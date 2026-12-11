@@ -307,6 +307,11 @@ export function customerSignUpMethod(c: {
   return 'Guest checkout';
 }
 
+/** "Reserved" (held by an unpaid checkout) vs "Sold": only meaningful once the stock count is 0. */
+export function withStockHold<T extends JewelleryProductSpec>(product: T, reservedSkus: Set<string>): T {
+  return { ...product, stockReserved: product.inventoryQuantity <= 0 && reservedSkus.has(product.sku) };
+}
+
 export function toPublicProduct(enriched: JewelleryProductSpec): JewelleryProductSpec {
   const {
     makingChargeValue: _mcv,
@@ -3076,8 +3081,9 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
         ? collections.find((c) => c.handle.toLowerCase() === collection)
         : null;
 
+      const reservedSkus = await backend.listReservedSkus();
       const enrichedProducts = products.map((p) =>
-        enrichProductWithAuthoritativePrice(p, metalRates, diamondRates, activeRule)
+        withStockHold(enrichProductWithAuthoritativePrice(p, metalRates, diamondRates, activeRule), reservedSkus)
       );
 
       const filtered = enrichedProducts.filter((p) => {
@@ -3185,11 +3191,10 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
         backend.getActiveDiamondRates(),
         backend.getActivePricingRule(),
       ]);
-      const enrichedProduct = enrichProductWithAuthoritativePrice(
-        product,
-        metalRates,
-        diamondRates,
-        activeRule
+      const reservedSkus = await backend.listReservedSkus();
+      const enrichedProduct = withStockHold(
+        enrichProductWithAuthoritativePrice(product, metalRates, diamondRates, activeRule),
+        reservedSkus
       );
 
       // Server-computed price per offered purity (variants), so the storefront never recalculates locally.
@@ -3219,7 +3224,7 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
       const relatedProducts = products
         .filter((p) => p.sku !== product.sku)
         .slice(0, 4)
-        .map((p) => toPublicProduct(enrichProductWithAuthoritativePrice(p, metalRates, diamondRates, activeRule)));
+        .map((p) => toPublicProduct(withStockHold(enrichProductWithAuthoritativePrice(p, metalRates, diamondRates, activeRule), reservedSkus)));
 
       const rateCard = buildOwnerMarketRateCard({
         metalRates,
@@ -3409,6 +3414,7 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
         return;
       }
 
+      const reservedSkus = await backend.listReservedSkus();
       const products = allProducts
         .filter((p) => {
           if (handle === 'all') return true;
@@ -3416,7 +3422,7 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
           if (collection && collection.productSkus.includes(p.sku)) return true;
           return p.category.toLowerCase().replace(/\s+/g, '-') === handle;
         })
-        .map((p) => toPublicProduct(enrichProductWithAuthoritativePrice(p, metalRates, diamondRates, activeRule)));
+        .map((p) => toPublicProduct(withStockHold(enrichProductWithAuthoritativePrice(p, metalRates, diamondRates, activeRule), reservedSkus)));
 
       res.json({
         collection: collection || {
@@ -3649,13 +3655,15 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
           emailVerified: false,
         });
         await accountStore.setSignUpMethod(created.id, 'EMAIL');
+        // Grandfathered: keeps signing in after email verification is switched on later.
+        await accountStore.markEmailGrandfathered(created.id, new Date());
         await backend.addAuditLog({
           actorEmail: created.email,
           actorRole: 'CUSTOMER',
           action: 'CUSTOMER_REGISTERED',
           entityType: 'Customer',
           entityId: created.id,
-          summary: 'Account created with email and password (email verification not configured).',
+          summary: 'Account created with email and password while email verification was off (grandfathered as verified-at-signup).',
         });
         const sessionToken = signCustomerToken({ id: created.id, email: created.email });
         issueSessionCookie(res, 'customer', sessionToken);

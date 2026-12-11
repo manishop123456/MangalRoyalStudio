@@ -13,9 +13,15 @@ import { isEmailVerificationConfigured } from '../services/customer-email-verifi
  * always verified (Google confirms the address). With email not configured, email/password accounts work
  * unverified, as the owner decided on 2026-12-11.
  */
-export function customerMaySignIn(c: { emailVerified?: boolean; passwordHash?: string; googleSubject?: string }): boolean {
+export function customerMaySignIn(c: {
+  emailVerified?: boolean;
+  passwordHash?: string;
+  googleSubject?: string;
+  emailGrandfatheredAt?: string;
+}): boolean {
   if (!c.passwordHash && !c.googleSubject) return false;
-  return c.emailVerified === true || !isEmailVerificationConfigured();
+  // Accounts created while email was off are grandfathered: switching email on later never locks them out.
+  return c.emailVerified === true || Boolean(c.emailGrandfatheredAt) || !isEmailVerificationConfigured();
 }
 
 export type RoleName = AdminRoleName;
@@ -52,6 +58,7 @@ export interface AuthLookupProvider {
     emailVerified?: boolean;
     passwordHash?: string;
     googleSubject?: string;
+    emailGrandfatheredAt?: string;
     /** ISO time of the last password change; sessions issued before it are rejected. */
     passwordChangedAt?: string;
   } | null>;

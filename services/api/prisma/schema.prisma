@@ -528,6 +528,10 @@ model Customer {
   /// Google account id (OpenID "sub"); set on Google sign-up or when a same-email account is linked.
   googleSubject               String?           @unique
   googleLinkedAt              DateTime?
+  /// Signed up with email + password while email verification was not configured. Such accounts keep signing in
+  /// after email is switched on (grandfathered), but are NOT treated as email-proven (Google linking still drops
+  /// their password).
+  emailGrandfatheredAt        DateTime?
   /// How the account was created: EMAIL or GOOGLE (null = older rows; derived from passwordHash).
   signUpMethod                String?
   deletionRequests            AccountDeletionRequest[]

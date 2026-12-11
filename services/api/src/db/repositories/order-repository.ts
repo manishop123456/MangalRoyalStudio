@@ -127,6 +127,15 @@ export function mapOrderToRecord(o: OrderWithRelations): OrderRecord {
 export class PostgresOrderRepository {
   constructor(private prisma: PrismaClient = getPrismaClient()) {}
 
+  async listReservedSkus(): Promise<Set<string>> {
+    const rows = await this.prisma.orderItem.findMany({
+      where: { orderMetadata: { financialStatus: 'PENDING', fulfillmentStatus: { not: 'CANCELLED' } } },
+      select: { sku: true },
+      distinct: ['sku'],
+    });
+    return new Set(rows.map((r) => r.sku));
+  }
+
   async listOrders(): Promise<OrderRecord[]> {
     const rows = await this.prisma.orderMetadata.findMany({
       include: orderInclude,

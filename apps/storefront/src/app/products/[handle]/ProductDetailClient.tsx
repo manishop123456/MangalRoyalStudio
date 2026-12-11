@@ -232,7 +232,8 @@ export default function ProductDetailClient({
   );
 
   const isPriceOnRequest = Boolean(breakup?.priceOnRequest);
-  // Ready stock: one physical piece. 'sold' once its stock reaches 0; null for Price-on-request pieces.
+  // Ready stock: one physical piece. At 0: 'reserved' while an unpaid checkout holds it, 'sold' once paid;
+  // null for Price-on-request pieces.
   const stock = product ? stockState(product) : null;
   // Add-to-bag / Buy-now only for buyers allowed to purchase (public checkout, or a signed-in tester while
   // checkout runs in test mode), and only on pieces with an approved price that are in stock.
@@ -417,6 +418,12 @@ export default function ProductDetailClient({
                 {settings.dispatchTimeText.trim() ? (
                   <p className="pdp-stock__dispatch" data-testid="dispatch-time">{settings.dispatchTimeText.trim()}</p>
                 ) : null}
+              </div>
+            )}
+            {stock === 'reserved' && (
+              <div className="pdp-stock pdp-stock--sold" data-testid="stock-status">
+                <p className="pdp-stock__line">Reserved</p>
+                <p className="pdp-stock__dispatch">Someone is checking out with this piece. If payment is not completed within 30 minutes it becomes available again.</p>
               </div>
             )}
             {stock === 'sold' && (

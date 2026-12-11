@@ -35,7 +35,12 @@ export function productStructuredData(product: JewelleryProductSpec): Record<str
       url,
       price,
       priceCurrency: 'INR',
-      availability: stockState(product) === 'sold' ? 'https://schema.org/OutOfStock' : 'https://schema.org/InStock',
+      availability:
+        stockState(product) === 'sold'
+          ? 'https://schema.org/OutOfStock'
+          : stockState(product) === 'reserved'
+            ? 'https://schema.org/LimitedAvailability'
+            : 'https://schema.org/InStock',
       itemCondition: 'https://schema.org/NewCondition',
     };
   }

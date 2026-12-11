@@ -82,6 +82,7 @@ export function ProductCard({ product, priority = false }: { product: JewelleryP
         </Link>
         {product.isFeaturedBestseller && <span className="pc__label">Best Seller</span>}
         {stock === 'in_stock' && <span className="pc__stock" data-testid="card-ready-to-ship">Ready to ship</span>}
+        {stock === 'reserved' && <span className="pc__stock pc__stock--sold" data-testid="card-reserved">Reserved</span>}
         {stock === 'sold' && <span className="pc__stock pc__stock--sold" data-testid="card-sold">Sold</span>}
         <button
           type="button"

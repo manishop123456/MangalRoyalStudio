@@ -32,6 +32,7 @@ export function mapCustomerToRecord(c: CustomerWithAddresses): CustomerRecord {
     panLast4: c.panLast4 || undefined,
     googleSubject: c.googleSubject || undefined,
     googleLinkedAt: c.googleLinkedAt?.toISOString(),
+    emailGrandfatheredAt: c.emailGrandfatheredAt?.toISOString(),
     signUpMethod: c.signUpMethod === 'GOOGLE' || c.signUpMethod === 'EMAIL' ? c.signUpMethod : undefined,
     totalOrdersCount: c.totalOrdersCount,
     totalSpentInr: c.totalSpentInr.toFixed(2),

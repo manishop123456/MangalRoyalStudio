@@ -207,6 +207,11 @@ export interface ProductVariantOption {
 }
 
 export interface JewelleryProductSpec {
+  /**
+   * Public catalogue only: true while the piece's stock is held by an unpaid, uncancelled checkout (shown as
+   * "Reserved"). Stock 0 without a hold means the piece is sold.
+   */
+  stockReserved?: boolean;
   id: string;
   serialNumber?: number;
   productTag?: string;

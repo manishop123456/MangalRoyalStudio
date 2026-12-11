@@ -111,6 +111,8 @@ export interface RuntimeBackend {
 
   // Orders, Payments, Refunds, Shipments
   listOrders(): Promise<OrderRecord[]>;
+  /** SKUs held by unpaid (PENDING), uncancelled orders: their stock shows as "Reserved", not "Sold". */
+  listReservedSkus(): Promise<Set<string>>;
   findOrderByIdOrNumber(idOrNumber: string): Promise<OrderRecord | null>;
   findOrderByIdempotencyKey(idempotencyKey: string): Promise<OrderRecord | null>;
   attachRazorpayOrderToOrder(params: {
@@ -445,6 +447,7 @@ export class PostgresRuntimeBackend implements RuntimeBackend {
           emailVerified: cust.emailVerified,
           passwordHash: cust.passwordHash,
           googleSubject: cust.googleSubject,
+          emailGrandfatheredAt: cust.emailGrandfatheredAt,
           passwordChangedAt: cust.passwordChangedAt,
         };
       },
@@ -531,6 +534,9 @@ export class PostgresRuntimeBackend implements RuntimeBackend {
 
   listOrders() {
     return this.orders.listOrders();
+  }
+  listReservedSkus() {
+    return this.orders.listReservedSkus();
   }
   findOrderByIdOrNumber(idOrNumber: string) {
     return this.orders.findOrderByIdOrNumber(idOrNumber);
@@ -1147,6 +1153,12 @@ export class JsonRuntimeBackend implements RuntimeBackend {
 
   async listOrders() {
     return this.store.getState().orders;
+  }
+  async listReservedSkus() {
+    const held = this.store
+      .getState()
+      .orders.filter((o) => o.financialStatus === 'PENDING' && o.fulfillmentStatus !== 'CANCELLED');
+    return new Set(held.flatMap((o) => o.lineItems.map((li) => li.sku)));
   }
   async findOrderByIdOrNumber(idOrNumber: string) {
     return (

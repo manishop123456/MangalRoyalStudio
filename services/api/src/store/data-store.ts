@@ -202,6 +202,8 @@ export interface CustomerRecord {
   /** Google account id (OpenID sub) once Google sign-in is used or linked. */
   googleSubject?: string;
   googleLinkedAt?: string;
+  /** See Customer.emailGrandfatheredAt in schema.prisma. */
+  emailGrandfatheredAt?: string;
   /** EMAIL or GOOGLE; absent on older records. */
   signUpMethod?: 'EMAIL' | 'GOOGLE';
   totalOrdersCount: number;

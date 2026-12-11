@@ -13,6 +13,8 @@ import { signAdminToken, signCustomerToken } from './middleware/auth.js';
 import { dbStore } from './store/data-store.js';
 import { ensureCustomer, ownerAdminToken } from './test-support/tester-session.js';
 import { readGoogleIdToken, safeReturnPath } from './services/google-oauth.js';
+import { setMailTransportForTests } from './services/mailer.js';
+import { isEmailVerificationConfigured } from './services/customer-email-verification.js';
 
 const CLIENT_ID = '1234567890-mrstestclient.apps.googleusercontent.com';
 const SITE = 'https://shop.test.invalid';
@@ -258,6 +260,40 @@ describe('Email accounts without email delivery', () => {
     expect(login.status).toBe(200);
     expect(dbStore.getState().auditLogs.some((l) => l.action === 'CUSTOMER_RESET_LINK_GENERATED' && l.entityId === id)).toBe(true);
   });
+
+  it('sign-ups made while email is off keep signing in after email is switched on; later sign-ups must verify', async () => {
+    const password = 'Grandfather#2026x';
+    const early = `early-${crypto.randomUUID()}@example.test`;
+    const reg = await request(app).post('/api/auth/register').send({ firstName: 'Early', lastName: 'Signup', email: early, phone: '9820012345', password });
+    expect(reg.status, JSON.stringify(reg.body)).toBe(201);
+    const record = dbStore.getState().customers.find((c) => c.email === early)!;
+    expect(record.emailVerified).toBe(false);
+    expect(record.emailGrandfatheredAt).toBeTruthy();
+    expect(dbStore.getState().auditLogs.some((l) => l.action === 'CUSTOMER_REGISTERED' && l.entityId === record.id && /grandfathered/.test(l.summary))).toBe(true);
+
+    const sent: string[] = [];
+    setMailTransportForTests(async (m) => {
+      sent.push(String(m.to));
+    });
+    try {
+      expect(isEmailVerificationConfigured()).toBe(true);
+      // Grandfathered: password sign-in and the existing session both keep working.
+      const login = await request(app).post('/api/auth/customer/login').send({ email: early, password });
+      expect(login.status, JSON.stringify(login.body)).toBe(200);
+      expect((await request(app).get('/api/auth/customer/me').set(bearer(login.body.token))).status).toBe(200);
+
+      // A sign-up after email is on must verify first.
+      const late = `late-${crypto.randomUUID()}@example.test`;
+      const lateReg = await request(app).post('/api/auth/register').send({ firstName: 'Late', lastName: 'Signup', email: late, phone: '9820012346', password });
+      expect(lateReg.status).toBe(202);
+      expect(lateReg.body.verificationRequired).toBe(true);
+      expect(sent).toContain(late);
+      expect(dbStore.getState().customers.find((c) => c.email === late)!.emailGrandfatheredAt).toBeUndefined();
+      expect((await request(app).post('/api/auth/customer/login').send({ email: late, password })).status).not.toBe(200);
+    } finally {
+      setMailTransportForTests(null);
+    }
+  });
 });
 
 describe('Test-mode checkout, PAN gate, refunds and reservations', () => {
@@ -290,11 +326,16 @@ describe('Test-mode checkout, PAN gate, refunds and reservations', () => {
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     return paymentId;
   }
-  function webhook(event: string, payload: Record<string, unknown>, eventId = `evt_${crypto.randomBytes(6).toString('hex')}`) {
+  function webhook(
+    event: string,
+    payload: Record<string, unknown>,
+    eventId = `evt_${crypto.randomBytes(6).toString('hex')}`,
+    path = '/api/webhooks/razorpay'
+  ) {
     const raw = JSON.stringify({ event, payload });
     const sig = crypto.createHmac('sha256', ENV.RAZORPAY_WEBHOOK_SECRET!).update(raw).digest('hex');
     return request(app)
-      .post('/api/webhooks/razorpay')
+      .post(path)
       .set('content-type', 'application/json')
       .set('x-razorpay-signature', sig)
       .set('x-razorpay-event-id', eventId)
@@ -384,6 +425,50 @@ describe('Test-mode checkout, PAN gate, refunds and reservations', () => {
     await webhook('refund.processed', { refund: { entity: { id: dashboardId, payment_id: paymentId, amount: 20000, currency: 'INR', status: 'processed' } } });
     expect(dbStore.getState().refunds.find((r) => r.providerRefundId === dashboardId)).toMatchObject({ status: 'PROCESSED', amountInr: '200.00' });
     refundStatus = 'processed';
+  });
+
+  it('takes signed webhooks on both /api/webhooks/razorpay and /api/v1/webhooks/razorpay, with one shared de-duplication', async () => {
+    const p = product();
+    p.inventoryQuantity = 5;
+    const t = await tester();
+    const created = await request(app).post('/api/checkout/create-order').set(t.auth).send(checkoutBody(p.sku));
+    const paymentId = await pay(t.auth, created.body.order.id, created.body.razorpayOrder.id);
+    const refundId = `rfnd_${crypto.randomBytes(7).toString('hex')}`;
+    const eventId = `evt_${crypto.randomBytes(6).toString('hex')}`;
+    const payload = { refund: { entity: { id: refundId, payment_id: paymentId, amount: 10000, currency: 'INR', status: 'processed' } } };
+    const v1 = await webhook('refund.processed', payload, eventId, '/api/v1/webhooks/razorpay');
+    expect(v1.status, JSON.stringify(v1.body)).toBe(200);
+    expect(v1.body.duplicate).not.toBe(true);
+    expect(dbStore.getState().refunds.filter((r) => r.providerRefundId === refundId)).toHaveLength(1);
+    const legacy = await webhook('refund.processed', payload, eventId, '/api/webhooks/razorpay');
+    expect(legacy.status).toBe(200);
+    expect(legacy.body).toMatchObject({ duplicate: true });
+    expect(dbStore.getState().refunds.filter((r) => r.providerRefundId === refundId)).toHaveLength(1);
+    for (const path of ['/api/webhooks/razorpay', '/api/v1/webhooks/razorpay']) {
+      const forged = await request(app).post(path).set('content-type', 'application/json').set('x-razorpay-signature', 'bad').send('{"event":"payment.captured"}');
+      expect(forged.status).toBe(401);
+    }
+  });
+
+  it('shows a piece held by an unpaid checkout as Reserved, and as Sold only once it is paid', async () => {
+    const p = product();
+    for (const o of dbStore.getState().orders) {
+      if (o.financialStatus === 'PENDING' && o.lineItems.some((li) => li.sku === p.sku)) o.fulfillmentStatus = 'CANCELLED';
+    }
+    p.inventoryQuantity = 1;
+    const detail = async () => (await request(app).get(`/api/products/${p.handle}`)).body.product;
+    const listed = async () => (await request(app).get('/api/products')).body.products.find((x: { sku: string }) => x.sku === p.sku);
+    expect((await detail()).stockReserved).toBe(false);
+
+    const t = await tester();
+    const created = await request(app).post('/api/checkout/create-order').set(t.auth).send(checkoutBody(p.sku));
+    expect(created.status).toBe(201);
+    expect(await detail()).toMatchObject({ inventoryQuantity: 0, stockReserved: true });
+    expect(await listed()).toMatchObject({ inventoryQuantity: 0, stockReserved: true });
+
+    await pay(t.auth, created.body.order.id, created.body.razorpayOrder.id);
+    expect(await detail()).toMatchObject({ inventoryQuantity: 0, stockReserved: false });
+    expect(await listed()).toMatchObject({ inventoryQuantity: 0, stockReserved: false });
   });
 
   it('reserves the piece at checkout, shows it sold when paid, and releases it if payment is abandoned for 30 minutes', async () => {
