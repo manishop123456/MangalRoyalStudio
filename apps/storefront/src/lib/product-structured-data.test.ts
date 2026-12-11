@@ -72,6 +72,8 @@ describe('productStructuredData', () => {
     expect(text).not.toMatch(/price/i);
     expect(text).not.toContain('113976');
     expect(text).not.toContain('99999');
+    // Ready stock is not stated for price-on-request pieces: no availability claim of any kind.
+    expect(text).not.toMatch(/availability|InStock|OutOfStock|PreOrder|BackOrder|MadeToOrder/i);
   });
 
   it('never prices a product whose price-on-request state is unknown', () => {

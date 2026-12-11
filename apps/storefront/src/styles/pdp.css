@@ -306,13 +306,6 @@
   font-size: 13px;
   color: var(--mrs-muted);
 }
-.pdp__made-to-order {
-  margin: var(--space-2) 0 0;
-  font-size: 13px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--mrs-ink, inherit);
-}
 .pdp__block {
   margin-bottom: var(--space-5);
 }

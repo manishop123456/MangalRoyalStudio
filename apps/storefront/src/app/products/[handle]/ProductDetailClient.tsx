@@ -35,7 +35,7 @@ import { productThumbnailSources } from '../../../lib/product-image-sources';
 import { ringSizeLabel, stockState } from '../../../lib/stock';
 import ProductCustomizer from '../../../components/ProductCustomizer';
 import { PricingSpecSection } from './PricingSpecSection';
-import { pieceHasDiamonds, productEyebrow } from '../../../lib/product-assurance';
+import { productAssurance } from '../../../lib/product-assurance';
 import { PriceBreakupSection } from './PriceBreakupSection';
 import { ProductGallery } from './ProductGallery';
 import {
@@ -239,8 +239,11 @@ export default function ProductDetailClient({
   // Add-to-bag / Buy-now only for buyers allowed to purchase (public checkout, or a signed-in tester while
   // checkout runs in test mode), and only on pieces with an approved price that are in stock.
   const canBuyOnline = canPurchase && !isPriceOnRequest && stock === 'in_stock';
-  // IGI claims only for pieces that actually carry diamonds; plain-gold pieces show their hallmarked karat.
-  const hasDiamonds = product ? pieceHasDiamonds({ ...product, pricingSpec }) : false;
+  // Claims only from real data: unverified pieces (price on request without workbook data, held pieces) get a
+  // neutral eyebrow and no BIS / IGI; verified plain gold shows its hallmarked karat; IGI only with diamonds > 0.
+  const assurance = product
+    ? productAssurance({ ...product, pricingSpec }, selectedPurity)
+    : { verified: false, eyebrow: '', showBis: false, showIgi: false };
   const effectivePrice =
     !product || !breakup || isPriceOnRequest
       ? 0
@@ -368,7 +371,7 @@ export default function ProductDetailClient({
             </ol>
           </nav>
 
-          <p className="mrs-eyebrow pdp__eyebrow" data-testid="pdp-eyebrow">{productEyebrow(hasDiamonds, selectedPurity)}</p>
+          <p className="mrs-eyebrow pdp__eyebrow" data-testid="pdp-eyebrow">{assurance.eyebrow}</p>
           <h1 className="mrs-h1 pdp__title">{product.title}</h1>
 
           <div className="pdp__sku">
@@ -408,8 +411,8 @@ export default function ProductDetailClient({
                   <li>
                     <Link href="/pages/return-policy#exchange-buyback">Buyback {settings.buybackPercent}%</Link>
                   </li>
-                  <li>BIS Hallmarked</li>
-                  {hasDiamonds && <li>IGI Certified</li>}
+                  {assurance.showBis && <li>BIS Hallmarked</li>}
+                  {assurance.showIgi && <li>IGI Certified</li>}
                 </ul>
               </>
             )}
@@ -434,9 +437,6 @@ export default function ProductDetailClient({
                 <p className="pdp-stock__line">Sold</p>
                 <p className="pdp-stock__dispatch">This piece has been sold. Ask us about a similar design.</p>
               </div>
-            )}
-            {stock === null && (
-              <p className="pdp__made-to-order" data-testid="made-to-order">Made to order</p>
             )}
           </div>
 
@@ -672,16 +672,18 @@ export default function ProductDetailClient({
           )}
 
           <ul className="pdp-trust" aria-label="Our assurances">
-            {hasDiamonds && (
+            {assurance.showIgi && (
               <li>
                 <DiamondLineIcon size={28} className="pdp-trust__icon" />
                 <span>IGI Certified</span>
               </li>
             )}
-            <li>
-              <HallmarkLineIcon size={28} className="pdp-trust__icon" />
-              <span>BIS Hallmarked</span>
-            </li>
+            {assurance.showBis && (
+              <li>
+                <HallmarkLineIcon size={28} className="pdp-trust__icon" />
+                <span>BIS Hallmarked</span>
+              </li>
+            )}
             <li>
               <ReturnLineIcon size={28} className="pdp-trust__icon" />
               <Link href="/pages/return-policy">{BUSINESS_INFO.returnWindowDays}-Day Returns</Link>

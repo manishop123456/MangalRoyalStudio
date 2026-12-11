@@ -65,7 +65,7 @@ export default function SearchClient({ urlQ }: { urlQ: string }) {
             No jewellery pieces matched &ldquo;{query}&rdquo;.
           </p>
           <p style={{ fontSize: '14px', color: '#6B5B5B', marginBottom: '20px' }}>
-            Try one of our collections, or ask the studio — many designs are made to order.
+            Try one of our collections, or ask the studio about a similar design.
           </p>
           <SuggestedCollections />
           <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '10px' }}>

@@ -314,7 +314,7 @@ export default function CollectionClient({
           ) : visible.length === 0 ? (
             <div className="mrs-empty">
               <h2 className="mrs-empty__title">No designs match these filters</h2>
-              <p className="mrs-empty__text">Try one of our collections, or ask the studio — many designs are made to order.</p>
+              <p className="mrs-empty__text">Try one of our collections, or ask the studio about a similar design.</p>
               <SuggestedCollections />
               <div className="mrs-empty__actions">
                 {activeFilterCount > 0 && (

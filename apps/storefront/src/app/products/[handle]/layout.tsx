@@ -4,7 +4,7 @@ import {
   lookupPublicProduct,
   normaliseHandleParam,
 } from '../../../lib/page-metadata';
-import { pieceHasDiamonds, productFallbackDescription } from '../../../lib/product-assurance';
+import { productFallbackDescription } from '../../../lib/product-assurance';
 
 export async function generateMetadata({ params }: { params: Promise<{ handle: string }> }): Promise<Metadata> {
   const { handle } = await params;
@@ -25,7 +25,7 @@ export async function generateMetadata({ params }: { params: Promise<{ handle: s
     title: product.title,
     description:
       product.description ||
-      productFallbackDescription(product.title, pieceHasDiamonds(product), product.metalPurity),
+      productFallbackDescription(product),
     path: `/products/${product.handle}`,
     imagePath: product.imageUrl || undefined,
     imageAlt: product.title,
