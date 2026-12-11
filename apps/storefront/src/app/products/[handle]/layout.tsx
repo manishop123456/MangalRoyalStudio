@@ -4,6 +4,7 @@ import {
   lookupPublicProduct,
   normaliseHandleParam,
 } from '../../../lib/page-metadata';
+import { pieceHasDiamonds, productFallbackDescription } from '../../../lib/product-assurance';
 
 export async function generateMetadata({ params }: { params: Promise<{ handle: string }> }): Promise<Metadata> {
   const { handle } = await params;
@@ -24,7 +25,7 @@ export async function generateMetadata({ params }: { params: Promise<{ handle: s
     title: product.title,
     description:
       product.description ||
-      `${product.title} — IGI-certified lab-grown diamond jewellery in BIS-hallmarked gold by Mangal Royal Studio.`,
+      productFallbackDescription(product.title, pieceHasDiamonds(product), product.metalPurity),
     path: `/products/${product.handle}`,
     imagePath: product.imageUrl || undefined,
     imageAlt: product.title,

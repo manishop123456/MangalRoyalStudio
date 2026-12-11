@@ -35,6 +35,7 @@ import { productThumbnailSources } from '../../../lib/product-image-sources';
 import { ringSizeLabel, stockState } from '../../../lib/stock';
 import ProductCustomizer from '../../../components/ProductCustomizer';
 import { PricingSpecSection } from './PricingSpecSection';
+import { pieceHasDiamonds, productEyebrow } from '../../../lib/product-assurance';
 import { PriceBreakupSection } from './PriceBreakupSection';
 import { ProductGallery } from './ProductGallery';
 import {
@@ -238,6 +239,8 @@ export default function ProductDetailClient({
   // Add-to-bag / Buy-now only for buyers allowed to purchase (public checkout, or a signed-in tester while
   // checkout runs in test mode), and only on pieces with an approved price that are in stock.
   const canBuyOnline = canPurchase && !isPriceOnRequest && stock === 'in_stock';
+  // IGI claims only for pieces that actually carry diamonds; plain-gold pieces show their hallmarked karat.
+  const hasDiamonds = product ? pieceHasDiamonds({ ...product, pricingSpec }) : false;
   const effectivePrice =
     !product || !breakup || isPriceOnRequest
       ? 0
@@ -365,7 +368,7 @@ export default function ProductDetailClient({
             </ol>
           </nav>
 
-          <p className="mrs-eyebrow pdp__eyebrow">IGI-certified lab-grown diamond</p>
+          <p className="mrs-eyebrow pdp__eyebrow" data-testid="pdp-eyebrow">{productEyebrow(hasDiamonds, selectedPurity)}</p>
           <h1 className="mrs-h1 pdp__title">{product.title}</h1>
 
           <div className="pdp__sku">
@@ -406,7 +409,7 @@ export default function ProductDetailClient({
                     <Link href="/pages/return-policy#exchange-buyback">Buyback {settings.buybackPercent}%</Link>
                   </li>
                   <li>BIS Hallmarked</li>
-                  <li>IGI Certified</li>
+                  {hasDiamonds && <li>IGI Certified</li>}
                 </ul>
               </>
             )}
@@ -669,10 +672,12 @@ export default function ProductDetailClient({
           )}
 
           <ul className="pdp-trust" aria-label="Our assurances">
-            <li>
-              <DiamondLineIcon size={28} className="pdp-trust__icon" />
-              <span>IGI Certified</span>
-            </li>
+            {hasDiamonds && (
+              <li>
+                <DiamondLineIcon size={28} className="pdp-trust__icon" />
+                <span>IGI Certified</span>
+              </li>
+            )}
             <li>
               <HallmarkLineIcon size={28} className="pdp-trust__icon" />
               <span>BIS Hallmarked</span>
