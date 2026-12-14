@@ -336,6 +336,21 @@ describe('customer account and admin routes', () => {
     expect((await invokeApp(app, { method: 'GET', url: '/api/account/profile', headers: as(c.token) })).body.purchaseTester).toBe(false);
   });
 
+  it('demo switch CHECKOUT_TEST_OPEN_TO_ALL: any signed-in account can buy (test mode only); off by default', async () => {
+    const c = await newCustomer('demo-open');
+    const me = () => invokeApp(app, { method: 'GET', url: '/api/auth/customer/me', headers: as(c.token) });
+    expect((await me()).body.customer).toMatchObject({ canPurchase: false, checkoutMode: 'TEST_TESTERS_ONLY' });
+    const previous = process.env.CHECKOUT_TEST_OPEN_TO_ALL;
+    process.env.CHECKOUT_TEST_OPEN_TO_ALL = 'true';
+    try {
+      expect((await me()).body.customer).toMatchObject({ canPurchase: true, checkoutMode: 'TEST_OPEN_DEMO' });
+    } finally {
+      if (previous === undefined) delete process.env.CHECKOUT_TEST_OPEN_TO_ALL;
+      else process.env.CHECKOUT_TEST_OPEN_TO_ALL = previous;
+    }
+    expect((await me()).body.customer).toMatchObject({ canPurchase: false, checkoutMode: 'TEST_TESTERS_ONLY' });
+  });
+
   it('invoice settings: no hard-coded GSTIN; "pending" until entered; validated and audited', async () => {
     const order = (await backend.listOrders())[0]!;
     const before = await invokeApp(app, { method: 'GET', url: `/api/orders/${order.id}/invoice`, headers: as(owner()) });

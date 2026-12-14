@@ -3598,10 +3598,17 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
    * Online buying while Razorpay is in TEST mode: only signed-in accounts on the purchase-tester list may buy.
    * (The live switch is refused by assertRazorpayTestMode and stays blocked until the GST details are filled in.)
    */
-  const purchaseAccess = async (email: string | undefined): Promise<{ canPurchase: boolean; checkoutMode: 'TEST_TESTERS_ONLY' }> => ({
-    canPurchase: Boolean(email) && (await accountStore.isTester(email!)),
-    checkoutMode: 'TEST_TESTERS_ONLY',
-  });
+  const purchaseAccess = async (
+    email: string | undefined
+  ): Promise<{ canPurchase: boolean; checkoutMode: 'TEST_TESTERS_ONLY' | 'TEST_OPEN_DEMO' }> => {
+    // Demo switch: CHECKOUT_TEST_OPEN_TO_ALL=true lets ANY signed-in account buy. Razorpay stays in TEST mode
+    // (the process refuses to start in live mode), so this only ever opens test-card payments. Unset it to go back
+    // to testers-only.
+    if (process.env.CHECKOUT_TEST_OPEN_TO_ALL === 'true') {
+      return { canPurchase: Boolean(email), checkoutMode: 'TEST_OPEN_DEMO' };
+    }
+    return { canPurchase: Boolean(email) && (await accountStore.isTester(email!)), checkoutMode: 'TEST_TESTERS_ONLY' };
+  };
 
   /** The signed-in customer as the storefront sees it (login, register, /me). */
   const customerSessionView = async (customer: CustomerRecord) => ({

@@ -683,7 +683,7 @@ export default function CheckoutPage() {
             </div>
           </label>
 
-          {customer?.checkoutMode === 'TEST_TESTERS_ONLY' && !CHECKOUT_ENABLED ? (
+          {(customer?.checkoutMode === 'TEST_TESTERS_ONLY' || customer?.checkoutMode === 'TEST_OPEN_DEMO') && !CHECKOUT_ENABLED ? (
             <div data-testid="test-mode-note" style={{ padding: '10px 12px', background: '#FFF8E6', border: '1px solid #E8D29A', fontSize: '12px', color: '#5C4A1E' }}>
               Test mode: payments use Razorpay test cards and UPI only; no real money is charged.
             </div>

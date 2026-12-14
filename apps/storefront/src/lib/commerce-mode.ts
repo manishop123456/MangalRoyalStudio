@@ -21,3 +21,10 @@ export const ENQUIRY_MODE = !CHECKOUT_ENABLED;
 export const COLLECTION_BANNER_COPY = CHECKOUT_ENABLED
   ? 'IGI-certified lab-grown diamond jewellery crafted in BIS-hallmarked gold with live transparent pricing.'
   : 'IGI-certified lab-grown diamond jewellery crafted in BIS-hallmarked gold.';
+
+/**
+ * Demo switch (build time): while Razorpay is in TEST mode the API can let any signed-in account buy
+ * (CHECKOUT_TEST_OPEN_TO_ALL=true). With this flag also on, signed-out visitors see a "Buy now" button that
+ * takes them through sign-in to checkout instead of only "Enquire". Never charges real money: test mode only.
+ */
+export const DEMO_OPEN_CHECKOUT = process.env.NEXT_PUBLIC_DEMO_OPEN_CHECKOUT === 'true';

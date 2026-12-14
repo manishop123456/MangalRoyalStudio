@@ -26,7 +26,7 @@ import {
 import { CustomerFacingError, friendlyApiError } from '../../../lib/customer-messages';
 import { useStorefront } from '../../../components/StorefrontShell';
 import { ProductCard } from '../../../components/ProductCard';
-import { CHECKOUT_ENABLED } from '../../../lib/commerce-mode';
+import { CHECKOUT_ENABLED, DEMO_OPEN_CHECKOUT } from '../../../lib/commerce-mode';
 import { BUSINESS_INFO } from '../../../lib/business-info';
 import { enquiryHref, productWhatsappMessage, whatsappHref } from '../../../lib/site-links';
 import { UNVERIFIED_SPEC_NOTE, verifiedSpecRows } from '../../../lib/product-specs';
@@ -239,6 +239,8 @@ export default function ProductDetailClient({
   // Add-to-bag / Buy-now only for buyers allowed to purchase (public checkout, or a signed-in tester while
   // checkout runs in test mode), and only on pieces with an approved price that are in stock.
   const canBuyOnline = canPurchase && !isPriceOnRequest && stock === 'in_stock';
+  // Demo: a signed-out visitor still sees Buy now (checkout asks them to sign in first).
+  const guestBuy = DEMO_OPEN_CHECKOUT && !customer && !canPurchase && !isPriceOnRequest && stock === 'in_stock';
   // Claims only from real data: unverified pieces (price on request without workbook data, held pieces) get a
   // neutral eyebrow and no BIS / IGI; verified plain gold shows its hallmarked karat; IGI only with diamonds > 0.
   const assurance = product
@@ -554,6 +556,22 @@ export default function ProductDetailClient({
                       Buy now
                     </button>
                   </>
+                ) : guestBuy ? (
+                  <>
+                    <a href={waLink} target="_blank" rel="noopener noreferrer" className="pdp-cta pdp-cta--outline">
+                      <WhatsAppIcon size={18} /> WhatsApp enquiry
+                    </a>
+                    <button
+                      type="button"
+                      className="pdp-cta pdp-cta--primary"
+                      onClick={() => {
+                        addCurrentToBag(false);
+                        router.push('/checkout');
+                      }}
+                    >
+                      Buy now
+                    </button>
+                  </>
                 ) : (
                   <>
                     <a href={waLink} target="_blank" rel="noopener noreferrer" className="pdp-cta pdp-cta--outline">
@@ -728,6 +746,18 @@ export default function ProductDetailClient({
           {canBuyOnline ? (
             <button type="button" className="pdp-sticky__btn" onClick={() => addCurrentToBag(true)} tabIndex={showStickyBar ? 0 : -1}>
               Add to bag
+            </button>
+          ) : guestBuy ? (
+            <button
+              type="button"
+              className="pdp-sticky__btn"
+              tabIndex={showStickyBar ? 0 : -1}
+              onClick={() => {
+                addCurrentToBag(false);
+                router.push('/checkout');
+              }}
+            >
+              Buy now
             </button>
           ) : (
             <Link href={enquiryHref(product.sku)} className="pdp-sticky__btn" tabIndex={showStickyBar ? 0 : -1}>
