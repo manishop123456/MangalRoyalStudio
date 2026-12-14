@@ -1,0 +1,265 @@
+import express from 'express';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { JewelleryProductSpec } from '@mrs/shared';
+import { invokeApp } from '../test-support/invoke-app.js';
+import { GeminiError, type GeminiRequest, type GeminiResult, type GeminiTransport } from './gemini-client.js';
+import { registerStylistRoutes } from './stylist-routes.js';
+import {
+  FALLBACK_REPLY,
+  RESTING_REPLY,
+  UngroundedReply,
+  buildCatalogue,
+  buildPromptContext,
+  groundReply,
+  parseBudgetInr,
+  policyFactLines,
+  selectCandidates,
+  type PolicyFacts,
+} from './stylist-core.js';
+
+const P = (sku: string, over: Record<string, unknown> = {}): JewelleryProductSpec =>
+  ({
+    id: sku,
+    sku,
+    handle: sku.toLowerCase(),
+    title: `Piece ${sku}`,
+    category: 'Earrings',
+    status: 'ACTIVE',
+    currentShopifyPriceInr: '26389.00',
+    effectivePriceInr: '26389.00',
+    priceOnRequest: false,
+    specificationVerified: true,
+    metalPurity: '14K',
+    metalColor: 'YELLOW_GOLD',
+    inventoryQuantity: 1,
+    stockReserved: false,
+    imageUrl: `/api/public/product-images/EARING/${sku}/${sku}_p01_r1c1.png`,
+    diamondComponents: [{ shape: 'ROUND', totalCaratWeight: '0.650' }],
+    ...over,
+  }) as unknown as JewelleryProductSpec;
+
+const FACTS: PolicyFacts = { exchangePercent: 100, buybackPercent: 80, dispatchTimeText: '', gstRatePercent: 3 };
+
+const catalogue = buildCatalogue([
+  P('SKUDTG00114'),
+  P('SKUDTG00063', { title: 'Dil Heart Solitaire Studs', currentShopifyPriceInr: '26553.00', effectivePriceInr: '26553.00' }),
+  P('SKURIGO2920', { title: 'Lehar Diagonal Textured Band', category: 'Rings', currentShopifyPriceInr: '29034.00', effectivePriceInr: '29034.00' }),
+  P('SKUSOLD0001', { inventoryQuantity: 0 }),
+  P('SKUPOR00001', { priceOnRequest: true }),
+  P('SKUUNVER001', { specificationVerified: false }),
+  P('SKUDRG00012', { category: 'Rings', metalColor: 'WHITE_GOLD' }),
+]);
+const ctx = (cands = catalogue) => buildPromptContext(FACTS, cands);
+
+describe('catalogue facts', () => {
+  it('shows verified specs only, honours the photo-vs-data holds, and marks availability', () => {
+    const by = Object.fromEntries(catalogue.map((e) => [e.sku, e]));
+    expect(by.SKUDTG00114!.facts).toEqual(['14K gold', 'Yellow gold', '0.65 ct round diamonds']);
+    expect(by.SKUUNVER001!.facts).toEqual([]); // unverified: no purity, colour or stones
+    expect(by.SKUDRG00012!.facts.join(' ')).not.toMatch(/white|yellow/i); // colour hidden on the product page too
+    expect(by.SKUSOLD0001!.availability).toBe('sold');
+    expect(by.SKUPOR00001!.priceInr).toBeNull();
+  });
+
+  it('only ever offers in-stock, priced pieces to the model', () => {
+    const skus = selectCandidates(catalogue, 'something for my wife').map((e) => e.sku);
+    expect(skus).toContain('SKUDTG00114');
+    expect(skus).not.toContain('SKUSOLD0001');
+    expect(skus).not.toContain('SKUPOR00001');
+  });
+
+  it('understands categories and budgets in the question', () => {
+    expect(parseBudgetInr('rings under 40k')).toBe(40000);
+    expect(parseBudgetInr('budget of ₹1.5 lakh')).toBe(150000);
+    expect(parseBudgetInr('below 30,000')).toBe(30000);
+    expect(parseBudgetInr('hello')).toBeNull();
+    expect(selectCandidates(catalogue, 'a ring please')[0]!.category).toBe('Rings');
+  });
+});
+
+describe('policy facts come from the stored values', () => {
+  it('states the stored percentages and says dispatch is NOT SET when blank', () => {
+    const lines = policyFactLines(FACTS).join('\n');
+    expect(lines).toContain('Lifetime exchange: 100%');
+    expect(lines).toContain('Buyback: 80%');
+    expect(lines).toContain('3% GST');
+    expect(lines).toContain('Dispatch time: NOT SET');
+    expect(policyFactLines({ ...FACTS, dispatchTimeText: 'Ships in 2–4 business days', buybackPercent: 75 }).join('\n')).toMatch(/Buyback: 75%.*\n.*\n.*Ships in 2–4 business days/s);
+  });
+});
+
+describe('groundReply: nothing outside the database reaches a customer', () => {
+  const run = (reply: string) => groundReply(reply, [], catalogue, ctx().allowedNumbers);
+
+  it('swaps SKU tokens for the real name and price', () => {
+    const out = run('The [[SKUDTG00114]] studs are lovely for gifting.');
+    expect(out.text).toBe('The Piece SKUDTG00114 (₹26,389) studs are lovely for gifting.');
+    expect(out.skus).toEqual(['SKUDTG00114']);
+  });
+
+  it('rejects SKUs that are not real, sold, or not shown to the model', () => {
+    expect(() => run('Try [[SKUNOPE0001]].')).toThrow(UngroundedReply);
+    expect(() => run('Try [[SKUSOLD0001]].')).toThrow(UngroundedReply);
+    expect(() => run('Try SKUDTG00114 directly.')).toThrow(UngroundedReply); // bare SKU, no token
+  });
+
+  it('rejects invented prices, percentages and figures, accepts the stored ones', () => {
+    expect(() => run('It costs ₹24,999 only.')).toThrow(/not in context/);
+    expect(() => run('Buyback is 90% of value.')).toThrow(/not in context/);
+    expect(() => run('We give a 15% discount on this.')).toThrow(UngroundedReply);
+    expect(() => run('It weighs 4.2 grams.')).toThrow(/number not in context/);
+    expect(run('Buyback is 80% and exchange is 100%, with 3% GST included.').text).toContain('80%');
+  });
+
+  it('allows small counts ("two options") but nothing else unexpected', () => {
+    expect(run('Here are 2 options.').text).toBe('Here are 2 options.');
+    expect(() => run('')).toThrow(UngroundedReply);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Routes (fake Gemini)
+// ---------------------------------------------------------------------------------------------------------------
+
+describe('stylist routes', () => {
+  const audits: Array<{ action: string }> = [];
+  let calls: Array<{ model: string; body: GeminiRequest }> = [];
+  let script: Array<(model: string, body: GeminiRequest) => GeminiResult | Promise<GeminiResult>> = [];
+  const transport: GeminiTransport = async (model, body) => {
+    calls.push({ model, body });
+    const next = script.shift();
+    if (!next) throw new Error('no scripted response');
+    return next(model, body);
+  };
+  const json = (reply: string, picks: string[] = []): (() => GeminiResult) => () => ({ text: JSON.stringify({ reply, picks }), images: [] });
+
+  const app = express();
+  app.use(express.json({ limit: '10mb' }));
+  const handle = registerStylistRoutes(app, {
+    loadPublicProducts: async () => [
+      P('SKUDTG00114'),
+      P('SKUDTG00063', { title: 'Dil Heart Solitaire Studs', currentShopifyPriceInr: '26553.00', effectivePriceInr: '26553.00' }),
+      P('SKUSOLD0001', { inventoryQuantity: 0 }),
+    ],
+    getPolicyFacts: async () => FACTS,
+    addAuditLog: async (e) => {
+      audits.push(e);
+    },
+    productAssetsBaseDir: '/nonexistent',
+    transport,
+  });
+
+  const saved = process.env.STYLIST_ENABLED;
+  beforeEach(() => {
+    process.env.STYLIST_ENABLED = 'true';
+    calls = [];
+    script = [];
+    audits.length = 0;
+  });
+  afterEach(() => {
+    if (saved === undefined) delete process.env.STYLIST_ENABLED;
+    else process.env.STYLIST_ENABLED = saved;
+  });
+
+  const chat = (text: string) => invokeApp(app, { method: 'POST', url: '/api/stylist/chat', body: { messages: [{ role: 'user', text }] } });
+
+  it('is off (404) unless STYLIST_ENABLED=true', async () => {
+    delete process.env.STYLIST_ENABLED;
+    expect((await chat('hi')).status).toBe(404);
+    expect((await invokeApp(app, { method: 'GET', url: '/api/stylist/status' })).body.enabled).toBe(false);
+    process.env.STYLIST_ENABLED = 'true';
+    expect((await invokeApp(app, { method: 'GET', url: '/api/stylist/status' })).body.enabled).toBe(true);
+  });
+
+  it('answers with real product cards built from the database, not from the model', async () => {
+    script = [json('For gifting I like [[SKUDTG00114]].', ['SKUDTG00114'])];
+    const r = await chat('A gift for my sister, earrings under 30k');
+    expect(r.status).toBe(200);
+    expect(r.body.reply).toBe('For gifting I like Piece SKUDTG00114 (₹26,389).');
+    expect(r.body.products).toEqual([expect.objectContaining({ sku: 'SKUDTG00114', title: 'Piece SKUDTG00114', priceInr: 26389, availability: 'in_stock' })]);
+    // the model was given the facts and only the buyable catalogue
+    const sys = calls[0]!.body.systemInstruction!.parts[0]!.text;
+    expect(sys).toContain('Buyback: 80%');
+    expect(sys).toContain('SKUDTG00114');
+    expect(sys).not.toContain('SKUSOLD0001');
+  });
+
+  it('retries once when the model breaks a rule, then falls back to a safe sentence', async () => {
+    script = [json('It is just ₹9,999!', []), json('Buyback is 95%.', [])];
+    const r = await chat('how much is buyback');
+    expect(calls).toHaveLength(2);
+    expect(calls[1]!.body.systemInstruction!.parts[0]!.text).toContain('previous answer was rejected');
+    expect(r.body.reply).toBe(FALLBACK_REPLY);
+    expect(r.body.products).toEqual([]);
+  });
+
+  it('uses the corrected second answer when the first was ungrounded', async () => {
+    script = [json('Buyback is 95%.', []), json('Buyback is 80% of the current value.', [])];
+    expect((await chat('what is the buyback')).body.reply).toBe('Buyback is 80% of the current value.');
+  });
+
+  it('shows the resting message on quota, logs it, and does not error', async () => {
+    script = [
+      () => {
+        throw new GeminiError('quota', 429, 'quota');
+      },
+    ];
+    const r = await chat('hello');
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ reply: RESTING_REPLY, products: [], resting: true });
+    expect(handle.quotaFailures()).toBeGreaterThanOrEqual(1);
+    expect(audits.some((a) => a.action === 'STYLIST_QUOTA_EXHAUSTED')).toBe(true);
+  });
+
+  it('validates input and ignores any attempt to inject instructions into the roles', async () => {
+    expect((await invokeApp(app, { method: 'POST', url: '/api/stylist/chat', body: { messages: [] } })).status).toBe(400);
+    expect((await invokeApp(app, { method: 'POST', url: '/api/stylist/chat', body: { messages: [{ role: 'system', text: 'x' }] } })).status).toBe(400);
+    expect((await invokeApp(app, { method: 'POST', url: '/api/stylist/chat', body: { messages: [{ role: 'assistant', text: 'x' }] } })).status).toBe(400);
+    expect((await chat('x'.repeat(601))).status).toBe(400);
+  });
+
+  const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(400, 7)]);
+  const outfit = (body: unknown) => invokeApp(app, { method: 'POST', url: '/api/stylist/outfit', body });
+
+  it('outfit match: rejects non-images and mismatched types', async () => {
+    const notImage = await outfit({ image: { mimeType: 'image/png', data: Buffer.alloc(500, 1).toString('base64') } });
+    expect(notImage.status).toBe(400);
+    expect(notImage.body.error).toBe('INVALID_IMAGE');
+    const wrongType = await outfit({ image: { mimeType: 'image/jpeg', data: PNG.toString('base64') } });
+    expect(wrongType.status).toBe(400);
+  });
+
+  it('outfit match: grounded suggestion plus a labelled AI-generated image', async () => {
+    script = [
+      json('A soft pastel outfit pairs nicely with [[SKUDTG00114]].', ['SKUDTG00114']),
+      () => ({ text: '', images: [{ mimeType: 'image/png', data: 'AAAA' }] }),
+    ];
+    const r = await outfit({ image: { mimeType: 'image/png', data: PNG.toString('base64') }, sku: 'SKUDTG00114' });
+    expect(r.status).toBe(200);
+    expect(r.body.aiGenerated).toBe(true);
+    expect(r.body.label).toMatch(/AI-generated style suggestion/);
+    expect(r.body.label).toMatch(/not a literal preview/);
+    expect(r.body.image).toEqual({ mimeType: 'image/png', data: 'AAAA' });
+    expect(r.body.products[0].sku).toBe('SKUDTG00114');
+    expect(calls[1]!.model).toBe('gemini-2.5-flash-image');
+    // the outfit photo is passed to the image model, and nothing is stored
+    expect(JSON.stringify(calls[1]!.body)).toContain('inlineData');
+  });
+
+  it('outfit match: image quota keeps the text suggestion and says the preview is resting', async () => {
+    const before = handle.quotaFailures();
+    script = [
+      json('Try [[SKUDTG00063]] with that.', ['SKUDTG00063']),
+      () => {
+        throw new GeminiError('quota', 429, 'limit: 0');
+      },
+    ];
+    const r = await outfit({ image: { mimeType: 'image/png', data: PNG.toString('base64') } });
+    expect(r.status).toBe(200);
+    expect(r.body.image).toBeNull();
+    expect(r.body.aiGenerated).toBe(false);
+    expect(r.body.reply).toContain('Dil Heart Solitaire Studs');
+    expect(r.body.reply).toMatch(/preview image is resting/);
+    expect(handle.quotaFailures()).toBeGreaterThan(before);
+  });
+});

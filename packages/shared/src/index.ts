@@ -6,3 +6,4 @@ export * from './utils.js';
 
 
 export * from './product-page.js';
+export * from './complete-the-look.js';

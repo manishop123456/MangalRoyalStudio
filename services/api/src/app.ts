@@ -101,6 +101,7 @@ import {
 import { MemoryAccountStore, PostgresAccountStore, type AccountStore } from './accounts/account-store.js';
 import { registerAccountRoutes } from './accounts/account-routes.js';
 import { registerGoogleRoutes } from './accounts/google-routes.js';
+import { registerStylistRoutes } from './stylist/stylist-routes.js';
 import { invoiceSettingsGaps, printedGstin } from './accounts/invoice-settings.js';
 import {
   formatImportErrorsCsv,
@@ -3857,6 +3858,36 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
   // Customer accounts (reset, profile, PAN, addresses, wishlist, deletion) and their admin views.
   registerAccountRoutes(app, { backend, store: accountStore });
   registerGoogleRoutes(app, { backend, store: accountStore });
+
+  // AI Stylist (dark unless STYLIST_ENABLED=true and GEMINI_API_KEY is set). Reads the same public catalogue the
+  // storefront shows; see stylist/stylist-core.ts for what the assistant may and may not say.
+  registerStylistRoutes(app, {
+    loadPublicProducts: async () => {
+      const [products, metalRates, diamondRates, activeRule, reservedSkus] = await Promise.all([
+        backend.listProducts(),
+        backend.getActiveMetalRates(),
+        backend.getActiveDiamondRates(),
+        backend.getActivePricingRule(),
+        backend.listReservedSkus(),
+      ]);
+      const enriched = products.map((p) =>
+        withStockHold(enrichProductWithAuthoritativePrice(p, metalRates, diamondRates, activeRule), reservedSkus)
+      );
+      return enriched.map((p) => toPublicProduct(withoutForeignImages(p, enriched)));
+    },
+    getPolicyFacts: async () => {
+      const [settings, rule] = await Promise.all([accountStore.getProductPageSettings(), backend.getActivePricingRule()]);
+      const gst = rule?.gstRatePercent !== undefined && rule?.gstRatePercent !== null ? Number(rule.gstRatePercent) : NaN;
+      return {
+        exchangePercent: settings.exchangePercent,
+        buybackPercent: settings.buybackPercent,
+        dispatchTimeText: settings.dispatchTimeText,
+        gstRatePercent: Number.isFinite(gst) ? gst : null,
+      };
+    },
+    addAuditLog: (entry) => backend.addAuditLog(entry),
+    productAssetsBaseDir,
+  });
 
   // Cart Endpoints
   async function recalculateCart(cartId: string, persistIfChanged = true) {
