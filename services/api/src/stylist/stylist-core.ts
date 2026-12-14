@@ -66,7 +66,8 @@ export function buildCatalogue(products: readonly JewelleryProductSpec[]): Catal
     if (p.specificationVerified === true && !por) {
       const purity = String(p.metalPurity ?? '');
       if (/^\d{2}K$/i.test(purity)) facts.push(`${purity.toUpperCase()} gold`);
-      const colour = METAL_COLOUR_HIDDEN_SKUS.has(p.sku) ? null : metalColourLabel(p.metalColor);
+      // 198 of 265 pieces carry only a placeholder colour (metalColorStated false): never state it.
+      const colour = METAL_COLOUR_HIDDEN_SKUS.has(p.sku) || p.metalColorStated !== true ? null : metalColourLabel(p.metalColor);
       if (colour) facts.push(colour);
       const ct = (p.diamondComponents ?? []).reduce((s, d) => s + num(d.totalCaratWeight), 0);
       if (ct > 0) {

@@ -31,6 +31,7 @@ const P = (sku: string, over: Record<string, unknown> = {}): JewelleryProductSpe
     specificationVerified: true,
     metalPurity: '14K',
     metalColor: 'YELLOW_GOLD',
+    metalColorStated: true,
     inventoryQuantity: 1,
     stockReserved: false,
     imageUrl: `/api/public/product-images/EARING/${sku}/${sku}_p01_r1c1.png`,
@@ -56,7 +57,8 @@ describe('catalogue facts', () => {
   it('shows verified specs only, honours the photo-vs-data holds, and marks availability', () => {
     const by = Object.fromEntries(catalogue.map((e) => [e.sku, e]));
     expect(by.SKUDTG00114!.facts).toEqual(['14K gold', 'Yellow gold', '0.65 ct round diamonds']);
-    expect(by.SKUUNVER001!.facts).toEqual([]); // unverified: no purity, colour or stones
+    expect(by.SKUUNVER001!.facts).toEqual([]);
+    expect(buildCatalogue([P('SKUPLACE001', { metalColorStated: false })])[0]!.facts).toEqual(['14K gold', '0.65 ct round diamonds']); // placeholder colour is never stated // unverified: no purity, colour or stones
     expect(by.SKUDRG00012!.facts.join(' ')).not.toMatch(/white|yellow/i); // colour hidden on the product page too
     expect(by.SKUBEST0001!.facts).toEqual(['studio bestseller']);
     expect(by.SKUSOLD0001!.availability).toBe('sold');

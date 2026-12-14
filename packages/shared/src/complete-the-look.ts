@@ -13,6 +13,8 @@ export interface LookProduct {
   collections?: Array<string | { handle?: string; id?: string }> | null;
   metalPurity?: string | null;
   metalColor?: string | null;
+  /** False = the colour is an API placeholder (the workbook did not state one): never match on it. */
+  metalColorStated?: boolean;
   specificationVerified?: boolean;
   priceOnRequest?: boolean;
   inventoryQuantity?: number;
@@ -41,7 +43,7 @@ const collectionKeys = (p: LookProduct): string[] =>
 
 /** Only data the product page itself is allowed to show may influence the match. */
 function trustedColour(p: LookProduct): string | null {
-  if (!p.specificationVerified || METAL_COLOUR_HIDDEN_SKUS.has(p.sku)) return null;
+  if (!p.specificationVerified || p.metalColorStated !== true || METAL_COLOUR_HIDDEN_SKUS.has(p.sku)) return null;
   return metalColourLabel(p.metalColor);
 }
 function trustedShapes(p: LookProduct): Set<string> {

@@ -8,6 +8,7 @@ const mk = (sku: string, category: string, extra: Partial<LookProduct> = {}): Lo
   specificationVerified: true,
   metalPurity: '14K',
   metalColor: 'YELLOW_GOLD',
+  metalColorStated: true,
   inventoryQuantity: 1,
   currentShopifyPriceInr: '30000',
   priceOnRequest: false,
@@ -54,6 +55,17 @@ describe('completeTheLook', () => {
     const hiddenRing = mk('SKUDRG00012', 'Rings', { metalColor: 'WHITE_GOLD' });
     // the ring's colour is on the hidden list, so colour no longer decides: closest price then SKU does
     expect(completeTheLook(hiddenRing, [hiddenRing, white, yellow], 1)[0]!.sku).toBe('E_W');
+  });
+
+  it('ignores a placeholder colour that the workbook never stated', () => {
+    const unstated = mk('E_U', 'Earrings', { metalColor: 'YELLOW_GOLD', metalColorStated: false });
+    const white = mk('E_W2', 'Earrings', { metalColor: 'WHITE_GOLD', currentShopifyPriceInr: '30000' });
+    const whiteRing = mk('R_W', 'Rings', { metalColor: 'WHITE_GOLD' });
+    // the ring is white gold and stated; only the stated white-gold earrings may earn the colour bonus
+    expect(completeTheLook(whiteRing, [whiteRing, unstated, white], 1)[0]!.sku).toBe('E_W2');
+    const unstatedRing = mk('R_U', 'Rings', { metalColorStated: false });
+    // an unstated colour on the ring means colour no longer decides; closest price then SKU does
+    expect(completeTheLook(unstatedRing, [unstatedRing, white, unstated], 1)[0]!.sku).toBe('E_U');
   });
 
   it('is deterministic and handles an unknown category or an empty catalogue', () => {
