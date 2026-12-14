@@ -300,8 +300,8 @@ export function registerStylistRoutes(app: Express, deps: StylistDeps): { quotaF
         const ctx = buildPromptContext(facts, candidates);
         const imagePart: GeminiPart = { inlineData: { mimeType: parsed.data.image.mimeType, data: parsed.data.image.data } };
         const ask = requested
-          ? `Here is a photo of my outfit. Tell me how ${'[[' + requested.sku + ']]'} could go with it.${note ? ' Note: ' + note : ''}`
-          : `Here is a photo of my outfit. Suggest up to 3 pieces from the catalogue that would go with it.${note ? ' Note: ' + note : ''}`;
+          ? `Here is a photo of my outfit (the image is attached; you can see it, so describe its colours and style briefly). Tell me how ${'[[' + requested.sku + ']]'} could go with it.${note ? ' Note: ' + note : ''}`
+          : `Here is a photo of my outfit (the image is attached; you can see it, so describe its colours and style briefly). Suggest up to 3 pieces from the catalogue that would go with it.${note ? ' Note: ' + note : ''}`;
         const out = await groundedTurn([{ role: 'user', parts: [{ text: ask }, imagePart] }], ctx, candidates);
         const pick = out.skus[0] ? entries.find((e) => e.sku === out.skus[0]) : undefined;
 

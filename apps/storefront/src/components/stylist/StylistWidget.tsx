@@ -98,7 +98,13 @@ export function StylistWidget() {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
     window.addEventListener('keydown', onKey);
     inputRef.current?.focus();
-    return () => window.removeEventListener('keydown', onKey);
+    // Full-screen chat: stop the page behind it from scrolling.
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      document.body.style.overflow = prevOverflow;
+    };
   }, [open]);
 
   const push = useCallback((m: Omit<ChatMessage, 'id'>) => setMessages((prev) => [...prev, { ...m, id: idRef.current++ }]), []);
@@ -177,11 +183,15 @@ export function StylistWidget() {
         </button>
       )}
       {open && (
-        <section className="mrs-stylist" role="dialog" aria-modal="false" aria-label="AI Stylist chat" data-testid="stylist-panel">
+        <div className="mrs-stylist-overlay" onMouseDown={(e) => e.target === e.currentTarget && setOpen(false)}>
+        <section className="mrs-stylist" role="dialog" aria-modal="true" aria-label="AI Stylist chat" data-testid="stylist-panel">
           <header className="mrs-stylist__head">
-            <div>
+            <button type="button" className="mrs-stylist__back" onClick={() => setOpen(false)} aria-label="Back to the shop">
+              <span aria-hidden="true">←</span> <span className="mrs-stylist__back-text">Back to shop</span>
+            </button>
+            <div className="mrs-stylist__headtext">
               <p className="mrs-stylist__title">✨ AI Stylist</p>
-              <p className="mrs-stylist__sub">Suggestions only · prices and policies are from our real catalogue</p>
+              <p className="mrs-stylist__sub">Mangal Royal Studio · suggestions only, prices and policies from our real catalogue</p>
             </div>
             <button type="button" className="mrs-stylist__close" onClick={() => setOpen(false)} aria-label="Close AI Stylist">
               ×
@@ -191,7 +201,8 @@ export function StylistWidget() {
           <div className="mrs-stylist__list" ref={listRef} aria-live="polite">
             {messages.length === 0 && (
               <div className="mrs-stylist__intro">
-                <p>Hello! I can help you choose jewellery for an occasion, a budget or someone special, answer questions about buyback, exchange and GST, or match a piece to your outfit.</p>
+                <h2 className="mrs-stylist__hello">How can I style you today?</h2>
+                <p>I can help you choose jewellery for an occasion, a budget or someone special, answer questions about buyback, exchange and GST, or match a piece to your outfit.</p>
                 <p className="mrs-stylist__note">I only recommend pieces that are actually in our collection.</p>
               </div>
             )}
@@ -284,6 +295,7 @@ export function StylistWidget() {
             </button>
           </form>
         </section>
+        </div>
       )}
     </>
   );

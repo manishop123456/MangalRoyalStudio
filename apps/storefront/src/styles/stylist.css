@@ -27,77 +27,129 @@ body.has-sticky-bar .mrs-stylist-fab {
   translate: 0 -64px;
 }
 
-.mrs-stylist {
+/* Full-screen chat: dimmed overlay with a wide centred panel on desktop, edge-to-edge on mobile. */
+.mrs-stylist-overlay {
   position: fixed;
-  right: 20px;
-  bottom: calc(84px + env(safe-area-inset-bottom));
-  z-index: 80;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(25, 3, 3, 0.55);
+  backdrop-filter: blur(2px);
+  animation: mrs-stylist-fade 0.18s ease-out;
+}
+.mrs-stylist {
   display: flex;
   flex-direction: column;
-  width: min(400px, calc(100vw - 24px));
-  height: min(640px, calc(100vh - 110px));
+  width: min(980px, 100%);
+  height: min(920px, 100%);
   background: var(--mrs-white);
-  border: 1px solid var(--mrs-border);
-  border-radius: 14px;
-  box-shadow: 0 18px 48px rgba(25, 3, 3, 0.28);
+  border-radius: 16px;
+  box-shadow: 0 24px 70px rgba(25, 3, 3, 0.4);
   overflow: hidden;
   font-family: var(--font-sans);
   color: var(--mrs-body);
 }
 .mrs-stylist__head {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-5);
   background: var(--mrs-burgundy);
+  border-bottom: 2px solid var(--mrs-gold);
   color: var(--mrs-white);
+}
+.mrs-stylist__headtext {
+  flex: 1;
+  min-width: 0;
 }
 .mrs-stylist__title {
   margin: 0;
-  font: 600 17px/1.2 var(--font-serif);
+  font: 600 22px/1.2 var(--font-serif);
   letter-spacing: 0.02em;
 }
 .mrs-stylist__sub {
   margin: 2px 0 0;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.35;
   opacity: 0.85;
 }
-.mrs-stylist__close {
-  border: 0;
+.mrs-stylist__back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  padding: 8px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  border-radius: 999px;
   background: transparent;
   color: inherit;
-  font-size: 26px;
+  font: 500 13px/1 var(--font-sans);
+  cursor: pointer;
+}
+.mrs-stylist__back:hover {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: var(--mrs-gold);
+}
+.mrs-stylist__close {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  font-size: 30px;
   line-height: 1;
   cursor: pointer;
+}
+.mrs-stylist__close:hover {
+  background: rgba(255, 255, 255, 0.12);
 }
 .mrs-stylist__list {
   flex: 1;
   overflow-y: auto;
-  padding: var(--space-3);
+  padding: var(--space-5) var(--space-4);
   background: var(--mrs-card-bg);
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-4);
+}
+.mrs-stylist__list {
+  padding-inline: max(var(--space-4), calc((100% - 760px) / 2));
 }
 .mrs-stylist__intro {
-  font-size: 13px;
-  line-height: 1.55;
+  width: 100%;
+}
+.mrs-stylist__intro {
+  margin-block: auto;
+  padding: var(--space-6) 0;
+  text-align: center;
+  font-size: 15px;
+  line-height: 1.6;
 }
 .mrs-stylist__intro p {
-  margin: 0 0 var(--space-2);
+  margin: 0 auto var(--space-2);
+  max-width: 560px;
+}
+.mrs-stylist__hello {
+  margin: 0 0 var(--space-3);
+  font: 600 34px/1.2 var(--font-serif);
+  color: var(--mrs-burgundy);
 }
 .mrs-stylist__note {
   color: var(--mrs-muted);
-  font-size: 12px;
+  font-size: 13px;
 }
 .mrs-stylist__msg {
-  max-width: 88%;
-  padding: 10px 12px;
-  border-radius: 12px;
-  font-size: 13.5px;
-  line-height: 1.5;
+  width: fit-content;
+  max-width: min(86%, 640px);
+  padding: 12px 16px;
+  border-radius: 16px;
+  font-size: 15px;
+  line-height: 1.6;
   word-wrap: break-word;
 }
 .mrs-stylist__msg p {
@@ -108,20 +160,21 @@ body.has-sticky-bar .mrs-stylist-fab {
   margin-top: var(--space-2);
 }
 .mrs-stylist__msg--user {
-  align-self: flex-end;
+  margin-left: auto;
   background: var(--mrs-burgundy);
   color: var(--mrs-white);
   border-bottom-right-radius: 4px;
 }
 .mrs-stylist__msg--assistant {
-  align-self: flex-start;
+  margin-right: auto;
   background: var(--mrs-white);
   border: 1px solid var(--mrs-border);
+  border-left: 3px solid var(--mrs-gold);
   border-bottom-left-radius: 4px;
 }
 .mrs-stylist__upload {
   display: block;
-  width: 120px;
+  width: 160px;
   max-width: 100%;
   border-radius: 8px;
   margin-bottom: var(--space-2);
@@ -178,6 +231,7 @@ body.has-sticky-bar .mrs-stylist-fab {
 .mrs-stylist__gen img {
   display: block;
   width: 100%;
+  max-width: 420px;
   border-radius: 10px;
 }
 .mrs-stylist__gen figcaption {
@@ -209,20 +263,28 @@ body.has-sticky-bar .mrs-stylist-fab {
 .mrs-stylist__chips {
   display: flex;
   gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  overflow-x: auto;
+  flex-wrap: wrap;
+  padding: var(--space-3) var(--space-4) var(--space-2);
   border-top: 1px solid var(--mrs-border);
   background: var(--mrs-white);
   scrollbar-width: thin;
 }
+.mrs-stylist__chips,
+.mrs-stylist__form {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding-block: var(--space-2) var(--space-4);
+  background: var(--mrs-white);
+}
 .mrs-stylist__chip {
   flex: none;
-  padding: 7px 12px;
+  padding: 9px 14px;
   border: 1px solid var(--mrs-gold);
   border-radius: 999px;
   background: var(--mrs-white);
   color: var(--mrs-burgundy);
-  font: 500 12px/1 var(--font-sans);
+  font: 500 13px/1 var(--font-sans);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -242,8 +304,8 @@ body.has-sticky-bar .mrs-stylist-fab {
 }
 .mrs-stylist__attach {
   flex: none;
-  width: 38px;
-  height: 38px;
+  width: 46px;
+  height: 46px;
   border: 1px solid var(--mrs-border);
   border-radius: 50%;
   background: var(--mrs-white);
@@ -253,11 +315,11 @@ body.has-sticky-bar .mrs-stylist-fab {
 .mrs-stylist__input {
   flex: 1;
   min-width: 0;
-  height: 38px;
-  padding: 0 var(--space-3);
+  height: 46px;
+  padding: 0 var(--space-4);
   border: 1px solid var(--mrs-border);
-  border-radius: 19px;
-  font: 400 13px var(--font-sans);
+  border-radius: 23px;
+  font: 400 15px var(--font-sans);
 }
 .mrs-stylist__input:focus {
   outline: 2px solid var(--mrs-gold);
@@ -265,13 +327,13 @@ body.has-sticky-bar .mrs-stylist-fab {
 }
 .mrs-stylist__send {
   flex: none;
-  height: 38px;
-  padding: 0 var(--space-4);
+  height: 46px;
+  padding: 0 var(--space-5);
   border: 0;
-  border-radius: 19px;
+  border-radius: 23px;
   background: var(--mrs-burgundy);
   color: var(--mrs-white);
-  font: 600 12px var(--font-sans);
+  font: 600 13px var(--font-sans);
   letter-spacing: 0.06em;
   cursor: pointer;
 }
@@ -280,23 +342,60 @@ body.has-sticky-bar .mrs-stylist-fab {
   cursor: default;
 }
 
-@media (max-width: 600px) {
+@keyframes mrs-stylist-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@media (max-width: 760px) {
+  .mrs-stylist__chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+  .mrs-stylist-overlay {
+    padding: 0;
+    background: var(--mrs-white);
+  }
+  .mrs-stylist {
+    width: 100%;
+    height: 100%;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .mrs-stylist__head {
+    padding: var(--space-3);
+    gap: var(--space-2);
+    padding-top: calc(var(--space-3) + env(safe-area-inset-top));
+  }
+  .mrs-stylist__back-text,
+  .mrs-stylist__sub {
+    display: none;
+  }
+  .mrs-stylist__back {
+    padding: 8px 12px;
+  }
+  .mrs-stylist__title {
+    font-size: 19px;
+  }
+  .mrs-stylist__hello {
+    font-size: 26px;
+  }
+  .mrs-stylist__msg {
+    max-width: 92%;
+    font-size: 14.5px;
+  }
+  .mrs-stylist__form {
+    padding-bottom: calc(var(--space-3) + env(safe-area-inset-bottom));
+  }
   .mrs-stylist-fab {
     right: 80px;
     padding: 0 var(--space-3);
     font-size: 12px;
   }
-  .mrs-stylist {
-    right: 12px;
-    left: 12px;
-    width: auto;
-    bottom: calc(80px + env(safe-area-inset-bottom));
-    height: min(78vh, calc(100vh - 100px));
-  }
 }
 @media (prefers-reduced-motion: reduce) {
   .mrs-stylist-fab,
-  .mrs-stylist__typing span {
+  .mrs-stylist__typing span,
+  .mrs-stylist-overlay {
     transition: none;
     animation: none;
   }
