@@ -291,3 +291,21 @@ describe('stylist routes', () => {
     expect(handle.quotaFailures()).toBeGreaterThan(before);
   });
 });
+
+describe('stylist + CSRF', () => {
+  it('a signed-in visitor (session cookie, no CSRF header) can still chat; a foreign Origin cannot', async () => {
+    const { createCsrfProtection } = await import('../middleware/session.js');
+    const mw = createCsrfProtection(() => 'secret-secret-secret-secret-secret-1', () => ['https://mangalroyalstudio.com']);
+    const run = (path: string, origin?: string) => {
+      let status = 0;
+      let nexted = false;
+      const req: any = { method: 'POST', headers: { cookie: 'mrs_customer_session=abc', ...(origin ? { origin } : {}) }, originalUrl: path, url: path };
+      const res: any = { status(c: number) { status = c; return this; }, json() { return this; } };
+      mw(req, res, () => { nexted = true; });
+      return { status, nexted };
+    };
+    expect(run('/api/v1/stylist/chat', 'https://mangalroyalstudio.com').nexted).toBe(true);
+    expect(run('/api/v1/stylist/chat').nexted).toBe(true);
+    expect(run('/api/v1/stylist/chat', 'https://evil.example').status).toBe(403);
+  });
+});

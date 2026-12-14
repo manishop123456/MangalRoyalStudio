@@ -29,6 +29,12 @@ const CSRF_TOKEN_EXEMPT_PATHS = new Set([
   '/api/auth/register',
   '/api/auth/verify-email',
   '/api/auth/verification/resend',
+  // AI Stylist: anonymous and never reads the session, so a signed-in cookie must not demand a CSRF token
+  // (the foreign-Origin check still applies).
+  '/api/stylist/chat',
+  '/api/v1/stylist/chat',
+  '/api/stylist/outfit',
+  '/api/v1/stylist/outfit',
 ]);
 
 const DEFAULT_DEV_ORIGINS = [
