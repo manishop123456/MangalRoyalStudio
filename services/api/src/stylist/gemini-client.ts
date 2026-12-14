@@ -35,7 +35,18 @@ export interface GeminiResult {
 export type GeminiTransport = (model: string, body: GeminiRequest) => Promise<GeminiResult>;
 
 export const geminiConfigured = (env: NodeJS.ProcessEnv = process.env): boolean => Boolean(env.GEMINI_API_KEY?.trim());
-export const chatModel = (env: NodeJS.ProcessEnv = process.env): string => env.STYLIST_CHAT_MODEL?.trim() || 'gemini-2.5-flash';
+/**
+ * Chat models, tried in order: the next one is used when a model is overloaded (503), retired for this key (404) or
+ * out of quota (429). gemini-2.5-flash is retired for new API keys, so it is not in the default list.
+ */
+export const chatModels = (env: NodeJS.ProcessEnv = process.env): string[] => {
+  const configured = (env.STYLIST_CHAT_MODELS || env.STYLIST_CHAT_MODEL || '')
+    .split(',')
+    .map((m) => m.trim())
+    .filter(Boolean);
+  return configured.length ? configured : ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-flash-latest'];
+};
+export const chatModel = (env: NodeJS.ProcessEnv = process.env): string => chatModels(env)[0]!;
 export const imageModel = (env: NodeJS.ProcessEnv = process.env): string => env.STYLIST_IMAGE_MODEL?.trim() || 'gemini-2.5-flash-image';
 
 /** Real transport: one generateContent call. */

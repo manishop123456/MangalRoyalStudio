@@ -18,11 +18,13 @@ import { createRateLimiter } from '../middleware/auth.js';
 import {
   GeminiError,
   chatModel,
+  chatModels,
   geminiConfigured,
   httpGemini,
   imageModel,
   type GeminiContent,
   type GeminiPart,
+  type GeminiRequest,
   type GeminiTransport,
 } from './gemini-client.js';
 import {
@@ -154,7 +156,7 @@ export function registerStylistRoutes(app: Express, deps: StylistDeps): { quotaF
   const failureReply = (e: unknown, model: string) => {
     if (e instanceof GeminiError) {
       if (e.kind === 'quota') {
-        noteQuota(model, e.status);
+        if (model === imageModel()) noteQuota(model, e.status);
         return RESTING_REPLY;
       }
       console.warn(JSON.stringify({ event: 'STYLIST_GEMINI_FAILURE', kind: e.kind, status: e.status, model }));
@@ -164,6 +166,22 @@ export function registerStylistRoutes(app: Express, deps: StylistDeps): { quotaF
     return GENERIC_TROUBLE;
   };
 
+  /** Chat call with model fallback: the next model is tried on 503 / 404 / 429; the most useful error is rethrown. */
+  async function callChat(body: GeminiRequest) {
+    let lastError: unknown;
+    for (const model of chatModels()) {
+      try {
+        return await transport(model, body);
+      } catch (e) {
+        lastError = e;
+        const retryable = e instanceof GeminiError && (e.kind === 'unavailable' || e.kind === 'quota' || (e.kind === 'bad_request' && e.status === 404));
+        if (!retryable) throw e;
+        if (e instanceof GeminiError && e.kind === 'quota') noteQuota(model, e.status);
+      }
+    }
+    throw lastError;
+  }
+
   /** One grounded model turn. Retries once if the reply broke a rule; falls back to a safe sentence. */
   async function groundedTurn(
     contents: GeminiContent[],
@@ -172,7 +190,7 @@ export function registerStylistRoutes(app: Express, deps: StylistDeps): { quotaF
   ): Promise<{ text: string; skus: string[] }> {
     let note = '';
     for (let attempt = 0; attempt < 2; attempt++) {
-      const out = await transport(chatModel(), {
+      const out = await callChat({
         systemInstruction: { parts: [{ text: `${SYSTEM_PROMPT}\n\n${ctx.text}${note}` }] },
         contents,
         generationConfig: {
@@ -184,7 +202,6 @@ export function registerStylistRoutes(app: Express, deps: StylistDeps): { quotaF
             properties: { reply: { type: 'STRING' }, picks: { type: 'ARRAY', items: { type: 'STRING' } } },
             required: ['reply', 'picks'],
           },
-          thinkingConfig: { thinkingBudget: 0 },
         },
       });
       try {

@@ -201,16 +201,40 @@ describe('stylist routes', () => {
   });
 
   it('shows the resting message on quota, logs it, and does not error', async () => {
-    script = [
-      () => {
-        throw new GeminiError('quota', 429, 'quota');
-      },
-    ];
+    const quota = () => {
+      throw new GeminiError('quota', 429, 'quota');
+    };
+    script = [quota, quota, quota];
     const r = await chat('hello');
     expect(r.status).toBe(200);
     expect(r.body).toMatchObject({ reply: RESTING_REPLY, products: [], resting: true });
     expect(handle.quotaFailures()).toBeGreaterThanOrEqual(1);
     expect(audits.some((a) => a.action === 'STYLIST_QUOTA_EXHAUSTED')).toBe(true);
+  });
+
+  it('falls back to the next chat model when one is overloaded or retired', async () => {
+    script = [
+      () => {
+        throw new GeminiError('unavailable', 503, 'high demand');
+      },
+      () => {
+        throw new GeminiError('bad_request', 404, 'no longer available to new users');
+      },
+      json('Here is [[SKUDTG00114]].', ['SKUDTG00114']),
+    ];
+    const r = await chat('earrings please');
+    expect(r.body.reply).toBe('Here is Piece SKUDTG00114 (₹26,389).');
+    expect(calls.map((c) => c.model)).toEqual(['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-flash-latest']);
+  });
+
+  it('shows the resting message only after every chat model is out of quota', async () => {
+    const q = () => {
+      throw new GeminiError('quota', 429, 'quota');
+    };
+    script = [q, q, q];
+    const r = await chat('hello');
+    expect(r.body.reply).toBe(RESTING_REPLY);
+    expect(calls).toHaveLength(3);
   });
 
   it('validates input and ignores any attempt to inject instructions into the roles', async () => {
