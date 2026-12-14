@@ -999,6 +999,8 @@ export function createRateLimiter(options: {
   windowMs: number;
   maxRequests: number;
   keyPrefix: string;
+  /** Optional client identity (default: req.ip). */
+  clientKey?: (req: Request) => string | undefined;
 }) {
   return (req: Request, res: Response, next: NextFunction): void => {
     const isTest = process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST);
@@ -1009,7 +1011,7 @@ export function createRateLimiter(options: {
 
     // Express resolves req.ip using only explicitly configured trusted proxies.
     // Never accept X-Forwarded-For directly from arbitrary clients.
-    const clientIp = req.ip || req.socket.remoteAddress || 'local';
+    const clientIp = options.clientKey?.(req) || req.ip || req.socket.remoteAddress || 'local';
     const key = `${options.keyPrefix}:${clientIp}`;
     const now = Date.now();
     const cutoff = now - options.windowMs;

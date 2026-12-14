@@ -96,8 +96,16 @@ const handler = (fn: (req: Request, res: Response) => Promise<void>) => (req: Re
 export function registerStylistRoutes(app: Express, deps: StylistDeps): { quotaFailures: () => number } {
   const transport = deps.transport ?? httpGemini;
   const enabled = () => process.env.STYLIST_ENABLED === 'true' && (deps.transport !== undefined || geminiConfigured());
-  const chatLimit = createRateLimiter({ windowMs: 60_000, maxRequests: 12, keyPrefix: 'stylist-chat' });
-  const outfitLimit = createRateLimiter({ windowMs: 5 * 60_000, maxRequests: 4, keyPrefix: 'stylist-outfit' });
+  // Behind our nginx every request arrives from the proxy, so req.ip is the SAME for all visitors and one shared
+  // bucket made the stylist 'rest' for everyone. nginx overwrites X-Real-IP with the real client address and the API
+  // port is bound to loopback, so only nginx can set it. Used for the stylist only; other limiters are unchanged.
+  const clientKey = (req: Request): string | undefined => {
+    const v = req.headers['x-real-ip'];
+    const ip = (Array.isArray(v) ? v[0] : v)?.trim();
+    return ip && ip.length <= 64 && /^[0-9a-fA-F:.]+$/.test(ip) ? ip : undefined;
+  };
+  const chatLimit = createRateLimiter({ windowMs: 60_000, maxRequests: 20, keyPrefix: 'stylist-chat', clientKey });
+  const outfitLimit = createRateLimiter({ windowMs: 5 * 60_000, maxRequests: 4, keyPrefix: 'stylist-outfit', clientKey });
 
   // Daily caps protect the free tier (UTC day; Google's own quota resets on Pacific time).
   const usage = { day: '', chat: 0, image: 0 };
