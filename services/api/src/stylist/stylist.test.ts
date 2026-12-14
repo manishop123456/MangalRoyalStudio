@@ -48,6 +48,7 @@ const catalogue = buildCatalogue([
   P('SKUPOR00001', { priceOnRequest: true }),
   P('SKUUNVER001', { specificationVerified: false }),
   P('SKUDRG00012', { category: 'Rings', metalColor: 'WHITE_GOLD' }),
+  P('SKUBEST0001', { isFeaturedBestseller: true, specificationVerified: false }),
 ]);
 const ctx = (cands = catalogue) => buildPromptContext(FACTS, cands);
 
@@ -57,6 +58,7 @@ describe('catalogue facts', () => {
     expect(by.SKUDTG00114!.facts).toEqual(['14K gold', 'Yellow gold', '0.65 ct round diamonds']);
     expect(by.SKUUNVER001!.facts).toEqual([]); // unverified: no purity, colour or stones
     expect(by.SKUDRG00012!.facts.join(' ')).not.toMatch(/white|yellow/i); // colour hidden on the product page too
+    expect(by.SKUBEST0001!.facts).toEqual(['studio bestseller']);
     expect(by.SKUSOLD0001!.availability).toBe('sold');
     expect(by.SKUPOR00001!.priceInr).toBeNull();
   });

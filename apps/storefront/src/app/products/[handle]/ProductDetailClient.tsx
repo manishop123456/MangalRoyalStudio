@@ -6,6 +6,7 @@ import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { SafeImage } from '../../../components/SafeImage';
 import {
+  completeTheLook,
   DEFAULT_PRODUCT_PAGE_SETTINGS,
   resolveProductImageUrl,
   type ProductPageSettings,
@@ -252,9 +253,13 @@ export default function ProductDetailClient({
       : Number(breakup.finalProposedPriceInr || product.currentShopifyPriceInr);
 
   const isWished = product ? wishlistHandles.includes(product.handle) : false;
-  // "Pairs beautifully with": up to 4 other ACTIVE pieces from the same category (stock is not used as a filter).
+  // "Complete the look": 2-3 real, in-stock, priced pieces from OTHER categories that go with this one (same metal
+  // colour / karat / stones and a comparable price), computed from catalogue fields only (no AI call). If fewer than
+  // two such pieces exist, fall back to up to 4 other ACTIVE pieces from the same category.
   const relatedProducts = useMemo(() => {
     if (!product) return [];
+    const look = completeTheLook(product, products, 3);
+    if (look.length >= 2) return look;
     return products
       .filter(
         (p) =>
