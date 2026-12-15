@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { API_BASE_URL, API_ORIGIN } from '../../lib/storefront-data';
 import { resolveProductImageUrl } from '@mrs/shared';
 import { SafeImage } from '../SafeImage';
@@ -41,6 +42,12 @@ const CHIPS: { label: string; text?: string; outfit?: boolean }[] = [
   { label: '🔥 What’s trending?', text: 'What is trending right now?' },
   { label: '♻️ Buyback & exchange', text: 'How do your buyback and lifetime exchange work?' },
   { label: '🧾 GST & dispatch', text: 'Is GST included in the price, and how long does dispatch take?' },
+  { label: '💒 Wedding jewellery', text: 'Show me wedding jewellery across different budgets: a few lower, mid-range and higher-priced pieces.' },
+  { label: '🥂 Anniversary gift', text: 'I need an anniversary gift. What would you suggest?' },
+  { label: '🌗 Indo-western style', text: 'Suggest pieces with an Indo-western style from your collection.' },
+  { label: '🕶️ Western style', text: 'Suggest pieces with a western style from your collection.' },
+  { label: '🪔 Indian ethnic style', text: 'Suggest pieces with an Indian ethnic style from your collection.' },
+  { label: '🧮 Quick estimate', text: 'Quick estimate' },
 ];
 
 const inr = (n: number) => `₹${Math.round(n).toLocaleString('en-IN')}`;
@@ -73,6 +80,7 @@ export function StylistWidget() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
+  const pathname = usePathname();
   const idRef = useRef(1);
   const listRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -109,6 +117,14 @@ export function StylistWidget() {
 
   const push = useCallback((m: Omit<ChatMessage, 'id'>) => setMessages((prev) => [...prev, { ...m, id: idRef.current++ }]), []);
 
+  /** Pieces 'Quick estimate' applies to: the product page being viewed, else the cards in the latest answer. */
+  const focusHandles = useCallback((): string[] => {
+    const m = /^\/products\/([^/?#]+)/.exec(pathname || '');
+    if (m) return [decodeURIComponent(m[1]!)];
+    const last = [...messages].reverse().find((x) => x.role === 'assistant' && x.products && x.products.length > 0);
+    return (last?.products ?? []).slice(0, 3).map((p) => p.handle);
+  }, [pathname, messages]);
+
   const send = useCallback(
     async (text: string) => {
       const t = text.trim();
@@ -123,7 +139,7 @@ export function StylistWidget() {
         const res = await fetch(`${API_BASE_URL}/stylist/chat`, {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ messages: history }),
+          body: JSON.stringify({ messages: history, ...(/quick\s+estimate/i.test(t) ? { focus: { handles: focusHandles() } } : {}) }),
         });
         if (res.status === 429) throw new Error('rate');
         const j = await res.json();
@@ -134,7 +150,7 @@ export function StylistWidget() {
         setBusy(false);
       }
     },
-    [busy, messages, push]
+    [busy, messages, push, focusHandles]
   );
 
   const onPhoto = useCallback(

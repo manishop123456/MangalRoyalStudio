@@ -153,6 +153,7 @@ body.has-sticky-bar .mrs-stylist-fab {
   word-wrap: break-word;
 }
 .mrs-stylist__msg p {
+  white-space: pre-line;
   margin: 0;
 }
 .mrs-stylist__msg p + p,

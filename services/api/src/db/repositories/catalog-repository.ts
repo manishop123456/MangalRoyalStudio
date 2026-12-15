@@ -69,7 +69,8 @@ export function mapProductToSpec(p: ProductWithRelations): JewelleryProductSpec 
         clarityGrade: dc.clarityGrade as DiamondComponentSpec['clarityGrade'],
         cutGrade: (dc.cutGrade || 'EXCELLENT') as DiamondComponentSpec['cutGrade'],
         sieveSize: dc.sieveSize || undefined,
-        certification: (dc.certification || 'IGI') as DiamondComponentSpec['certification'],
+        // Never default to a lab: an unstated certificate stays unstated (the page then names no lab).
+        certification: (dc.certification || undefined) as DiamondComponentSpec['certification'],
         rateOverridePerCaratInr: dc.rateOverridePerCaratInr
           ? dc.rateOverridePerCaratInr.toFixed(2)
           : undefined,
@@ -341,7 +342,7 @@ export class PostgresCatalogRepository {
                       colorGrade: dc.colorGrade || 'EF',
                       clarityGrade: dc.clarityGrade || 'VVS',
                       cutGrade: dc.cutGrade || 'EXCELLENT',
-                      certification: dc.certification || 'IGI',
+                      certification: dc.certification || null,
                     })),
                   }
                 : undefined,
@@ -483,7 +484,7 @@ export class PostgresCatalogRepository {
               colorGrade: dc.colorGrade || 'EF',
               clarityGrade: dc.clarityGrade || 'VVS',
               cutGrade: dc.cutGrade || 'EXCELLENT',
-              certification: dc.certification || 'IGI',
+              certification: dc.certification || null,
               rateOverridePerCaratInr:
                 dc.rateOverridePerCaratInr !== undefined && dc.rateOverridePerCaratInr !== null
                   ? Number(dc.rateOverridePerCaratInr)

@@ -1,6 +1,24 @@
 import type { JewelleryProductSpec, MetalPurity } from '@mrs/shared';
 
 type DiamondFacts = Pick<JewelleryProductSpec, 'diamondComponents' | 'pricingSpec' | 'priceBreakup'>;
+
+/** Labs the site can name. Anything else in the record is not shown (no logo / claim we cannot back). */
+export type CertLab = 'IGI' | 'SGL' | 'IDT';
+const KNOWN_LABS: readonly CertLab[] = ['IGI', 'SGL', 'IDT'];
+
+/**
+ * The certifying lab(s) the piece's own record states, in record order, without repeats. Nothing is assumed: a
+ * piece whose diamond components carry no lab returns [] and the page names no lab. Several labs are returned
+ * only when the record genuinely lists several.
+ */
+export function certificationLabs(product: Pick<JewelleryProductSpec, 'diamondComponents'>): CertLab[] {
+  const out: CertLab[] = [];
+  for (const c of product.diamondComponents ?? []) {
+    const v = String(c.certification ?? '').trim().toUpperCase() as CertLab;
+    if (KNOWN_LABS.includes(v) && !out.includes(v)) out.push(v);
+  }
+  return out;
+}
 type AssuranceFacts = DiamondFacts &
   Pick<JewelleryProductSpec, 'specificationVerified' | 'priceOnRequest' | 'metalPurity'>;
 
@@ -47,8 +65,8 @@ export interface ProductAssurance {
   eyebrow: string;
   /** "BIS Hallmarked" badge. */
   showBis: boolean;
-  /** "IGI Certified" badge. */
-  showIgi: boolean;
+  /** Certifying lab badge(s): only labs the product record states (empty = no lab claim). */
+  certLabs: CertLab[];
 }
 
 /**
@@ -57,13 +75,14 @@ export interface ProductAssurance {
  * (defaults to the product's own).
  */
 export function productAssurance(product: AssuranceFacts, purity?: MetalPurity | string | null): ProductAssurance {
-  if (!pieceIsVerified(product)) return { verified: false, eyebrow: NEUTRAL_EYEBROW, showBis: false, showIgi: false };
+  if (!pieceIsVerified(product)) return { verified: false, eyebrow: NEUTRAL_EYEBROW, showBis: false, certLabs: [] };
   const diamonds = pieceHasDiamonds(product);
+  const labs = diamonds ? certificationLabs(product) : [];
   return {
     verified: true,
-    eyebrow: diamonds ? 'IGI-certified lab-grown diamond' : `BIS-hallmarked ${metalLabel(purity ?? product.metalPurity)}`,
+    eyebrow: diamonds ? (labs.length ? `${labs.join(' & ')}-certified lab-grown diamond` : 'Lab-grown diamond') : `BIS-hallmarked ${metalLabel(purity ?? product.metalPurity)}`,
     showBis: true,
-    showIgi: diamonds,
+    certLabs: labs,
   };
 }
 
@@ -71,7 +90,7 @@ export function productAssurance(product: AssuranceFacts, purity?: MetalPurity |
 export function productFallbackDescription(product: AssuranceFacts & { title: string }): string {
   const a = productAssurance(product);
   if (!a.verified) return `${product.title} by Mangal Royal Studio.`;
-  return a.showIgi
-    ? `${product.title} — IGI-certified lab-grown diamond jewellery in BIS-hallmarked gold by Mangal Royal Studio.`
+  return a.eyebrow.includes('diamond')
+    ? `${product.title} — ${a.eyebrow} jewellery in BIS-hallmarked gold by Mangal Royal Studio.`
     : `${product.title} — BIS-hallmarked ${metalLabel(product.metalPurity)} jewellery by Mangal Royal Studio.`;
 }

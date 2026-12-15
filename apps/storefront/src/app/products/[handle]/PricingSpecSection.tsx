@@ -53,10 +53,13 @@ export function PricingSpecSection({
   spec,
   sku,
   goldWeightG,
+  labs = [],
 }: {
   spec: ProductPricingSpecFacts;
   sku: string;
   goldWeightG?: string | null;
+  /** Certifying lab(s) the product record states; empty = none claimed. */
+  labs?: string[];
 }) {
   const rows: { label: string; value: string; icon: IconKind }[] = [];
   if (spec.metalType) rows.push({ label: 'Metal', value: title(spec.metalType), icon: 'metal' });
@@ -71,7 +74,7 @@ export function PricingSpecSection({
     const stones = stoneSummary(sku, spec, ct);
     rows.push({
       label: 'Diamonds',
-      value: ['IGI-certified lab-grown', `${trim(ct)} ct`, stones || null].filter(Boolean).join(' · '),
+      value: [labs.length ? `${labs.join(' & ')}-certified lab-grown` : 'Lab-grown', `${trim(ct)} ct`, stones || null].filter(Boolean).join(' · '),
       icon: 'diamond',
     });
   }

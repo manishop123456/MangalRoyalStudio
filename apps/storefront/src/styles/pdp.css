@@ -1043,3 +1043,178 @@ body.has-sticky-bar {
     grid-column: 1 / -1;
   }
 }
+
+/* Certifying-lab badge (one per lab named by the product record) */
+.cert-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.cert-badge__mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 34px;
+  height: 28px;
+  padding: 0 6px;
+  border: 1.5px solid var(--mrs-gold);
+  border-radius: 6px;
+  color: var(--mrs-burgundy);
+  font: 700 11px/1 var(--font-sans);
+  letter-spacing: 0.08em;
+}
+.cert-badge__logo {
+  display: block;
+  height: 28px;
+  width: auto;
+}
+
+/* Price breakup tables (gold / diamond) */
+.pdp-breakup__h3 {
+  margin: var(--space-4) 0 var(--space-2);
+  font: 600 17px/1.2 var(--font-serif);
+  color: var(--mrs-burgundy);
+}
+.pdp-breakup__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+  background: var(--mrs-white);
+  border: 1px solid var(--mrs-border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.pdp-breakup__table th,
+.pdp-breakup__table td {
+  padding: 9px 10px;
+  text-align: right;
+  border-bottom: 1px solid var(--mrs-border);
+  vertical-align: top;
+  font-variant-numeric: tabular-nums;
+}
+.pdp-breakup__table thead th {
+  background: var(--mrs-burgundy);
+  color: var(--mrs-white);
+  font-weight: 600;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.pdp-breakup__table th:first-child,
+.pdp-breakup__table td:first-child {
+  text-align: left;
+}
+.pdp-breakup__table tbody th,
+.pdp-breakup__table tfoot th {
+  font-weight: 500;
+  color: var(--mrs-charcoal);
+}
+.pdp-breakup__table tfoot th,
+.pdp-breakup__table tfoot td {
+  font-weight: 700;
+  background: var(--mrs-card-bg);
+  color: var(--mrs-charcoal);
+}
+.pdp-breakup__table tfoot tr:last-child th,
+.pdp-breakup__table tfoot tr:last-child td {
+  border-bottom: 0;
+}
+.pdp-breakup__tr-value td {
+  color: var(--mrs-burgundy);
+}
+.pdp-breakup__table .pdp-breakup__sub {
+  display: block;
+  font-weight: 400;
+}
+@media (max-width: 520px) {
+  .pdp-breakup__table {
+    font-size: 12.5px;
+  }
+  .pdp-breakup__table th,
+  .pdp-breakup__table td {
+    padding: 8px 6px;
+  }
+}
+
+/* Ring size picker */
+.pdp-size__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  border: 1px solid var(--mrs-border);
+  border-radius: 999px;
+  background: var(--mrs-white);
+  color: var(--mrs-charcoal);
+  font: 500 13px/1 var(--font-sans);
+  cursor: pointer;
+}
+.pdp-size__btn:hover,
+.pdp-size__btn[aria-expanded='true'] {
+  border-color: var(--mrs-gold);
+}
+.pdp-size__btn-label {
+  color: var(--mrs-muted);
+}
+.pdp-size__btn-value {
+  font-weight: 700;
+  color: var(--mrs-burgundy);
+}
+.pdp-size__panel {
+  margin-top: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--mrs-border);
+  border-radius: 12px;
+  background: var(--mrs-white);
+}
+.pdp-size__grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(86px, 1fr));
+  gap: 8px;
+}
+.pdp-size__opt {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
+  padding: 8px 4px;
+  border: 1px solid var(--mrs-border);
+  border-radius: 8px;
+  background: var(--mrs-white);
+  cursor: pointer;
+}
+.pdp-size__opt:hover {
+  border-color: var(--mrs-gold);
+}
+.pdp-size__opt.is-active {
+  border-color: var(--mrs-burgundy);
+  background: var(--mrs-burgundy);
+  color: var(--mrs-white);
+}
+.pdp-size__opt.is-mto {
+  background: var(--mrs-card-bg);
+}
+.pdp-size__opt.is-active.is-mto {
+  background: var(--mrs-burgundy);
+}
+.pdp-size__num {
+  font: 700 15px/1 var(--font-sans);
+}
+.pdp-size__tag {
+  font: 400 10.5px/1.2 var(--font-sans);
+  opacity: 0.8;
+}
+.pdp-size__legend,
+.pdp-size__mto {
+  margin: var(--space-2) 0 0;
+  font-size: 12px;
+  color: var(--mrs-muted);
+}
+.pdp-size__mto a {
+  color: var(--mrs-burgundy);
+  font-weight: 600;
+}

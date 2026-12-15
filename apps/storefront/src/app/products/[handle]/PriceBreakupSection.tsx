@@ -132,6 +132,43 @@ export function breakupSummary(rows: ReturnType<typeof wholeRupeeRows>): string 
     .join(' · ');
 }
 
+export interface DiamondTableRow {
+  shape: string;
+  quality: string;
+  pieces: number | null;
+  carat: number | null;
+}
+
+/** Quality grades are shown only when a record states one; the catalogue's NOT_STATED / blank placeholders are not grades. */
+function statedQuality(...parts: (string | null | undefined)[]): string {
+  const real = parts.map((p) => String(p ?? '').trim()).filter((p) => p && !/^(NOT[_ ]STATED|ANY|PENDING|N\.?A\.?)$/i.test(p));
+  return real.length ? real.join(' ') : 'Not stated';
+}
+
+/**
+ * Rows of the Diamond Price Breakup table, every value from the product's own records: the workbook stone list
+ * grouped by shape (count, weight, quality when the workbook gives one), or - when no stone list can be shown for
+ * the piece (none linked, or its photo disagrees with the workbook shape) - one row from the priced diamond
+ * component(s). Unknown quantities/weights are shown as an em dash, never estimated.
+ */
+export function diamondTableRows(
+  sku: string,
+  spec: ProductPricingSpecFacts | null,
+  breakup: PriceCalculationBreakdown,
+  totalCt: number
+): DiamondTableRow[] {
+  const groups = spec && !STONE_SHAPE_HIDDEN_SKUS.has(sku.toUpperCase()) ? stoneGroups(spec.diamonds, totalCt) : [];
+  if (groups.length > 0 && spec) {
+    return groups.map((g) => {
+      const qualities = [...new Set(spec.diamonds.filter((d) => d.shape && shapeLabel(d.shape.trim()) === g.shape).map((d) => statedQuality(d.quality)))];
+      return { shape: g.shape, quality: qualities.length === 1 ? qualities[0]! : 'Not stated', pieces: g.pieces, carat: g.carat };
+    });
+  }
+  const comps = breakup.diamondComponents ?? [];
+  const pieces = comps.reduce<number | null>((t, c) => (t === null || !c.stoneCount ? null : t + c.stoneCount), 0);
+  return [{ shape: 'Diamonds', quality: statedQuality(), pieces, carat: totalCt }];
+}
+
 function StruckRate({ standard, unit }: { standard: number; unit: string }) {
   return (
     <span className="pdp-breakup__std" title="Our standard studio rate">
@@ -170,10 +207,11 @@ export function PriceBreakupSection({
   const ct = Number(breakup.totalDiamondCarats);
   const metalName = breakup.metalType === 'GOLD' ? 'Gold' : breakup.metalType;
   const rows = breakupRows(breakup, total);
-  const stones = stoneSummary(sku, spec, ct);
   const comparison = settings.showStandardRateComparison ? standardRateComparison(breakup, settings) : null;
   const exchange = settings.showExchangeValue ? exchangeBuybackValues(breakup, settings) : null;
   const diamondRate = breakup.diamondComponents[0]?.appliedRatePerCaratInr ?? 0;
+  const diamondRows = diamondTableRows(sku, spec, breakup, ct);
+  const totalPieces = diamondRows.every((d) => d.pieces !== null) ? diamondRows.reduce((t, d) => t + (d.pieces ?? 0), 0) : null;
 
   // Wide screens show the card open regardless of the accordion state; keep aria-expanded truthful there.
   const [wide, setWide] = useState(false);
@@ -233,64 +271,98 @@ export function PriceBreakupSection({
           ))}
         </ul>
 
-        <dl className="pdp-specs__list">
-          <div className="pdp-specs__row">
-            <dt>
-              {metalName} {breakup.metalPurity}
-              <span className="pdp-breakup__sub">
-                {num(goldG)} g × {inrExact(breakup.metalRatePerGramInr)}/g
-              </span>
-            </dt>
-            <dd>{inrExact(rows.gold)}</dd>
-          </div>
-          <div className="pdp-specs__row" data-testid="breakup-making">
-            <dt>
-              Making charges
-              <span className="pdp-breakup__sub">
-                {comparison?.making ? (
-                  <>
-                    <StruckRate standard={comparison.making.standardRateInr} unit="g" />{' '}
-                    <span className="pdp-breakup__rate">
-                      <span className="pdp-breakup__actual">{inrExact(breakup.makingChargeRateInput)}/g</span> × {num(goldG)} g
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    {num(goldG)} g × {inrExact(breakup.makingChargeRateInput)}/g
-                  </>
+        <h3 className="pdp-breakup__h3">Gold Price Breakup</h3>
+        <table className="pdp-breakup__table" data-testid="gold-breakup-table">
+          <thead>
+            <tr>
+              <th scope="col">Component</th>
+              <th scope="col">Rate</th>
+              <th scope="col">Weight</th>
+              <th scope="col">Final value</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">
+                {metalName} {breakup.metalPurity}
+              </th>
+              <td>{inrExact(breakup.metalRatePerGramInr)}/g</td>
+              <td>{num(goldG)} g</td>
+              <td>{inrExact(rows.gold)}</td>
+            </tr>
+            <tr data-testid="breakup-making">
+              <th scope="row">
+                Making charges
+                {!settings.showStandardRateComparison && (
+                  <span className="pdp-breakup__badge" data-testid="special-making-badge">
+                    Special online making charge
+                  </span>
                 )}
-              </span>
-              {!settings.showStandardRateComparison && (
-                <span className="pdp-breakup__badge" data-testid="special-making-badge">
-                  Special online making charge
-                </span>
-              )}
-            </dt>
-            <dd>{inrExact(rows.making)}</dd>
+              </th>
+              <td>
+                {comparison?.making && <StruckRate standard={comparison.making.standardRateInr} unit="g" />}
+                <span className="pdp-breakup__actual">{inrExact(breakup.makingChargeRateInput)}/g</span>
+              </td>
+              <td>{num(goldG)} g</td>
+              <td>{inrExact(rows.making)}</td>
+            </tr>
+          </tbody>
+          <tfoot>
+            <tr>
+              <th scope="row" colSpan={3}>
+                Gold &amp; making
+              </th>
+              <td>{inrExact(rows.gold + rows.making)}</td>
+            </tr>
+          </tfoot>
+        </table>
+
+        {ct > 0 && (
+          <div data-testid="breakup-diamonds">
+            <h3 className="pdp-breakup__h3">Diamond Price Breakup</h3>
+            <table className="pdp-breakup__table" data-testid="diamond-breakup-table">
+              <thead>
+                <tr>
+                  <th scope="col">Shape</th>
+                  <th scope="col">Quality</th>
+                  <th scope="col">Quantity</th>
+                  <th scope="col">Weight</th>
+                </tr>
+              </thead>
+              <tbody>
+                {diamondRows.map((d) => (
+                  <tr key={d.shape}>
+                    <th scope="row">{d.shape}</th>
+                    <td>{d.quality}</td>
+                    <td>{d.pieces ?? '—'}</td>
+                    <td>{d.carat !== null ? `${num(d.carat)} ct` : '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr>
+                  <th scope="row" colSpan={2}>
+                    Total
+                  </th>
+                  <td>{totalPieces ?? '—'}</td>
+                  <td>{num(ct)} ct</td>
+                </tr>
+                <tr className="pdp-breakup__tr-value">
+                  <th scope="row" colSpan={3}>
+                    Total Diamond Value
+                    <span className="pdp-breakup__sub">
+                      {comparison?.diamond && <StruckRate standard={comparison.diamond.standardRateInr} unit="ct" />}{' '}
+                      <span className="pdp-breakup__actual">{inrExact(diamondRate)}/ct</span> × {num(ct)} ct
+                    </span>
+                  </th>
+                  <td>{inrExact(rows.diamond)}</td>
+                </tr>
+              </tfoot>
+            </table>
           </div>
-          {ct > 0 && (
-            <div className="pdp-specs__row" data-testid="breakup-diamonds">
-              <dt>
-                Diamonds
-                <span className="pdp-breakup__sub">
-                  {comparison?.diamond ? (
-                    <>
-                      <StruckRate standard={comparison.diamond.standardRateInr} unit="ct" />{' '}
-                      <span className="pdp-breakup__rate">
-                        <span className="pdp-breakup__actual">{inrExact(diamondRate)}/ct</span> × {num(ct)} ct
-                      </span>
-                      {stones ? ` · ${stones}` : ''}
-                    </>
-                  ) : (
-                    <>
-                      {inrExact(diamondRate)}/ct × {num(ct)} ct{stones ? ` · ${stones}` : ''}
-                    </>
-                  )}
-                </span>
-              </dt>
-              <dd>{inrExact(rows.diamond)}</dd>
-            </div>
-          )}
+        )}
+
+        <dl className="pdp-specs__list">
           <div className="pdp-specs__row">
             <dt>GST {Number(breakup.gstRatePercent)}%</dt>
             <dd>{inrExact(rows.gst)}</dd>

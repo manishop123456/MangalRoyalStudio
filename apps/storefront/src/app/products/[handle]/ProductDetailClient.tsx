@@ -36,7 +36,10 @@ import { productThumbnailSources } from '../../../lib/product-image-sources';
 import { ringSizeLabel, stockState } from '../../../lib/stock';
 import ProductCustomizer from '../../../components/ProductCustomizer';
 import { PricingSpecSection } from './PricingSpecSection';
-import { productAssurance } from '../../../lib/product-assurance';
+import { CertBadge } from '../../../components/CertBadge';
+import { RingSizePicker } from '../../../components/RingSizePicker';
+import { isStandardRingSize, parseRingSize } from '../../../lib/stock';
+import { productAssurance, type CertLab } from '../../../lib/product-assurance';
 import { PriceBreakupSection } from './PriceBreakupSection';
 import { ProductGallery } from './ProductGallery';
 import {
@@ -239,14 +242,17 @@ export default function ProductDetailClient({
   const stock = product ? stockState(product) : null;
   // Add-to-bag / Buy-now only for buyers allowed to purchase (public checkout, or a signed-in tester while
   // checkout runs in test mode), and only on pieces with an approved price that are in stock.
-  const canBuyOnline = canPurchase && !isPriceOnRequest && stock === 'in_stock';
+  // A ring size outside the standard range is made to order: enquiry only, no online checkout.
+  const pickedSize = parseRingSize(selectedRingSize);
+  const sizeMadeToOrder = pickedSize !== null && !isStandardRingSize(pickedSize);
+  const canBuyOnline = canPurchase && !isPriceOnRequest && stock === 'in_stock' && !sizeMadeToOrder;
   // Demo: a signed-out visitor still sees Buy now (checkout asks them to sign in first).
-  const guestBuy = DEMO_OPEN_CHECKOUT && !customer && !canPurchase && !isPriceOnRequest && stock === 'in_stock';
+  const guestBuy = DEMO_OPEN_CHECKOUT && !customer && !canPurchase && !isPriceOnRequest && stock === 'in_stock' && !sizeMadeToOrder;
   // Claims only from real data: unverified pieces (price on request without workbook data, held pieces) get a
   // neutral eyebrow and no BIS / IGI; verified plain gold shows its hallmarked karat; IGI only with diamonds > 0.
   const assurance = product
     ? productAssurance({ ...product, pricingSpec }, selectedPurity)
-    : { verified: false, eyebrow: '', showBis: false, showIgi: false };
+    : { verified: false, eyebrow: '', showBis: false, certLabs: [] as CertLab[] };
   const effectivePrice =
     !product || !breakup || isPriceOnRequest
       ? 0
@@ -419,7 +425,9 @@ export default function ProductDetailClient({
                     <Link href="/pages/return-policy#exchange-buyback">Buyback {settings.buybackPercent}%</Link>
                   </li>
                   {assurance.showBis && <li>BIS Hallmarked</li>}
-                  {assurance.showIgi && <li>IGI Certified</li>}
+                  {assurance.certLabs.map((lab) => (
+                    <li key={lab}>{lab} Certified</li>
+                  ))}
                 </ul>
               </>
             )}
@@ -535,13 +543,8 @@ export default function ProductDetailClient({
                 </>
               )}
 
-              {ringSize && (
-                <div className="pdp-size" data-testid="ring-size">
-                  <p className="pdp__label pdp-size__value">{ringSize}</p>
-                  <a href={sizeEnquiryLink} target="_blank" rel="noopener noreferrer" className="pdp-size__ask">
-                    Need a different size? Ask us
-                  </a>
-                </div>
+              {isRing && (
+                <RingSizePicker pieceSize={pieceRingSize} selected={selectedRingSize} onSelect={setSelectedRingSize} enquiryHref={sizeEnquiryLink} />
               )}
 
               <div className="pdp__ctas" ref={ctaRef}>
@@ -691,16 +694,16 @@ export default function ProductDetailClient({
               spec={pricingSpec}
               sku={product.sku}
               goldWeightG={isPriceOnRequest ? null : breakup.computedNetMetalWeightGrams}
+              labs={assurance.certLabs}
             />
           )}
 
           <ul className="pdp-trust" aria-label="Our assurances">
-            {assurance.showIgi && (
-              <li>
-                <DiamondLineIcon size={28} className="pdp-trust__icon" />
-                <span>IGI Certified</span>
+            {assurance.certLabs.map((lab) => (
+              <li key={lab}>
+                <CertBadge lab={lab} />
               </li>
-            )}
+            ))}
             {assurance.showBis && (
               <li>
                 <HallmarkLineIcon size={28} className="pdp-trust__icon" />

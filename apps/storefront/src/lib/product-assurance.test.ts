@@ -48,16 +48,25 @@ describe('productAssurance', () => {
       verified: false,
       eyebrow: NEUTRAL_EYEBROW,
       showBis: false,
-      showIgi: false,
+      certLabs: [],
     });
   });
   it('verified plain gold shows its karat and BIS only', () => {
     const a = productAssurance({ ...base, specificationVerified: true, priceOnRequest: false, priceBreakup: plainBreakup }, '22K');
-    expect(a).toEqual({ verified: true, eyebrow: 'BIS-hallmarked 22K gold', showBis: true, showIgi: false });
+    expect(a).toEqual({ verified: true, eyebrow: 'BIS-hallmarked 22K gold', showBis: true, certLabs: [] });
   });
-  it('verified diamond piece shows IGI and BIS', () => {
+  it('verified diamond piece with NO lab on record names no lab (never defaults to IGI)', () => {
     const a = productAssurance({ ...base, specificationVerified: true, priceOnRequest: false, priceBreakup: diamondBreakup });
-    expect(a).toEqual({ verified: true, eyebrow: 'IGI-certified lab-grown diamond', showBis: true, showIgi: true });
+    expect(a).toEqual({ verified: true, eyebrow: 'Lab-grown diamond', showBis: true, certLabs: [] });
+  });
+  it('shows the lab the record states: IGI, SGL or IDT, and several only when the record lists several', () => {
+    const piece = (...labs: (string | undefined)[]) => ({ ...base, diamondComponents: labs.map((certification) => ({ certification })) as never, specificationVerified: true, priceOnRequest: false, priceBreakup: diamondBreakup });
+    expect(productAssurance(piece('SGL')).certLabs).toEqual(['SGL']);
+    expect(productAssurance(piece('IDT', 'IDT')).certLabs).toEqual(['IDT']);
+    expect(productAssurance(piece('IGI', 'SGL')).certLabs).toEqual(['IGI', 'SGL']);
+    expect(productAssurance(piece('SGL')).eyebrow).toBe('SGL-certified lab-grown diamond');
+    expect(productAssurance(piece('GIA')).certLabs).toEqual([]);
+    expect(productAssurance(piece(undefined)).eyebrow).toBe('Lab-grown diamond');
   });
   it('labels metal by karat', () => {
     expect(metalLabel('18K')).toBe('18K gold');
@@ -79,6 +88,6 @@ describe('productFallbackDescription', () => {
     ).toBe('Piece — BIS-hallmarked 18K gold jewellery by Mangal Royal Studio.');
     expect(
       productFallbackDescription({ ...base, specificationVerified: true, priceOnRequest: false, priceBreakup: diamondBreakup })
-    ).toContain('IGI-certified');
+    ).toContain('Lab-grown diamond jewellery');
   });
 });

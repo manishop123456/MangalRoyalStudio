@@ -13,6 +13,7 @@ import {
   groundReply,
   parseBudgetInr,
   policyFactLines,
+  quickEstimateReply,
   selectCandidates,
   type PolicyFacts,
 } from './stylist-core.js';
@@ -307,5 +308,62 @@ describe('stylist + CSRF', () => {
     expect(run('/api/v1/stylist/chat', 'https://mangalroyalstudio.com').nexted).toBe(true);
     expect(run('/api/v1/stylist/chat').nexted).toBe(true);
     expect(run('/api/v1/stylist/chat', 'https://evil.example').status).toBe(403);
+  });
+});
+
+describe('quick estimate', () => {
+  const breakup = {
+    computedNetMetalWeightGrams: '2.000',
+    metalRatePerGramInr: '9500.00',
+    metalPurity: '14K',
+    totalDiamondCarats: '0.500',
+    diamondComponents: [{ appliedRatePerCaratInr: '25000.00' }],
+  };
+  const entries = buildCatalogue([P('SKUEST00001', { priceBreakup: breakup }), P('SKUNOEST001'), P('SKUPOR00002', { priceOnRequest: true, priceBreakup: breakup })]);
+
+  it('is net gold weight x gold rate + diamond weight x diamond rate, nothing else, and labelled approximate', () => {
+    const q = quickEstimateReply(entries.filter((e) => e.sku === 'SKUEST00001'));
+    // 2 g x 9,500 = 19,000 ; 0.5 ct x 25,000 = 12,500 ; total 31,500 (no making, no GST)
+    expect(q.text).toContain('approximate, excludes making charges');
+    expect(q.text).toContain('about ₹31,500');
+    expect(q.text).toContain('₹19,000');
+    expect(q.text).toContain('₹12,500');
+    expect(q.text).toContain('not the checkout price');
+    expect(q.skus).toEqual(['SKUEST00001']);
+  });
+  it('estimates only priced, verified pieces with weights on record', () => {
+    expect(entries.find((e) => e.sku === 'SKUNOEST001')!.estimate).toBeUndefined();
+    expect(entries.find((e) => e.sku === 'SKUPOR00002')!.estimate).toBeUndefined();
+    const none = quickEstimateReply(entries.filter((e) => e.sku !== 'SKUEST00001'));
+    expect(none.skus).toEqual([]);
+    expect(none.text).toMatch(/which piece/);
+  });
+});
+
+describe('quick estimate route', () => {
+  it('answers without calling the model and labels it approximate', async () => {
+    let called = 0;
+    const app = express();
+    app.use(express.json());
+    process.env.STYLIST_ENABLED = 'true';
+    registerStylistRoutes(app, {
+      transport: (async () => {
+        called++;
+        throw new Error('no model call expected');
+      }) as GeminiTransport,
+      loadPublicProducts: async () => [
+        P('SKUEST00001', {
+          priceBreakup: { computedNetMetalWeightGrams: '2.000', metalRatePerGramInr: '9500.00', metalPurity: '14K', totalDiamondCarats: '0.500', diamondComponents: [{ appliedRatePerCaratInr: '25000.00' }] },
+        }),
+      ],
+      getPolicyFacts: async () => FACTS,
+      logAudit: async () => undefined,
+    } as never);
+    const res = await invokeApp(app, { method: 'POST', url: '/api/stylist/chat', body: { messages: [{ role: 'user', text: 'Quick estimate' }], focus: { handles: ['skuest00001'] } } });
+    expect(res.status).toBe(200);
+    expect(called).toBe(0);
+    expect(res.body.reply).toContain('about ₹31,500');
+    expect(res.body.reply).toContain('excludes making charges');
+    expect(res.body.products[0].sku).toBe('SKUEST00001');
   });
 });

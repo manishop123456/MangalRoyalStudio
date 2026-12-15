@@ -29,6 +29,7 @@ import {
 } from './gemini-client.js';
 import {
   FALLBACK_REPLY,
+  QUICK_ESTIMATE_RE,
   RESTING_REPLY,
   SYSTEM_PROMPT,
   UngroundedReply,
@@ -36,6 +37,7 @@ import {
   buildPromptContext,
   buyable,
   groundReply,
+  quickEstimateReply,
   selectCandidates,
   type CatalogueEntry,
   type PolicyFacts,
@@ -52,6 +54,8 @@ const ChatBody = z
       .array(z.object({ role: z.enum(['user', 'assistant']), text: z.string().trim().min(1).max(600) }).strict())
       .min(1)
       .max(12),
+    /** Pieces the customer is looking at (current product page or the cards just shown): used by 'Quick estimate'. */
+    focus: z.object({ handles: z.array(z.string().trim().max(160)).max(3) }).strict().optional(),
   })
   .strict();
 
@@ -250,6 +254,15 @@ export function registerStylistRoutes(app: Express, deps: StylistDeps): { quotaF
       }
       try {
         const { entries, facts } = await world();
+        const lastText = msgs[msgs.length - 1]!.text;
+        if (QUICK_ESTIMATE_RE.test(lastText)) {
+          // Deterministic, no model call: net weight x gold rate + diamond ct x diamond rate, labelled approximate.
+          const wanted = new Set((parsed.data.focus?.handles ?? []).map((h) => h.toLowerCase()));
+          const picked = entries.filter((e) => wanted.has(e.handle.toLowerCase()));
+          const q = quickEstimateReply(picked);
+          res.json({ reply: q.text, products: cards(q.skus, entries), quickEstimate: q.skus.length > 0 });
+          return;
+        }
         const userText = msgs.filter((m) => m.role === 'user').slice(-3).map((m) => m.text).join(' ');
         const candidates = selectCandidates(entries, userText);
         const ctx = buildPromptContext(facts, candidates);
