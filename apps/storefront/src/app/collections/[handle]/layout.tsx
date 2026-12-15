@@ -11,7 +11,7 @@ export async function generateMetadata({ params }: { params: Promise<{ handle: s
   const tileProduct = tileSku ? await fetchPublicProduct(tileSku) : null;
   return buildPageMetadata({
     title: name,
-    description: `${name} — IGI-certified lab-grown diamond jewellery crafted in BIS-hallmarked gold by Mangal Royal Studio, Mumbai.`,
+    description: `${name} — IGI, SGL & IDT certified lab-grown diamond jewellery crafted in BIS-hallmarked gold by Mangal Royal Studio, Mumbai.`,
     path: `/collections/${handle}`,
     imagePath: tileProduct?.imageUrl || undefined,
     imageAlt: name,

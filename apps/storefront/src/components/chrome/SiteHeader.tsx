@@ -47,8 +47,8 @@ export function AnnouncementBar() {
   return (
     <div className="mrs-announce" role="region" aria-label="Announcement">
       <p className="mrs-announce__text">
-        <span className="mrs-announce__long">IGI-certified lab-grown diamonds, set in BIS-hallmarked gold</span>
-        <span className="mrs-announce__short">IGI-certified diamonds · BIS-hallmarked gold</span>
+        <span className="mrs-announce__long">IGI, SGL &amp; IDT certified lab-grown diamonds, set in BIS-hallmarked gold</span>
+        <span className="mrs-announce__short">IGI, SGL &amp; IDT certified diamonds · BIS-hallmarked gold</span>
       </p>
       <button
         type="button"
