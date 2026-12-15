@@ -76,10 +76,10 @@ describe('apply-pricing-specs', () => {
 
   it('requires the price list rate card to equal the client rates in the script', () => {
     const ok = {
-      '14K gold rate (₹ per gram)': 8500,
-      '18K gold rate (₹ per gram)': 10700,
-      'Making charge (₹ per gram of gold)': 5500,
-      'Diamond rate (₹ per carat)': 28000,
+      '14K gold rate (₹ per gram)': 9500,
+      '18K gold rate (₹ per gram)': 11700,
+      'Making charge (₹ per gram of gold)': 2800,
+      'Diamond rate (₹ per carat)': 25000,
       GST: 0.03,
     };
     expect(checkRateCardSheet(ok)).toEqual([]);

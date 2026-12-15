@@ -30,12 +30,12 @@ import {
 import { mapProductToSpec, productInclude } from '../db/repositories/catalog-repository.js';
 import { PostgresPricingRepository } from '../db/repositories/pricing-repository.js';
 
-/** Client rate card, 10 Dec 2026. */
+/** Client rate card, updated 15 Dec 2026 (was 14K 8,500 / 18K 10,700 / making 5,500 / diamond 28,000 on 10 Dec). */
 export const CLIENT_RATE_CARD = {
-  gold14kPerGramInr: '8500.00',
-  gold18kPerGramInr: '10700.00',
-  makingChargePerGramInr: '5500.00',
-  diamondPerCaratInr: '28000.00',
+  gold14kPerGramInr: '9500.00',
+  gold18kPerGramInr: '11700.00',
+  makingChargePerGramInr: '2800.00',
+  diamondPerCaratInr: '25000.00',
   gstPercent: '3.00',
 } as const;
 
@@ -311,7 +311,7 @@ async function main() {
             diamondExact1CaratPerCaratInr: CLIENT_RATE_CARD.diamondPerCaratInr,
             diamondOver1CaratPerCaratInr: CLIENT_RATE_CARD.diamondPerCaratInr,
             notes:
-              'Client rate card 10 Dec 2026: 14K ₹8,500/g, 18K ₹10,700/g, making ₹5,500/g of gold weight, diamond ₹28,000/ct (all sizes), GST 3%',
+              'Client rate card 15 Dec 2026: 14K ₹9,500/g, 18K ₹11,700/g, making ₹2,800/g of gold weight, diamond ₹25,000/ct (all sizes), GST 3%',
             beforeRateCard: before,
             actorEmail: ACTOR,
             actorRole: 'SYSTEM',
