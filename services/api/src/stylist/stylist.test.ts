@@ -294,7 +294,7 @@ describe('stylist routes', () => {
 });
 
 describe('stylist + CSRF', () => {
-  it('a signed-in visitor (session cookie, no CSRF header) can still chat; a foreign Origin cannot', async () => {
+  it('a signed-in visitor (session cookie, no CSRF header) can still chat from any origin; other POSTs still need the token', async () => {
     const { createCsrfProtection } = await import('../middleware/session.js');
     const mw = createCsrfProtection(() => 'secret-secret-secret-secret-secret-1', () => ['https://mangalroyalstudio.com']);
     const run = (path: string, origin?: string) => {
@@ -307,7 +307,8 @@ describe('stylist + CSRF', () => {
     };
     expect(run('/api/v1/stylist/chat', 'https://mangalroyalstudio.com').nexted).toBe(true);
     expect(run('/api/v1/stylist/chat').nexted).toBe(true);
-    expect(run('/api/v1/stylist/chat', 'https://evil.example').status).toBe(403);
+    expect(run('/api/v1/stylist/chat', 'https://www.mangalroyalstudio.com').nexted).toBe(true);
+    expect(run('/api/orders', 'https://mangalroyalstudio.com').status).toBe(403); // cookie + no CSRF header: still refused
   });
 });
 

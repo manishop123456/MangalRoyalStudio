@@ -29,13 +29,14 @@ const CSRF_TOKEN_EXEMPT_PATHS = new Set([
   '/api/auth/register',
   '/api/auth/verify-email',
   '/api/auth/verification/resend',
-  // AI Stylist: anonymous and never reads the session, so a signed-in cookie must not demand a CSRF token
-  // (the foreign-Origin check still applies).
-  '/api/stylist/chat',
-  '/api/v1/stylist/chat',
-  '/api/stylist/outfit',
-  '/api/v1/stylist/outfit',
 ]);
+
+/**
+ * AI Stylist: anonymous endpoints that never read the session cookie, so there is no ambient credential to abuse:
+ * a signed-in visitor's cookie must not demand a CSRF token, and the Origin check is pointless (it would only
+ * reject legitimate hosts such as a preview or www origin).
+ */
+const CSRF_CREDENTIAL_FREE_PATHS = new Set(['/api/stylist/chat', '/api/v1/stylist/chat', '/api/stylist/outfit', '/api/v1/stylist/outfit']);
 
 const DEFAULT_DEV_ORIGINS = [
   'http://localhost:3000',
@@ -193,6 +194,7 @@ export function createCsrfProtection(getSecret: () => string, getOrigins: () => 
       (value): value is string => Boolean(value)
     );
     const path = (req.originalUrl || req.url || '').split('?')[0] || '';
+    if (CSRF_CREDENTIAL_FREE_PATHS.has(path)) return next();
     const tokenExempt = CSRF_TOKEN_EXEMPT_PATHS.has(path);
     const origin = requestOrigin(req);
 
