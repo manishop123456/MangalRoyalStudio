@@ -102,6 +102,8 @@ import { MemoryAccountStore, PostgresAccountStore, type AccountStore } from './a
 import { registerAccountRoutes } from './accounts/account-routes.js';
 import { registerGoogleRoutes } from './accounts/google-routes.js';
 import { registerStylistRoutes } from './stylist/stylist-routes.js';
+import { registerSequelRoutes } from './shipping/sequel-routes.js';
+import { createShippingRuntime, type ShippingRuntime } from './shipping/shipping-runtime.js';
 import { invoiceSettingsGaps, printedGstin } from './accounts/invoice-settings.js';
 import {
   formatImportErrorsCsv,
@@ -385,8 +387,10 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
   let dbStore: DataStore;
 
   let accountStore: AccountStore;
+  let shippingPrisma: PrismaClient | null = null;
 
   if (isPostgresOptions(storeOrOptions)) {
+    shippingPrisma = storeOrOptions.prisma;
     backend = new PostgresRuntimeBackend(storeOrOptions.prisma);
     dbStore = defaultDataStore;
     accountStore = new PostgresAccountStore(storeOrOptions.prisma);
@@ -396,6 +400,7 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
     accountStore = new MemoryAccountStore(dbStore);
   } else if (resolveDataBackendMode() === 'postgres') {
     const prisma = getPrismaClient();
+    shippingPrisma = prisma;
     backend = new PostgresRuntimeBackend(prisma);
     dbStore = defaultDataStore;
     accountStore = new PostgresAccountStore(prisma);
@@ -905,7 +910,7 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
         orderNumber: resolvedOrderNumber,
         fulfillmentStatus: resolvedFulfillmentStatus,
         awbCode: sanitizedShipment?.awbCode || null,
-        courierName: sanitizedShipment?.courierName || 'BlueDart Insured Jewellery Air',
+        courierName: sanitizedShipment?.courierName || 'Sequel 24/7 Secure',
         status: sanitizedShipment?.status || resolvedFulfillmentStatus,
         latestMilestone: `Order status: ${resolvedFulfillmentStatus.replace('_', ' ')}`,
         isInsured: sanitizedShipment?.isInsured ?? true,
@@ -2558,7 +2563,7 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
   );
 
   // ---------------------------------------------------------------------------
-  // 12. SHIPPING (SHIPROCKET) & PAYMENTS (RAZORPAY) (MODULES 14 & 15)
+  // 12. SHIPPING RECORDS (LEGACY) & PAYMENTS (RAZORPAY) (MODULES 14 & 15)
   // ---------------------------------------------------------------------------
   app.get(
     '/api/admin/shipping/shipments',
@@ -2566,18 +2571,6 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
     requirePermission('SHIPMENTS_MANAGE'),
     asyncHandler(async (_req: Request, res: Response) => {
       res.json({ shipments: await backend.listShipments() });
-    })
-  );
-
-  app.post(
-    '/api/admin/orders/:orderId/shipments',
-    requireAuth,
-    requirePermission('SHIPMENTS_MANAGE'),
-    asyncHandler(async (_req: Request, res: Response) => {
-      res.status(503).json({
-        error: 'SHIPMENT_PROVIDER_NOT_CONFIGURED',
-        message: 'Shipment booking is disabled until an approved Shiprocket integration is configured.',
-      });
     })
   );
 
@@ -3859,6 +3852,11 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
   registerAccountRoutes(app, { backend, store: accountStore });
   registerGoogleRoutes(app, { backend, store: accountStore });
 
+  // Courier (Sequel 24/7 Secure): pincode check, booking, tracking, returns. Dark until SEQUEL_*_TOKEN is configured.
+  const shipping: ShippingRuntime = createShippingRuntime({ backend, accountStore, prisma: shippingPrisma });
+  app.locals.shipping = shipping;
+  registerSequelRoutes(app, shipping);
+
   // AI Stylist (dark unless STYLIST_ENABLED=true and GEMINI_API_KEY is set). Reads the same public catalogue the
   // storefront shows; see stylist/stylist-core.ts for what the assistant may and may not say.
   registerStylistRoutes(app, {
@@ -4294,6 +4292,18 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
       if (input.paymentMethod !== 'RAZORPAY') {
         res.status(422).json({ error: 'PAYMENT_METHOD_UNAVAILABLE', message: 'Only online payment (Razorpay) is available.' });
         return;
+      }
+      // Courier serviceability: block PIN codes the courier does not serve. A courier outage never blocks a sale.
+      {
+        const pin = await shipping.service.checkPincode(input.shippingAddress.pincode);
+        if (pin.state === 'INVALID') {
+          res.status(422).json({ error: 'PINCODE_INVALID', message: pin.message });
+          return;
+        }
+        if (pin.state === 'NOT_SERVICEABLE') {
+          res.status(422).json({ error: 'PINCODE_NOT_SERVICEABLE', message: pin.message });
+          return;
+        }
       }
       // Free pieces held by abandoned checkouts (30 min, unpaid at Razorpay) before checking stock.
       const productsBySkuOrHandle = new Map((await backend.listProducts()).flatMap((p) => [[p.sku.toLowerCase(), p.sku.toLowerCase()], [p.handle.toLowerCase(), p.sku.toLowerCase()]] as const));
@@ -5329,40 +5339,6 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
     });
   }));
 
-  // Shiprocket Pincode Serviceability Check
-  app.get('/api/shipping/serviceability', (req: Request, res: Response) => {
-    const pincode = String(req.query.pincode || '400050').trim();
-    const isValidPin = /^\d{6}$/.test(pincode);
-    if (!isValidPin) {
-      res.status(400).json({
-        error: 'INVALID_PINCODE',
-        message: 'Please enter a valid 6-digit Indian PIN code.',
-      });
-      return;
-    }
-
-    res.json({
-      pincode,
-      serviceable: true,
-      insuredDeliveryAvailable: true,
-      estimatedDeliveryDays: pincode.startsWith('400') ? 2 : 4,
-      couriers: [
-        {
-          courierName: 'BlueDart Insured Jewellery Air',
-          rateInr: '0.00',
-          isInsured: true,
-          etdDays: pincode.startsWith('400') ? 2 : 4,
-        },
-        {
-          courierName: 'Sequel Logistics Fine Jewellery Vault',
-          rateInr: '0.00',
-          isInsured: true,
-          etdDays: 3,
-        },
-      ],
-    });
-  });
-
   // CSV Export for Admin Reports
   app.get(
     '/api/admin/reports/export.csv',
@@ -5447,7 +5423,7 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
         title: 'Mangal Royal Studio — Complete E-Commerce & Jewellery Pricing API',
         version: '1.0.0',
         description:
-          'REST API for Mangal Royal Studio Storefront, Custom Admin Dashboard, Decimal.js Jewellery Pricing Engine, 11-Sheet Excel Importer, Razorpay Payments, and Shiprocket Logistics.',
+          'REST API for Mangal Royal Studio Storefront, Custom Admin Dashboard, Decimal.js Jewellery Pricing Engine, 11-Sheet Excel Importer, Razorpay Payments, and Sequel 24/7 Secure Logistics.',
       },
       servers: [{ url: '/api/v1', description: 'Version 1 API Gateway' }],
       paths: {

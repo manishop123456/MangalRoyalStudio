@@ -41,6 +41,7 @@ import { RingSizePicker } from '../../../components/RingSizePicker';
 import { isStandardRingSize, parseRingSize } from '../../../lib/stock';
 import { productAssurance, type CertLab } from '../../../lib/product-assurance';
 import { PriceBreakupSection } from './PriceBreakupSection';
+import { DeliveryCheck } from '../../../components/shipping/DeliveryCheck';
 import { ProductGallery } from './ProductGallery';
 import {
   CheckIcon,
@@ -103,10 +104,6 @@ export default function ProductDetailClient({
     setSelectedRingSize(pieceRingSize);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [matchedSku]);
-  const [pincode, setPincode] = useState<string>('');
-  // No courier serviceability API is wired up, so the checker validates format only and never names a courier
-  // or promises a timeline.
-  const [pincodeMessage, setPincodeMessage] = useState<string>('Secure, tracked delivery across India.');
   const [skuCopied, setSkuCopied] = useState(false);
   const [mediaMode, setMediaMode] = useState<'GALLERY' | '3D'>('GALLERY');
   const [customConfig, setCustomConfig] = useState<{
@@ -604,44 +601,8 @@ export default function ProductDetailClient({
             </a>
           </div>
 
-          {/* Delivery: format check only — no courier API, so no courier name or delivery promise. */}
-          <form
-            className="pdp-delivery"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const trimmedPin = pincode.trim();
-              if (/^[1-8]\d{5}$/.test(trimmedPin)) {
-                setPincodeMessage(
-                  `We deliver across India. Our team will confirm the delivery timeline for PIN ${trimmedPin} when you enquire.`
-                );
-              } else {
-                setPincodeMessage('Please enter a valid 6-digit Indian PIN code (starting with 1–8).');
-              }
-            }}
-          >
-            <label htmlFor="pdp-pincode" className="pdp__label">
-              Check delivery
-            </label>
-            <div className="pdp-delivery__row">
-              <input
-                id="pdp-pincode"
-                type="text"
-                inputMode="numeric"
-                autoComplete="postal-code"
-                maxLength={6}
-                value={pincode}
-                onChange={(e) => setPincode(e.target.value.replace(/\D/g, ''))}
-                placeholder="Enter 6-digit PIN code"
-                className="pdp-delivery__input"
-              />
-              <button type="submit" className="pdp-delivery__btn">
-                Check
-              </button>
-            </div>
-            <p className="pdp-delivery__msg" aria-live="polite">
-              {pincodeMessage}
-            </p>
-          </form>
+          {/* Delivery: live courier serviceability + estimated delivery date. */}
+          <DeliveryCheck />
 
           {/* Server-computed price breakup: only when the piece has an approved live price. */}
           {!isPriceOnRequest && (

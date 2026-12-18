@@ -90,7 +90,7 @@ const ADMIN_MODULES: ModuleNavItem[] = [
   { id: 'purchase-testers', number: 23, label: 'Purchase Testers', group: 'Governance & System', permission: 'SETTINGS_MANAGE', badge: 'Test' },
   { id: 'invoice-settings', number: 25, label: 'Invoice & GST Details', group: 'Governance & System', permission: 'ORDERS_VIEW', badge: 'GST' },
   { id: 'product-page-settings', number: 26, label: 'Product Page Settings', group: 'Overview & Catalog', permission: 'PRODUCTS_VIEW', badge: 'PDP' },
-  { id: 'shipping', number: 14, label: 'Shipping (Shiprocket)', group: 'Commerce & Logistics', permission: 'SHIPMENTS_MANAGE', badge: 'AWB' },
+  { id: 'shipping', number: 14, label: 'Shipping (legacy records)', group: 'Commerce & Logistics', permission: 'SHIPMENTS_MANAGE', badge: 'AWB' },
   { id: 'payments', number: 15, label: 'Payment (Razorpay)', group: 'Commerce & Logistics', permission: 'PAYMENTS_VIEW' },
   { id: 'refunds', number: 27, label: 'Refunds', group: 'Commerce & Logistics', permission: 'PAYMENTS_VIEW' },
   { id: 'discounts', number: 11, label: 'Discount Management', group: 'Commerce & Logistics', permission: 'DISCOUNTS_MANAGE' },
@@ -1467,9 +1467,9 @@ export default function MangalRoyalAdminPage() {
                     <button
                       type="button"
                       className="mrs-btn mrs-btn-secondary"
-                      onClick={() => setActiveModule('shipping')}
+                      onClick={() => setActiveModule('orders')}
                     >
-                      ✈ Shiprocket AWB Dispatch
+                      ✈ Book courier shipments (Orders)
                     </button>
                   </div>
 
@@ -3056,14 +3056,14 @@ export default function MangalRoyalAdminPage() {
             <InvoiceSettingsModule apiBase={API_BASE} adminFetch={adminFetch} permissions={authUser.permissions} notify={showToast} />
           )}
 
-          {/* MODULE 14: SHIPPING MANAGEMENT (SHIPROCKET) */}
+          {/* MODULE 14: SHIPPING MANAGEMENT (LEGACY RECORDS) */}
           {visibleModule === 'shipping' && (
             <div className="mrs-card">
               <div className="mrs-card-header">
                 <div>
                   <h2 className="mrs-card-title">Shipment Records</h2>
                   <p role="status" style={{ color: 'var(--mrs-warning)', marginTop: 6 }}>
-                    New provider bookings are disabled until Shiprocket integration is approved and configured.
+                    Legacy records only. Book courier shipments from Orders (Sequel 24/7 Secure).
                   </p>
                 </div>
               </div>
@@ -3072,7 +3072,7 @@ export default function MangalRoyalAdminPage() {
                   <thead>
                     <tr>
                       <th>Order #</th>
-                      <th>Shiprocket Order ID</th>
+                      <th>Legacy Order ID</th>
                       <th>AWB Code</th>
                       <th>Courier Partner</th>
                       <th>Declared Value</th>

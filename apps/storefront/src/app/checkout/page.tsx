@@ -9,6 +9,8 @@ import { useStorefront } from '../../components/StorefrontShell';
 import { friendlyApiError, hasCustomerSessionHint } from '../../lib/customer-messages';
 import { CHECKOUT_ENABLED } from '../../lib/commerce-mode';
 import { GoogleSignInButton } from '../../components/GoogleSignInButton';
+import { DeliveryMessage } from '../../components/shipping/DeliveryCheck';
+import { ADDRESS_LINE_MAX, FREE_SHIPPING_TEXT, fetchDeliveryCheck, type DeliveryCheckResult } from '../../lib/delivery-check';
 
 /** Same shape the API checks (Income Tax PAN): 5 letters, 4 digits, 1 letter. */
 const PAN_PATTERN = /^[A-Z]{5}[0-9]{4}[A-Z]$/;
@@ -49,9 +51,31 @@ export default function CheckoutPage() {
   const [email, setEmail] = useState(customer?.email || '');
   const [phone, setPhone] = useState(customer?.phone || '');
   const [line1, setLine1] = useState('');
+  const [line2, setLine2] = useState('');
+  const [delivery, setDelivery] = useState<DeliveryCheckResult | null>(null);
+  const [deliveryBusy, setDeliveryBusy] = useState(false);
   const [city, setCity] = useState(customer?.city || '');
   const [stateName, setStateName] = useState(customer?.state || '');
   const [pincode, setPincode] = useState('');
+  // Courier serviceability + delivery date, checked as soon as the PIN code is complete.
+  useEffect(() => {
+    const pin = pincode.trim();
+    if (!/^[1-9][0-9]{5}$/.test(pin)) {
+      setDelivery(null);
+      return;
+    }
+    let cancelled = false;
+    setDeliveryBusy(true);
+    fetchDeliveryCheck(pin).then((result) => {
+      if (!cancelled) {
+        setDelivery(result);
+        setDeliveryBusy(false);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [pincode]);
   // Razorpay is the only online payment method; studio payments are arranged by enquiry, not through checkout.
   const paymentMethod = 'RAZORPAY' as const;
   const [pan, setPan] = useState('');
@@ -220,6 +244,7 @@ export default function CheckoutPage() {
       email,
       phone,
       line1,
+      line2,
       city,
       stateName,
       pincode,
@@ -227,6 +252,10 @@ export default function CheckoutPage() {
     });
     if (!validation.ok) {
       setErrorMessage(validation.message);
+      return;
+    }
+    if (delivery?.state === 'NOT_SERVICEABLE') {
+      setErrorMessage('Not serviceable — contact us on WhatsApp');
       return;
     }
     const normalisedPan = pan.replace(/\s+/g, '').toUpperCase();
@@ -287,6 +316,7 @@ export default function CheckoutPage() {
           customerPhone: phone,
           shippingAddress: {
             line1,
+            ...(line2.trim() ? { line2: line2.trim() } : {}),
             city,
             state: stateName,
             pincode,
@@ -604,9 +634,22 @@ export default function CheckoutPage() {
             required
             value={line1}
             onChange={(e) => setLine1(e.target.value)}
-            placeholder="Street Address / Flat / Building"
+            maxLength={ADDRESS_LINE_MAX}
+            aria-describedby="line1-count"
+            placeholder="Address line 1 — street / flat / building"
             style={{ padding: '12px', border: '1px solid #D5CBC8' }}
           />
+          <input
+            type="text"
+            value={line2}
+            onChange={(e) => setLine2(e.target.value)}
+            maxLength={ADDRESS_LINE_MAX}
+            placeholder="Address line 2 — area / landmark (optional)"
+            style={{ padding: '12px', border: '1px solid #D5CBC8' }}
+          />
+          <span id="line1-count" style={{ fontSize: '11px', color: '#6B5B5B', marginTop: '-6px' }}>
+            Each address line can be up to {ADDRESS_LINE_MAX} characters ({line1.length}/{ADDRESS_LINE_MAX} used on line 1).
+          </span>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '12px' }}>
             <input
               type="text"
@@ -629,10 +672,15 @@ export default function CheckoutPage() {
               required
               maxLength={6}
               value={pincode}
-              onChange={(e) => setPincode(e.target.value)}
+              inputMode="numeric"
+              autoComplete="postal-code"
+              onChange={(e) => setPincode(e.target.value.replace(/\D/g, ''))}
               placeholder="PIN Code"
               style={{ padding: '12px', border: '1px solid #D5CBC8' }}
             />
+          </div>
+          <div data-testid="checkout-delivery" style={{ minHeight: '20px' }}>
+            {deliveryBusy ? <span style={{ fontSize: '13px', color: '#6B5B5B' }}>Checking delivery…</span> : <DeliveryMessage result={delivery} />}
           </div>
 
           <h2 style={{ fontFamily: 'var(--font-serif)', fontSize: '22px', margin: '16px 0 0' }}>
@@ -715,6 +763,10 @@ export default function CheckoutPage() {
             <span>Subtotal</span>
             <span>{formatInr(subtotal)}</span>
           </div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '6px', fontSize: '14px' }} data-testid="shipping-line">
+            <span>Shipping</span>
+            <span>{FREE_SHIPPING_TEXT}</span>
+          </div>
           {discountInr > 0 && (
             <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--mrs-burgundy)', fontSize: '14px', marginTop: '6px' }}>
               <span>Privilege Discount ({discountCode})</span>
@@ -738,7 +790,7 @@ export default function CheckoutPage() {
 
           <button
             type="submit"
-            disabled={isSubmitting || cart.length === 0}
+            disabled={isSubmitting || cart.length === 0 || delivery?.state === 'NOT_SERVICEABLE'}
             style={{
               width: '100%',
               marginTop: '22px',

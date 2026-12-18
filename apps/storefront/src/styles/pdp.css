@@ -1218,3 +1218,15 @@ body.has-sticky-bar {
   color: var(--mrs-burgundy);
   font-weight: 600;
 }
+
+.pdp-delivery__msg--ok {
+  color: #1f5a37;
+}
+.pdp-delivery__msg--bad {
+  color: #8a1c1c;
+}
+.pdp-delivery__msg a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

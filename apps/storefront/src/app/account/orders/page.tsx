@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { API_BASE_URL, formatInr, storefrontFetch } from '../../../lib/storefront-data';
 import { useStorefront } from '../../../components/StorefrontShell';
 import { CustomerFacingError, friendlyApiError, friendlyThrown } from '../../../lib/customer-messages';
+import { ReturnPanel, ShipmentTimeline } from '../../../components/shipping/OrderShipment';
 
 interface CustomerOrderItem {
   sku: string;
@@ -280,6 +281,8 @@ export default function AccountOrdersPage() {
                       {order.carrier ? ` (${order.carrier})` : ''}
                     </div>
                   ) : null}
+                  {order.financialStatus === 'PAID' ? <ShipmentTimeline orderId={order.id} /> : null}
+                  {order.fulfillmentStatus === 'DELIVERED' ? <ReturnPanel orderId={order.id} /> : null}
                   <div style={{ marginTop: '14px', display: 'grid', gap: '8px' }}>
                     {(order.lineItems || []).map((item, idx) => (
                       <div
@@ -318,18 +321,6 @@ export default function AccountOrdersPage() {
                     >
                       {busyOrderId === order.id ? 'Loading Invoice...' : 'View GST Invoice'}
                     </button>
-                    <Link
-                      href={`/order-tracking?orderNumber=${encodeURIComponent(order.orderNumber)}`}
-                      style={{
-                        padding: '8px 16px',
-                        background: '#F6F3F1',
-                        color: '#190303',
-                        fontSize: '12px',
-                        fontWeight: 500,
-                      }}
-                    >
-                      Track Shipment
-                    </Link>
                   </div>
                 </article>
               ))}

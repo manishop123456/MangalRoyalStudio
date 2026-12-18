@@ -322,6 +322,7 @@ export function validateCheckoutInput(input: {
   email: string;
   phone: string;
   line1: string;
+  line2?: string;
   city: string;
   stateName: string;
   pincode: string;
@@ -341,6 +342,13 @@ export function validateCheckoutInput(input: {
   }
   if (!input.line1.trim() || !input.city.trim() || !input.stateName.trim()) {
     return { ok: false, message: 'Complete street address, city, and state are required.' };
+  }
+  // The courier accepts at most 50 characters on each address line.
+  if (input.line1.trim().length > 50) {
+    return { ok: false, message: 'Address line 1 must be 50 characters or fewer. Please shorten it or move part of it to line 2.' };
+  }
+  if ((input.line2 ?? '').trim().length > 50) {
+    return { ok: false, message: 'Address line 2 must be 50 characters or fewer.' };
   }
   if (!/^[0-9]{6}$/.test(input.pincode.trim())) {
     return { ok: false, message: 'Please enter a valid 6-digit Indian PIN code.' };

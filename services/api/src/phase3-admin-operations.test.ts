@@ -526,7 +526,7 @@ describe('Phase 3 Admin Business Operations & Hardening Suite', () => {
       expect(inv).toHaveProperty('totalPriceInr');
     });
 
-    it('POST /api/admin/orders/:orderId/shipments fails closed with 503 SHIPMENT_PROVIDER_NOT_CONFIGURED', async () => {
+    it('POST /api/admin/orders/:orderId/shipments no longer exists (legacy simulated route removed)', async () => {
       const orders = await backend.listOrders();
       const target = orders[0]!;
 
@@ -537,8 +537,7 @@ describe('Phase 3 Admin Business Operations & Hardening Suite', () => {
         body: {},
       });
 
-      expect(res.status).toBe(503);
-      expect(res.body.error).toBe('SHIPMENT_PROVIDER_NOT_CONFIGURED');
+      expect(res.status).toBe(404);
     });
   });
 

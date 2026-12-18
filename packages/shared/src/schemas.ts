@@ -303,8 +303,9 @@ export const CheckoutCreateOrderSchema = z.object({
   customerName: z.string().min(2),
   customerPhone: z.string().min(8),
   shippingAddress: z.object({
-    line1: z.string().min(3),
-    line2: z.string().optional(),
+    // The courier accepts at most 50 characters per address line.
+    line1: z.string().min(3).max(50, 'Address line 1 must be 50 characters or fewer.'),
+    line2: z.string().max(50, 'Address line 2 must be 50 characters or fewer.').optional(),
     city: z.string().min(2),
     state: z.string().min(2),
     pincode: z.string().min(6),

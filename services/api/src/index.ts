@@ -43,11 +43,19 @@ const server = app.listen(PORT, HOST, () => {
   );
 });
 
+// Courier tracking: there are no webhooks, so poll every 45 minutes (only with Postgres and a configured Sequel token).
+let stopTrackingPoller: () => void = () => undefined;
+if (mode === 'postgres') {
+  const { startTrackingPoller } = await import('./shipping/shipping-runtime.js');
+  stopTrackingPoller = startTrackingPoller(app.locals.shipping);
+}
+
 let shuttingDown = false;
 async function gracefulShutdown(signal: string): Promise<void> {
   if (shuttingDown) return;
   shuttingDown = true;
   console.log(`[Mangal Royal Studio API] Received ${signal}, shutting down gracefully...`);
+  stopTrackingPoller();
   server.close(async () => {
     await disconnectPrisma();
     process.exit(0);

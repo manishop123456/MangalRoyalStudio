@@ -147,6 +147,15 @@ describe('Storefront Cart, Catalogue, Wishlist & Checkout Helpers', () => {
       }).ok
     ).toBe(true);
   });
+
+  it('enforces the courier limit of 50 characters on each address line', () => {
+    const base = { fullName: 'Aarav Mehta', email: 'aarav@example.com', phone: '9876543210', city: 'Mumbai', stateName: 'Maharashtra', pincode: '400026', itemCount: 1 };
+    expect(validateCheckoutInput({ ...base, line1: 'a'.repeat(50), line2: 'b'.repeat(50) }).ok).toBe(true);
+    const long1 = validateCheckoutInput({ ...base, line1: 'a'.repeat(51) });
+    expect(long1).toMatchObject({ ok: false });
+    expect(long1.ok === false && long1.message).toContain('50 characters');
+    expect(validateCheckoutInput({ ...base, line1: 'ok', line2: 'b'.repeat(51) }).ok).toBe(false);
+  });
 });
 
 describe('Storefront Live API Integration (dedicated isolated test API)', () => {

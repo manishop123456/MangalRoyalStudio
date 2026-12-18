@@ -4,7 +4,7 @@ import './globals.css';
 export const metadata: Metadata = {
   title: 'Mangal Royal Studio — Jewellery Operations & Pricing Admin',
   description:
-    'Custom Administrative Dashboard for Mangal Royal Studio: Jewellery Pricing Engine, Gold & Diamond Rate Matrices, 11-Sheet Excel Bulk Importer, Shopify Admin Sync, Shiprocket & Razorpay Operations.',
+    'Custom Administrative Dashboard for Mangal Royal Studio: Jewellery Pricing Engine, Gold & Diamond Rate Matrices, 11-Sheet Excel Bulk Importer, Shopify Admin Sync, Sequel Shipping & Razorpay Operations.',
 };
 
 export default function RootLayout({

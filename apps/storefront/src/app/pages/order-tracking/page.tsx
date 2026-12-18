@@ -44,7 +44,7 @@ export default function OrderTrackingPage() {
         if (data.tracking || data.shipment) {
           setTrackingResult({
             orderNumber: data.tracking?.orderNumber || data.shipment?.orderNumber || orderNumber,
-            courierName: data.shipment?.courierName || data.tracking?.courierName || 'BlueDart Insured Jewellery Air',
+            courierName: data.shipment?.courierName || data.tracking?.courierName || 'Sequel 24/7 Secure',
             awbCode: data.shipment?.awbCode || data.tracking?.awbCode || awb,
             status: data.shipment?.status || data.tracking?.status || 'IN_TRANSIT',
             latestMilestone:

@@ -52,8 +52,8 @@ const hashToken = (token: string) => crypto.createHash('sha256').update(token).d
 const AddressSchema = z.object({
   fullName: z.string().trim().min(2).max(120),
   phone: IndianMobileSchema,
-  line1: z.string().trim().min(3).max(200),
-  line2: z.string().trim().max(200).optional().transform((v) => v || undefined),
+  line1: z.string().trim().min(3).max(50, "Address line 1 must be 50 characters or fewer."),
+  line2: z.string().trim().max(50, "Address line 2 must be 50 characters or fewer.").optional().transform((v) => v || undefined),
   city: z.string().trim().min(2).max(80),
   state: z.string().trim().min(2).max(80),
   pincode: z.string().trim().regex(/^[1-9][0-9]{5}$/, 'Enter a 6-digit PIN code.'),

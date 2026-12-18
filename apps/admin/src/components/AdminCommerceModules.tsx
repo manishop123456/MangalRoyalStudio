@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
+import { ShippingPanel } from './AdminShippingPanel';
 
 /**
  * Admin screens for customer accounts and orders: order list/detail with the forward-only status flow,
@@ -427,6 +428,8 @@ function OrderDetail({
           ))}
         </div>
       </div>
+
+      <ShippingPanel orderId={order.id} apiBase={apiBase} adminFetch={adminFetch} permissions={permissions} notify={notify} onChanged={() => { void load(); onChanged(); }} />
 
       <h4 style={{ margin: '18px 0 8px' }}>Items and price snapshot at purchase</h4>
       <div className="mrs-table-wrap">

@@ -1103,7 +1103,7 @@ describe('Mangal Royal Studio API (@mrs/api)', () => {
       expect(forgedClaimRes.status).toBe(401);
     });
 
-    it('disables shipment booking until an approved provider integration is configured', async () => {
+    it('has no legacy simulated shipment-creation route (booking goes through /shipping/book)', async () => {
       const ownerToken = await loginAs('owner@mangalroyalstudio.com', testSeedAdminPassword('OWNER'));
       const existingShipmentCount = dbStore.getState().shipments.length;
       const response = await invokeApp(app, {
@@ -1113,8 +1113,7 @@ describe('Mangal Royal Studio API (@mrs/api)', () => {
         body: { courierName: 'Test Courier', isInsured: true },
       });
 
-      expect(response.status).toBe(503);
-      expect(response.body.error).toBe('SHIPMENT_PROVIDER_NOT_CONFIGURED');
+      expect(response.status).toBe(404);
       expect(dbStore.getState().shipments).toHaveLength(existingShipmentCount);
     });
 

@@ -667,6 +667,8 @@ model OrderMetadata {
   payments             PaymentRecord[]
   refunds              RefundRecord[]
   shipments            Shipment[]
+  sequelShipments      SequelShipment[]
+  returnRequests       ReturnRequest[]
   statusEvents         OrderStatusEvent[]
   placedAt             DateTime        @default(now())
   createdAt            DateTime        @default(now())
@@ -1062,4 +1064,89 @@ model InvoiceSequence {
   fiscalYear String   @id
   lastNumber Int      @default(0)
   updatedAt  DateTime @updatedAt
+}
+
+
+// ============================================================================
+// 9. SEQUEL 24/7 SECURE LOGISTICS (shipments, returns, raw API audit)
+// ============================================================================
+
+/// One Sequel docket. direction OUTBOUND = store (MRJV) -> customer; RETURN = customer -> store (Secure Reverse Booking).
+/// status holds Sequel's own code (SCREATED ... SDELVD, SCANCELLED); the customer-facing label is derived in code.
+model SequelShipment {
+  id                 String         @id @default(uuid())
+  orderMetadataId    String
+  orderMetadata      OrderMetadata  @relation(fields: [orderMetadataId], references: [id], onDelete: Cascade)
+  direction          String         @default("OUTBOUND") // OUTBOUND, RETURN
+  returnRequestId    String?
+  returnRequest      ReturnRequest? @relation(fields: [returnRequestId], references: [id], onDelete: SetNull)
+  environment        String         @default("test") // test, production: which Sequel server booked it
+  docketNumber       String?        @unique
+  brn                String?
+  status             String         @default("SCREATED")
+  pickUpDate         String?
+  pickUpTime         String?
+  estimatedDelivery  DateTime?
+  boxes              Json
+  netWeightG         Decimal        @db.Decimal(10, 3)
+  netValueInr        Decimal        @db.Decimal(14, 2)
+  invoiceNumber      String?
+  /// Request as sent, with the token removed and the address kept (audit).
+  requestJson        Json?
+  trackingEvents     Json           @default("[]")
+  lastPolledAt       DateTime?
+  lastPickedUpAt     DateTime?
+  lastNotifiedStatus String?
+  labelPdf           Bytes?
+  labelStoredAt      DateTime?
+  podFile            Bytes?
+  podContentType     String?
+  podStoredAt        DateTime?
+  podAttempts        Int            @default(0)
+  cancelledAt        DateTime?
+  cancelReason       String?
+  createdBy          String
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+
+  @@index([orderMetadataId])
+  @@index([status])
+}
+
+/// Customer return / exchange request (7-day policy) and the admin decision on it.
+model ReturnRequest {
+  id              String           @id @default(uuid())
+  orderMetadataId String
+  orderMetadata   OrderMetadata    @relation(fields: [orderMetadataId], references: [id], onDelete: Cascade)
+  kind            String           @default("RETURN") // RETURN, EXCHANGE
+  status          String           @default("REQUESTED") // REQUESTED, APPROVED, REJECTED, PICKUP_BOOKED, CLOSED
+  reason          String
+  requestedBy     String
+  decidedBy       String?
+  decidedAt       DateTime?
+  decisionNote    String?
+  shipments       SequelShipment[]
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  @@index([orderMetadataId])
+  @@index([status])
+}
+
+/// Every call to Sequel: endpoint, outcome and the redacted request/response (the token never reaches this table).
+model SequelApiLog {
+  id           String   @id @default(uuid())
+  endpoint     String
+  httpStatus   Int?
+  ok           Boolean
+  durationMs   Int
+  attempts     Int      @default(1)
+  environment  String
+  requestJson  Json?
+  responseJson Json?
+  error        String?
+  createdAt    DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([endpoint, createdAt])
 }
