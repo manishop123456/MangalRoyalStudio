@@ -214,7 +214,7 @@ describe('Phase 3 Admin Business Operations & Hardening Suite', () => {
     it('masks customer PII in recentOrders for non-owner role', async () => {
       const res = await invokeApp(app, {
         method: 'GET',
-        url: '/api/admin/overview',
+        url: '/api/admin/overview?range=all',
         headers: { Authorization: `Bearer ${operatorToken}` },
       });
 
@@ -230,7 +230,7 @@ describe('Phase 3 Admin Business Operations & Hardening Suite', () => {
     it('shows unmasked customer PII in recentOrders for owner role', async () => {
       const res = await invokeApp(app, {
         method: 'GET',
-        url: '/api/admin/overview',
+        url: '/api/admin/overview?range=all',
         headers: { Authorization: `Bearer ${ownerToken}` },
       });
 
