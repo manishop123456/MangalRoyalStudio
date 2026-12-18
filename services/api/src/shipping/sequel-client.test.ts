@@ -31,6 +31,12 @@ describe('config', () => {
     expect(loadSequelConfig({ SEQUEL_ENV: 'test', SEQUEL_TEST_TOKEN: 't', SEQUEL_BASE_URL: 'https://api.sequel247.com/' })).toMatchObject({ ok: false, reason: 'INVALID' });
     expect(loadSequelConfig({ SEQUEL_ENV: 'production', SEQUEL_PRODUCTION_TOKEN: 't', SEQUEL_BASE_URL: 'https://test.sequel247.com/' })).toMatchObject({ ok: false, reason: 'INVALID' });
     expect(loadSequelConfig({ SEQUEL_ENV: 'production', SEQUEL_TEST_TOKEN: 't' })).toMatchObject({ ok: false, reason: 'NOT_CONFIGURED' });
+    // A live deployment never runs against the test server, even with a valid test token.
+    const live = { NODE_ENV: 'production', SEQUEL_TEST_TOKEN: 't', SEQUEL_BASE_URL: 'https://test.sequel247.com/' };
+    expect(loadSequelConfig(live)).toMatchObject({ ok: false, reason: 'NOT_CONFIGURED' });
+    expect(loadSequelConfig({ ...live, SEQUEL_ENV: 'test' })).toMatchObject({ ok: false, reason: 'NOT_CONFIGURED' });
+    expect(loadSequelConfig({ NODE_ENV: 'production', SEQUEL_ENV: 'production', SEQUEL_TEST_TOKEN: 't' })).toMatchObject({ ok: false, reason: 'NOT_CONFIGURED' });
+    expect(loadSequelConfig({ NODE_ENV: 'production', SEQUEL_ENV: 'production', SEQUEL_PRODUCTION_TOKEN: 'p', SEQUEL_BASE_URL: 'https://prod.example.com/' })).toMatchObject({ ok: true });
     const good = loadSequelConfig({ SEQUEL_TEST_TOKEN: 't', SEQUEL_BASE_URL: 'https://test.sequel247.com/' });
     expect(good).toMatchObject({ ok: true, config: { environment: 'test', baseUrl: 'https://test.sequel247.com', storeCode: 'MRJV', originPincode: '400057' } });
   });

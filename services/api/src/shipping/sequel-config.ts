@@ -1,7 +1,7 @@
 /**
  * Sequel Logistics (Sequel 24/7 Secure) configuration. Everything comes from the environment:
  *
- *   SEQUEL_ENV              test | production (default test)
+ *   SEQUEL_ENV              test | production (default test; in a NODE_ENV=production deployment only "production" enables it)
  *   SEQUEL_BASE_URL         test: https://test.sequel247.com/   (production URL is supplied by Sequel)
  *   SEQUEL_STORE_CODE       registered pickup store, MRJV (Vile Parle East, 400057)
  *   SEQUEL_TEST_TOKEN       token for the test server
@@ -39,6 +39,15 @@ export function loadSequelConfig(env: NodeJS.ProcessEnv = process.env): SequelCo
     return { ok: false, reason: 'INVALID', message: 'SEQUEL_ENV must be "test" or "production".' };
   }
   const environment: SequelEnvironment = rawEnv;
+  // Live deployments (NODE_ENV=production) only ever run the integration against Sequel production. The test
+  // server, even with a valid test token, never switches it on there: pincode check, delivery dates and admin
+  // booking all stay off until SEQUEL_ENV=production AND the production token are set (owner approval).
+  if ((env.NODE_ENV || '').trim().toLowerCase() === 'production' && !(env.SEQUEL_ENV || '').trim()) {
+    return { ok: false, reason: 'NOT_CONFIGURED', message: 'SEQUEL_ENV is not set; Sequel stays off in a production deployment.' };
+  }
+  if ((env.NODE_ENV || '').trim().toLowerCase() === 'production' && environment !== 'production') {
+    return { ok: false, reason: 'NOT_CONFIGURED', message: 'The Sequel test server is never enabled in a production deployment.' };
+  }
   const token = (environment === 'test' ? env.SEQUEL_TEST_TOKEN : env.SEQUEL_PRODUCTION_TOKEN)?.trim() || '';
   if (!token) {
     return { ok: false, reason: 'NOT_CONFIGURED', message: `No Sequel ${environment} token is configured.` };
