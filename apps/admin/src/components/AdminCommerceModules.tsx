@@ -1316,3 +1316,81 @@ export function RefundsModule({ apiBase, adminFetch }: Omit<CommonProps, 'notify
     </div>
   );
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// AI Stylist usage: daily chat / image counts, estimated spend and the monthly budget guard.
+// ---------------------------------------------------------------------------------------------------------------
+interface StylistDay {
+  day: string;
+  chats: number;
+  images: number;
+  imageCacheHits: number;
+  inputTokens: number;
+  outputTokens: number;
+  costInr: number;
+}
+interface StylistUsageView {
+  today: StylistDay;
+  month: { month: string; costInr: number; images: number; chats: number; budgetInr: number; imagesOff: boolean; imagesOffSince?: string };
+  caps: { chatPerDay: number; imagePerDay: number; imagePerVisitorPerDay: number };
+  prices: { usdInr: number; chatInputUsdPerM: number; chatOutputUsdPerM: number; imageInr: number };
+  days: StylistDay[];
+}
+
+export function StylistUsageModule({ apiBase, adminFetch }: Omit<CommonProps, 'notify' | 'permissions'>) {
+  const [data, setData] = useState<StylistUsageView | null>(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let alive = true;
+    adminFetch(`${apiBase}/api/admin/stylist/usage`)
+      .then(async (res) => {
+        if (!res.ok) throw new Error(String(res.status));
+        const j = (await res.json()) as StylistUsageView;
+        if (alive) setData(j);
+      })
+      .catch(() => alive && setError('Could not load AI Stylist usage.'));
+    return () => {
+      alive = false;
+    };
+  }, [apiBase, adminFetch]);
+  const inr = (n: number) => `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+  if (error) return <div className="mrs-card"><p role="alert">{error}</p></div>;
+  if (!data) return <div className="mrs-card"><p>Loading…</p></div>;
+  const pct = Math.min(100, Math.round((data.month.costInr / data.month.budgetInr) * 100));
+  return (
+    <div className="mrs-card" data-testid="stylist-usage-module">
+      <div className="mrs-card-header">
+        <div>
+          <h2 className="mrs-card-title">AI Stylist usage &amp; spend</h2>
+          <p style={{ fontSize: 13, color: 'var(--mrs-muted)', marginTop: 4 }}>
+            Estimated from token counts and image counts x the prices below (Google's console is the real bill). When the month reaches the budget, style-preview images switch off automatically and customers see the “resting” message; chat carries on.
+          </p>
+        </div>
+      </div>
+      <p style={{ margin: '12px 0' }}>
+        <strong>{data.month.month}</strong>: estimated spend <strong>{inr(data.month.costInr)}</strong> of {inr(data.month.budgetInr)} budget ({pct}%) · {data.month.chats} chats · {data.month.images} images ·{' '}
+        <span className={data.month.imagesOff ? 'mrs-badge-warning' : 'mrs-badge-success'}>{data.month.imagesOff ? 'Images OFF (budget reached)' : 'Images ON'}</span>
+      </p>
+      <p style={{ fontSize: 13 }}>
+        Today: {data.today.chats}/{data.caps.chatPerDay} chats · {data.today.images}/{data.caps.imagePerDay} images (max {data.caps.imagePerVisitorPerDay} per visitor) · {data.today.imageCacheHits} repeat previews served free · est. {inr(data.today.costInr)}
+      </p>
+      <div className="mrs-table-wrap">
+        <table className="mrs-table">
+          <thead>
+            <tr><th>Day (UTC)</th><th>Chats</th><th>Images</th><th>Repeat (free)</th><th>Input tokens</th><th>Output tokens</th><th>Est. cost</th></tr>
+          </thead>
+          <tbody>
+            {data.days.map((d) => (
+              <tr key={d.day}>
+                <td>{d.day}</td><td>{d.chats}</td><td>{d.images}</td><td>{d.imageCacheHits}</td><td>{d.inputTokens.toLocaleString('en-IN')}</td><td>{d.outputTokens.toLocaleString('en-IN')}</td><td>{inr(d.costInr)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p style={{ fontSize: 12, color: 'var(--mrs-muted)', marginTop: 8 }}>
+        Prices used: image {inr(data.prices.imageInr)} each; chat ${data.prices.chatInputUsdPerM}/M input and ${data.prices.chatOutputUsdPerM}/M output tokens; $1 = {inr(data.prices.usdInr)}.
+      </p>
+    </div>
+  );
+}

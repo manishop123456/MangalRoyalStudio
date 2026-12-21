@@ -401,3 +401,49 @@ body.has-sticky-bar .mrs-stylist-fab {
     animation: none;
   }
 }
+
+/* Launch update: card Buy now, compare table, share/expert actions, preview label, privacy note */
+.mrs-stylist__cards li { display: flex; flex-direction: column; gap: 6px; }
+.mrs-stylist__buy {
+  align-self: flex-end;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: var(--mrs-charcoal);
+  color: var(--mrs-white);
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.mrs-stylist__buy:hover { background: var(--mrs-gold); }
+.mrs-stylist__actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.mrs-stylist__act, .mrs-stylist__save {
+  padding: 6px 12px;
+  border: 1px solid var(--mrs-border);
+  border-radius: 999px;
+  background: var(--mrs-white);
+  color: var(--mrs-charcoal);
+  font-size: 12px;
+  text-decoration: none;
+  cursor: pointer;
+}
+.mrs-stylist__act:hover, .mrs-stylist__save:hover { border-color: var(--mrs-gold); }
+.mrs-stylist__save { display: inline-block; margin-top: 6px; }
+.mrs-stylist__gen figcaption { font-size: 12px; line-height: 1.4; margin-top: 6px; color: var(--mrs-charcoal); font-weight: 600; }
+.mrs-stylist__privacy { margin: 0; padding: 4px 16px; font-size: 11px; color: var(--mrs-muted, #6b6b6b); text-align: center; }
+.mrs-stylist__expert {
+  padding: 6px 12px;
+  border: 1px solid #1f8a4c;
+  border-radius: 999px;
+  background: #1f8a4c;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.mrs-stylist__compare { margin-top: 8px; border: 1px solid var(--mrs-border); border-radius: 10px; overflow: hidden; font-size: 12px; background: var(--mrs-white); }
+.mrs-stylist__cmp-row { display: grid; grid-template-columns: 92px 1fr 1fr; }
+.mrs-stylist__cmp-row > * { padding: 7px 8px; border-top: 1px solid var(--mrs-border); overflow-wrap: anywhere; }
+.mrs-stylist__cmp-head > * { border-top: 0; font-weight: 600; color: var(--mrs-charcoal); text-decoration: none; }
+.mrs-stylist__cmp-row > [role='rowheader'] { color: var(--mrs-muted, #6b6b6b); }
+@media (max-width: 480px) { .mrs-stylist__expert { font-size: 11px; padding: 5px 8px; } }

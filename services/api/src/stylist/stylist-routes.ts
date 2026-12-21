@@ -5,10 +5,12 @@
  *   POST /api/stylist/chat     -> { reply, products[], resting? }   grounded chat (see stylist-core.ts)
  *   POST /api/stylist/outfit   -> { reply, products[], image?, aiGenerated, label, resting? }
  *
- * Off unless STYLIST_ENABLED=true AND GEMINI_API_KEY is set. Conversations and uploaded photos are never stored.
+ * Off unless STYLIST_ENABLED=true AND GEMINI_API_KEY is set. Conversations and uploaded photos are never stored
+ * (only a hash of the photo and the generated preview are kept in memory for 24 h so a repeat request is free).
  * Quota (429) and any other Gemini failure return HTTP 200 with a calm message; quota failures are logged
  * (console JSON line + a throttled AuditLog row STYLIST_QUOTA_EXHAUSTED) so we know when to move to the paid tier.
  */
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Express, NextFunction, Request, Response } from 'express';
@@ -27,12 +29,24 @@ import {
   type GeminiRequest,
   type GeminiTransport,
 } from './gemini-client.js';
+import { StylistUsageTracker, visitorKey, type StylistSettingsStore } from './usage-tracker.js';
 import {
+  COMPARE_RE,
+  DISCOUNT_REPLY,
+  DISCOUNT_RE,
   FALLBACK_REPLY,
+  INJECTION_REPLY,
+  INJECTION_RE,
+  OUTFIT_PROMPT_ADDENDUM,
   QUICK_ESTIMATE_RE,
   RESTING_REPLY,
+  RING_SIZE_REPLY,
+  RING_SIZE_RE,
   SYSTEM_PROMPT,
   UngroundedReply,
+  compareReply,
+  formatInr,
+  parseIntent,
   buildCatalogue,
   buildPromptContext,
   buyable,
@@ -43,8 +57,9 @@ import {
   type PolicyFacts,
 } from './stylist-core.js';
 
-export const OUTFIT_LABEL =
-  'AI-generated style suggestion: an illustration of how a look could come together, not a literal preview of the exact piece.';
+export const OUTFIT_LABEL = 'AI style preview — the actual piece may differ slightly. See product photos for exact design.';
+export const PREVIEW_RESTING_NOTE = ' (The style preview is resting for now, but the suggestions above still stand.)';
+export const PREVIEW_VISITOR_LIMIT_NOTE = ' (You have reached today\'s limit of style previews. Please try again tomorrow; the suggestions above still stand.)';
 
 const GENERIC_TROUBLE = 'Our AI Stylist is having trouble right now — please try again in a moment, or browse the collection.';
 
@@ -55,7 +70,7 @@ const ChatBody = z
       .min(1)
       .max(12),
     /** Pieces the customer is looking at (current product page or the cards just shown): used by 'Quick estimate'. */
-    focus: z.object({ handles: z.array(z.string().trim().max(160)).max(3) }).strict().optional(),
+    focus: z.object({ handles: z.array(z.string().trim().max(160)).max(6) }).strict().optional(),
   })
   .strict();
 
@@ -68,6 +83,39 @@ const OutfitBody = z
   .strict();
 
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
+/** The storefront shrinks photos to 768 px before upload; anything clearly larger is refused (null = size unknown, allowed). */
+const MAX_IMAGE_SIDE = 800;
+
+export function imageSide(buf: Buffer, mime: string): number | null {
+  try {
+    if (mime === 'image/png' && buf.length > 24 && buf.subarray(12, 16).toString() === 'IHDR') return Math.max(buf.readUInt32BE(16), buf.readUInt32BE(20));
+    if (mime === 'image/jpeg') {
+      let i = 2;
+      while (i + 9 < buf.length) {
+        if (buf[i] !== 0xff) {
+          i++;
+          continue;
+        }
+        const marker = buf[i + 1]!;
+        if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) return Math.max(buf.readUInt16BE(i + 5), buf.readUInt16BE(i + 7));
+        i += 2 + buf.readUInt16BE(i + 2);
+      }
+      return null;
+    }
+    if (mime === 'image/webp' && buf.length > 30) {
+      const kind = buf.subarray(12, 16).toString();
+      if (kind === 'VP8X') return Math.max(1 + buf.readUIntLE(24, 3), 1 + buf.readUIntLE(27, 3));
+      if (kind === 'VP8 ') return Math.max(buf.readUInt16LE(26) & 0x3fff, buf.readUInt16LE(28) & 0x3fff);
+      if (kind === 'VP8L') {
+        const b = buf.readUInt32LE(21);
+        return Math.max((b & 0x3fff) + 1, ((b >> 14) & 0x3fff) + 1);
+      }
+    }
+  } catch {
+    /* unknown */
+  }
+  return null;
+}
 
 function sniffImage(buf: Buffer): 'image/jpeg' | 'image/png' | 'image/webp' | null {
   if (buf.length > 12 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg';
@@ -91,13 +139,15 @@ export interface StylistDeps {
   productAssetsBaseDir: string;
   /** Test seam; defaults to the real Gemini REST transport. */
   transport?: GeminiTransport;
+  /** Persistent key/value store (StoreSetting) for usage counters and the monthly budget guard. In-memory when absent. */
+  settings?: StylistSettingsStore;
 }
 
 const handler = (fn: (req: Request, res: Response) => Promise<void>) => (req: Request, res: Response, next: NextFunction) => {
   fn(req, res).catch(next);
 };
 
-export function registerStylistRoutes(app: Express, deps: StylistDeps): { quotaFailures: () => number } {
+export function registerStylistRoutes(app: Express, deps: StylistDeps): { quotaFailures: () => number; usage: StylistUsageTracker } {
   const transport = deps.transport ?? httpGemini;
   const enabled = () => process.env.STYLIST_ENABLED === 'true' && (deps.transport !== undefined || geminiConfigured());
   // Behind our nginx every request arrives from the proxy, so req.ip is the SAME for all visitors and one shared
@@ -111,15 +161,23 @@ export function registerStylistRoutes(app: Express, deps: StylistDeps): { quotaF
   const chatLimit = createRateLimiter({ windowMs: 60_000, maxRequests: 20, keyPrefix: 'stylist-chat', clientKey });
   const outfitLimit = createRateLimiter({ windowMs: 5 * 60_000, maxRequests: 4, keyPrefix: 'stylist-outfit', clientKey });
 
-  // Daily caps protect the free tier (UTC day; Google's own quota resets on Pacific time).
-  const usage = { day: '', chat: 0, image: 0 };
-  const take = (kind: 'chat' | 'image'): boolean => {
-    const today = new Date().toISOString().slice(0, 10);
-    if (usage.day !== today) Object.assign(usage, { day: today, chat: 0, image: 0 });
-    const cap = Number(kind === 'chat' ? process.env.STYLIST_DAILY_CAP || 1500 : process.env.STYLIST_IMAGE_DAILY_CAP || 60);
-    if (usage[kind] >= cap) return false;
-    usage[kind] += 1;
-    return true;
+  // Site-wide and per-visitor caps, daily counters and the monthly budget guard (see usage-tracker.ts).
+  const usage = new StylistUsageTracker(deps.settings);
+  // Same photo + same piece asked again: serve the earlier result instead of paying for another image (24 h, 40 entries).
+  const outfitCache = new Map<string, { at: number; body: Record<string, unknown> }>();
+  const CACHE_MS = 24 * 60 * 60_000;
+  const cacheGet = (k: string) => {
+    const hit = outfitCache.get(k);
+    if (!hit) return null;
+    if (Date.now() - hit.at > CACHE_MS) {
+      outfitCache.delete(k);
+      return null;
+    }
+    return hit.body;
+  };
+  const cacheSet = (k: string, body: Record<string, unknown>) => {
+    outfitCache.set(k, { at: Date.now(), body });
+    while (outfitCache.size > 40) outfitCache.delete(outfitCache.keys().next().value as string);
   };
 
   let quotaCount = 0;
@@ -183,7 +241,9 @@ export function registerStylistRoutes(app: Express, deps: StylistDeps): { quotaF
     let lastError: unknown;
     for (const model of chatModels()) {
       try {
-        return await transport(model, body);
+        const out = await transport(model, body);
+        await usage.recordChatTokens(out.usage);
+        return out;
       } catch (e) {
         lastError = e;
         const retryable = e instanceof GeminiError && (e.kind === 'unavailable' || e.kind === 'quota' || (e.kind === 'bad_request' && e.status === 404));
@@ -198,16 +258,17 @@ export function registerStylistRoutes(app: Express, deps: StylistDeps): { quotaF
   async function groundedTurn(
     contents: GeminiContent[],
     ctx: ReturnType<typeof buildPromptContext>,
-    candidates: CatalogueEntry[]
+    candidates: CatalogueEntry[],
+    extraSystem = ''
   ): Promise<{ text: string; skus: string[] }> {
     let note = '';
     for (let attempt = 0; attempt < 2; attempt++) {
       const out = await callChat({
-        systemInstruction: { parts: [{ text: `${SYSTEM_PROMPT}\n\n${ctx.text}${note}` }] },
+        systemInstruction: { parts: [{ text: `${SYSTEM_PROMPT}${extraSystem}\n\n${ctx.text}${note}` }] },
         contents,
         generationConfig: {
           temperature: 0.4,
-          maxOutputTokens: 700,
+          maxOutputTokens: 800,
           responseMimeType: 'application/json',
           responseSchema: {
             type: 'OBJECT',
@@ -248,27 +309,58 @@ export function registerStylistRoutes(app: Express, deps: StylistDeps): { quotaF
         return;
       }
       const msgs = parsed.data.messages;
-      if (!take('chat')) {
+      const lastText = msgs[msgs.length - 1]!.text;
+      // Answers that need no model: refusals, ring sizes. They cost nothing and cannot be talked round.
+      if (INJECTION_RE.test(lastText)) {
+        res.json({ reply: INJECTION_REPLY, products: [] });
+        return;
+      }
+      if (DISCOUNT_RE.test(lastText)) {
+        res.json({ reply: DISCOUNT_REPLY, products: [], expert: true });
+        return;
+      }
+      if (RING_SIZE_RE.test(lastText)) {
+        res.json({ reply: RING_SIZE_REPLY, products: [], expert: true });
+        return;
+      }
+      if (!(await usage.takeChat())) {
         res.json({ reply: RESTING_REPLY, products: [], resting: true });
         return;
       }
       try {
         const { entries, facts } = await world();
-        const lastText = msgs[msgs.length - 1]!.text;
+        const wanted = new Set((parsed.data.focus?.handles ?? []).map((h) => h.toLowerCase()));
+        const shown = entries.filter((e) => wanted.has(e.handle.toLowerCase()));
         if (QUICK_ESTIMATE_RE.test(lastText)) {
           // Deterministic, no model call: net weight x gold rate + diamond ct x diamond rate, labelled approximate.
-          const wanted = new Set((parsed.data.focus?.handles ?? []).map((h) => h.toLowerCase()));
-          const picked = entries.filter((e) => wanted.has(e.handle.toLowerCase()));
-          const q = quickEstimateReply(picked);
+          const q = quickEstimateReply(shown);
           res.json({ reply: q.text, products: cards(q.skus, entries), quickEstimate: q.skus.length > 0 });
           return;
         }
-        const userText = msgs.filter((m) => m.role === 'user').slice(-3).map((m) => m.text).join(' ');
-        const candidates = selectCandidates(entries, userText);
-        const ctx = buildPromptContext(facts, candidates);
-        const contents: GeminiContent[] = msgs.map((m) => ({ role: m.role === 'user' ? 'user' : 'model', parts: [{ text: m.text }] }));
+        if (COMPARE_RE.test(lastText)) {
+          const c = compareReply(shown);
+          res.json({ reply: c.text, products: cards(c.skus, entries), compare: c.rows.length ? c.rows : undefined });
+          return;
+        }
+        // Conversation memory: the earlier turns of this session are sent with every message, so "cheaper" or
+        // "in rose gold" refines what was just shown instead of starting again.
+        const userText = msgs.filter((m) => m.role === 'user').slice(-4).map((m) => m.text).join(' ');
+        const shownPrices = shown.map((e) => e.priceInr).filter((p): p is number => p !== null);
+        const intent = parseIntent(userText, shownPrices.length ? Math.min(...shownPrices) : null);
+        const candidates = selectCandidates(entries, userText, 12, intent);
+        const notes: string[] = [];
+        if (intent.budgetInr !== null) notes.push(`Budget: at most ${formatInr(intent.budgetInr)}. Recommend only pieces priced at or below it. Write amounts in full rupees, never as 50k.`);
+        if (intent.occasion) notes.push(`Occasion: ${intent.occasion}.`);
+        if (intent.colour) notes.push(`Metal colour asked for: ${intent.colour} gold. Only pieces whose details say so may be described that way; if none do, say that honestly.`);
+        if (intent.cheaper) notes.push('The customer wants cheaper options than the pieces already shown.');
+        const ctx = buildPromptContext(facts, candidates, notes);
+        const contents: GeminiContent[] = msgs.slice(-8).map((m) => ({ role: m.role === 'user' ? 'user' : 'model', parts: [{ text: m.text }] }));
         const out = await groundedTurn(contents, ctx, candidates);
-        res.json({ reply: out.text, products: cards(out.skus, entries) });
+        res.json({
+          reply: out.text,
+          products: cards(out.skus, entries),
+          intent: { budgetInr: intent.budgetInr, occasion: intent.occasion },
+        });
       } catch (e) {
         res.json({ reply: failureReply(e, chatModel()), products: [], resting: true });
       }
@@ -308,29 +400,48 @@ export function registerStylistRoutes(app: Express, deps: StylistDeps): { quotaF
         res.status(400).json({ error: 'INVALID_IMAGE', message: 'Please upload a JPEG, PNG or WebP photo under 4 MB.' });
         return;
       }
-      if (!take('chat')) {
+      const side = imageSide(raw, parsed.data.image.mimeType);
+      if (side !== null && side > MAX_IMAGE_SIDE) {
+        res.status(400).json({ error: 'INVALID_IMAGE', message: 'Please use a photo no larger than 768 px on its longest side (the app does this for you).' });
+        return;
+      }
+      const note = parsed.data.note ?? '';
+      const cacheKey = createHash('sha256').update(raw).update('|').update((parsed.data.sku ?? '').toUpperCase()).update('|').update(note.toLowerCase()).digest('hex');
+      const hit = cacheGet(cacheKey);
+      if (hit) {
+        if (hit.image) await usage.recordImageCacheHit();
+        res.json({ ...hit, cached: true });
+        return;
+      }
+      if (!(await usage.takeChat())) {
         res.json({ reply: RESTING_REPLY, products: [], resting: true, aiGenerated: false });
         return;
       }
+      const visitor = visitorKey(clientKey(req));
       let stage = chatModel();
       try {
         const { entries, facts } = await world();
-        const note = parsed.data.note ?? '';
         const requested = parsed.data.sku ? entries.find((e) => e.sku.toUpperCase() === parsed.data.sku!.toUpperCase() && buyable(e)) : undefined;
-        const candidates = requested ? [requested] : selectCandidates(entries, note || 'earrings pendant ring necklace bracelet');
-        const ctx = buildPromptContext(facts, candidates);
+        const intent = parseIntent(note);
+        const candidates = requested ? [requested] : selectCandidates(entries, note || 'earrings pendant ring necklace bracelet', 12, intent);
+        const notes: string[] = [];
+        if (intent.budgetInr !== null) notes.push(`Budget: at most ${formatInr(intent.budgetInr)}. Recommend only pieces priced at or below it.`);
+        const ctx = buildPromptContext(facts, candidates, notes);
         const imagePart: GeminiPart = { inlineData: { mimeType: parsed.data.image.mimeType, data: parsed.data.image.data } };
         const ask = requested
-          ? `Here is a photo of my outfit (the image is attached; you can see it, so describe its colours and style briefly). Tell me how ${'[[' + requested.sku + ']]'} could go with it.${note ? ' Note: ' + note : ''}`
-          : `Here is a photo of my outfit (the image is attached; you can see it, so describe its colours and style briefly). Suggest up to 3 pieces from the catalogue that would go with it.${note ? ' Note: ' + note : ''}`;
-        const out = await groundedTurn([{ role: 'user', parts: [{ text: ask }, imagePart] }], ctx, candidates);
+          ? `The attached image is my outfit. Analyse it (dominant colours, neckline, outfit type, occasion) and tell me how [[${requested.sku}]] goes with it.${note ? ' Note: ' + note : ''}`
+          : `The attached image is my outfit. Analyse it (dominant colours, neckline, outfit type: saree, lehenga, gown, Indo-western or western, and the occasion) and recommend 3 pieces from the catalogue with reasons tied to the outfit.${note ? ' Note: ' + note : ''}`;
+        const out = await groundedTurn([{ role: 'user', parts: [imagePart, { text: ask }] }], ctx, candidates, OUTFIT_PROMPT_ADDENDUM);
         const pick = out.skus[0] ? entries.find((e) => e.sku === out.skus[0]) : undefined;
 
         let image: { mimeType: string; data: string } | null = null;
         let imageNote = '';
+        let imageResting = false;
         if (pick) {
-          if (!take('image')) {
-            imageNote = ' (The style preview image is resting for today.)';
+          const blocked = await usage.imageBlocker(visitor);
+          if (blocked) {
+            imageResting = blocked !== 'visitor_cap';
+            imageNote = blocked === 'visitor_cap' ? PREVIEW_VISITOR_LIMIT_NOTE : PREVIEW_RESTING_NOTE;
           } else {
             stage = imageModel();
             try {
@@ -338,33 +449,50 @@ export function registerStylistRoutes(app: Express, deps: StylistDeps): { quotaF
               const parts: GeminiPart[] = [
                 {
                   text:
-                    'Create one photorealistic fashion reference image in a refined, minimal Indian fine-jewellery editorial style with soft natural light. ' +
-                    'Show a woman wearing an outfit that matches the colours, fabric and cut of the FIRST image, styled with the fine jewellery piece shown in the SECOND image, with the jewellery clearly visible. ' +
+                    'Create one photorealistic fashion image in a refined, minimal Indian fine-jewellery editorial style with soft natural light. ' +
+                    'Show a woman wearing an outfit that matches the colours, fabric, neckline and cut of the FIRST image, styled with the fine jewellery piece shown in the SECOND image (the real product photo). ' +
+                    'Reproduce that jewellery design faithfully: same shape, stones and metal colour, clearly visible. ' +
                     'Use the first image only for the outfit: do not reproduce any real person, face or identity from it. Do not add text, logos, watermarks or captions.',
                 },
                 imagePart,
               ];
               if (photo) parts.push({ inlineData: photo });
-              const gen = await transport(imageModel(), { contents: [{ role: 'user', parts }], generationConfig: { responseModalities: ['IMAGE', 'TEXT'] } });
+              const gen = await transport(imageModel(), {
+                contents: [{ role: 'user', parts }],
+                generationConfig: { responseModalities: ['IMAGE'], imageConfig: { imageSize: '1K' } },
+              });
               image = gen.images[0] ?? null;
-              if (!image) imageNote = ' (I could not create a style preview this time.)';
-            } catch (e) {
-              if (e instanceof GeminiError && e.kind === 'quota') {
-                noteQuota(imageModel(), e.status);
-                imageNote = ' (The style preview image is resting for now, but the suggestion above still stands.)';
+              if (image) await usage.recordImage(visitor, gen.usage);
+              else imageNote = ' (I could not create a style preview this time.)';
+            } catch (err) {
+              if (err instanceof GeminiError && err.kind === 'quota') {
+                noteQuota(imageModel(), err.status);
+                imageResting = true;
+                imageNote = PREVIEW_RESTING_NOTE;
               } else {
-                console.warn(JSON.stringify({ event: 'STYLIST_IMAGE_FAILURE', kind: e instanceof GeminiError ? e.kind : 'error' }));
+                console.warn(JSON.stringify({ event: 'STYLIST_IMAGE_FAILURE', kind: err instanceof GeminiError ? err.kind : 'error' }));
                 imageNote = ' (I could not create a style preview this time.)';
               }
             }
           }
         }
-        res.json({ reply: out.text + imageNote, products: cards(out.skus, entries), image, aiGenerated: image !== null, label: image ? OUTFIT_LABEL : undefined });
-      } catch (e) {
-        res.json({ reply: failureReply(e, stage), products: [], resting: true, aiGenerated: false });
+        const body = {
+          reply: out.text + imageNote,
+          products: cards(out.skus, entries),
+          image,
+          aiGenerated: image !== null,
+          label: image ? OUTFIT_LABEL : undefined,
+          previewSku: image && pick ? pick.sku : undefined,
+          imageResting: imageResting || undefined,
+        };
+        // Cache only complete results (a resting/failed preview must be retried later, not replayed).
+        if (image || !pick) cacheSet(cacheKey, body);
+        res.json(body);
+      } catch (err) {
+        res.json({ reply: failureReply(err, stage), products: [], resting: true, aiGenerated: false });
       }
     })
   );
 
-  return { quotaFailures: () => quotaCount };
+  return { quotaFailures: () => quotaCount, usage };
 }

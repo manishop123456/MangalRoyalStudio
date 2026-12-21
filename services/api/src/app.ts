@@ -385,8 +385,11 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
   let dbStore: DataStore;
 
   let accountStore: AccountStore;
+  /** Postgres handle for the stylist usage counters; null on the JSON backend. */
+  let stylistPrisma: PrismaClient | null = null;
 
   if (isPostgresOptions(storeOrOptions)) {
+    stylistPrisma = storeOrOptions.prisma;
     backend = new PostgresRuntimeBackend(storeOrOptions.prisma);
     dbStore = defaultDataStore;
     accountStore = new PostgresAccountStore(storeOrOptions.prisma);
@@ -396,6 +399,7 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
     accountStore = new MemoryAccountStore(dbStore);
   } else if (resolveDataBackendMode() === 'postgres') {
     const prisma = getPrismaClient();
+    stylistPrisma = prisma;
     backend = new PostgresRuntimeBackend(prisma);
     dbStore = defaultDataStore;
     accountStore = new PostgresAccountStore(prisma);
@@ -3861,7 +3865,16 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
 
   // AI Stylist (dark unless STYLIST_ENABLED=true and GEMINI_API_KEY is set). Reads the same public catalogue the
   // storefront shows; see stylist/stylist-core.ts for what the assistant may and may not say.
-  registerStylistRoutes(app, {
+  const stylist = registerStylistRoutes(app, {
+    settings: stylistPrisma
+      ? {
+          get: async (key) => (await stylistPrisma.storeSetting.findUnique({ where: { key } }))?.valueJson ?? null,
+          set: async (key, value) => {
+            const valueJson = JSON.parse(JSON.stringify(value));
+            await stylistPrisma.storeSetting.upsert({ where: { key }, create: { key, valueJson }, update: { valueJson } });
+          },
+        }
+      : undefined,
     loadPublicProducts: async () => {
       const [products, metalRates, diamondRates, activeRule, reservedSkus] = await Promise.all([
         backend.listProducts(),
@@ -3888,6 +3901,16 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
     addAuditLog: (entry) => backend.addAuditLog(entry),
     productAssetsBaseDir,
   });
+  // Admin only: daily chat/image counts, estimated spend and the monthly budget guard state.
+  app.get(
+    '/api/admin/stylist/usage',
+    requireAuth,
+    requirePermission('SETTINGS_MANAGE'),
+    asyncHandler(async (_req, res) => {
+      res.set('Cache-Control', 'no-store');
+      res.json(await stylist.usage.snapshot());
+    })
+  );
 
   // Cart Endpoints
   async function recalculateCart(cartId: string, persistIfChanged = true) {

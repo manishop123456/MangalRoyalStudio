@@ -30,6 +30,8 @@ export interface GeminiRequest {
 export interface GeminiResult {
   text: string;
   images: { mimeType: string; data: string }[];
+  /** Token counts reported by Gemini (usageMetadata), used for the spend estimate. */
+  usage?: { inputTokens: number; outputTokens: number };
 }
 
 export type GeminiTransport = (model: string, body: GeminiRequest) => Promise<GeminiResult>;
@@ -47,7 +49,7 @@ export const chatModels = (env: NodeJS.ProcessEnv = process.env): string[] => {
   return configured.length ? configured : ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-flash-latest'];
 };
 export const chatModel = (env: NodeJS.ProcessEnv = process.env): string => chatModels(env)[0]!;
-export const imageModel = (env: NodeJS.ProcessEnv = process.env): string => env.STYLIST_IMAGE_MODEL?.trim() || 'gemini-2.5-flash-image';
+export const imageModel = (env: NodeJS.ProcessEnv = process.env): string => env.STYLIST_IMAGE_MODEL?.trim() || 'gemini-3.1-flash-lite-image';
 
 /** Real transport: one generateContent call. */
 export const httpGemini: GeminiTransport = async (model, body) => {
@@ -84,7 +86,11 @@ export const httpGemini: GeminiTransport = async (model, body) => {
     throw new GeminiError('blocked', res.status, String(json?.promptFeedback?.blockReason ?? cand?.finishReason ?? 'no candidate'));
   }
   const parts: any[] = cand.content?.parts ?? [];
+  const um = json?.usageMetadata;
   return {
+    usage: um
+      ? { inputTokens: Number(um.promptTokenCount) || 0, outputTokens: (Number(um.candidatesTokenCount) || 0) + (Number(um.thoughtsTokenCount) || 0) }
+      : undefined,
     text: parts.map((p) => (typeof p.text === 'string' ? p.text : '')).join(''),
     images: parts.filter((p) => p.inlineData?.data).map((p) => ({ mimeType: String(p.inlineData.mimeType || 'image/png'), data: String(p.inlineData.data) })),
   };

@@ -122,6 +122,12 @@ export default function ProductDetailClient({
   } | null>(null);
   const [activeMetalSwatchHex, setActiveMetalSwatchHex] = useState<string | undefined>(undefined);
   const ctaRef = useRef<HTMLDivElement>(null);
+  // Arriving from a stylist "Buy now" card: bring the Buy now button (and ring size picker) into view.
+  useEffect(() => {
+    if (typeof window === 'undefined' || !/[?&]buynow=1\b/.test(window.location.search)) return;
+    const t = window.setTimeout(() => ctaRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 400);
+    return () => window.clearTimeout(t);
+  }, []);
   const [ctasScrolledAway, setCtasScrolledAway] = useState(false);
   // The bar is hidden while the price breakup is on screen, so it can never cover it.
   const [breakupInView, setBreakupInView] = useState(false);
