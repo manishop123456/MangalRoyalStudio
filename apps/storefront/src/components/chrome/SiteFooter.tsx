@@ -13,7 +13,6 @@ const PHONE_DISPLAY = BUSINESS_INFO.supportPhone.replace(/^(\d{5})(\d{5})$/, '$1
 
 type FooterLink = { label: string; href: string; external?: boolean };
 
-// Policies with unconfirmed claims (e.g. the warranty / buyback page) are intentionally not linked here.
 const COLUMNS: { title: string; links: FooterLink[] }[] = [
   {
     title: 'The Studio',

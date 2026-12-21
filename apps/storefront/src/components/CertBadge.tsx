@@ -66,6 +66,15 @@ export const IgiTrustBadge = () => (
   <TrustLogoBadge src="/certs/igi.png" alt="IGI – International Gemological Institute" width={485} height={239} line1="Certified by" line2={CERT_LABS_TEXT} testId="trust-badge-igi" />
 );
 
-export const BuybackTrustBadge = () => (
-  <TrustLogoBadge src="/certs/buyback.png" alt="Lifetime buyback" width={213} height={216} line1="Lifetime" line2="Buyback" testId="trust-badge-buyback" />
+/** Percentages come from the admin "Product Page Settings" (the same values the policy page and price breakup use). */
+export const BuybackTrustBadge = ({ buybackPercent }: { buybackPercent: number }) => (
+  <TrustLogoBadge
+    src="/certs/buyback.png"
+    alt={`Lifetime exchange and ${buybackPercent}% buyback`}
+    width={213}
+    height={216}
+    line1="Lifetime Exchange"
+    line2={`${buybackPercent}% Buyback`}
+    testId="trust-badge-buyback"
+  />
 );

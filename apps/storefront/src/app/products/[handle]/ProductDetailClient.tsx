@@ -707,7 +707,7 @@ export default function ProductDetailClient({
               </li>
             )}
             <li>
-              <BuybackTrustBadge />
+              <BuybackTrustBadge buybackPercent={settings.buybackPercent} />
             </li>
           </ul>
           <p className="pdp-trust__returns">
