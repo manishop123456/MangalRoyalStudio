@@ -53,11 +53,17 @@ import {
   groundReply,
   quickEstimateReply,
   selectCandidates,
+  selectOutfitCandidates,
+  sanitizeOutfitRead,
+  DEFAULT_OUTFIT_READ,
+  OUTFIT_COLOURS,
+  OUTFIT_STYLES,
+  type OutfitRead,
   type CatalogueEntry,
   type PolicyFacts,
 } from './stylist-core.js';
 
-export const OUTFIT_LABEL = 'AI style preview — the actual piece may differ slightly. See product photos for exact design.';
+export const OUTFIT_LABEL = 'AI style preview on a model — the actual piece may differ slightly. See product photos for exact design.';
 export const PREVIEW_RESTING_NOTE = ' (The style preview is resting for now, but the suggestions above still stand.)';
 export const PREVIEW_VISITOR_LIMIT_NOTE = ' (You have reached today\'s limit of style previews. Please try again tomorrow; the suggestions above still stand.)';
 
@@ -381,6 +387,39 @@ export function registerStylistRoutes(app: Express, deps: StylistDeps): { quotaF
     return null;
   }
 
+  /** Cheap classification of the photo (style + main colours) so pieces can be chosen by fit before the main reply. */
+  async function readOutfit(imagePart: GeminiPart): Promise<OutfitRead> {
+    try {
+      const out = await callChat({
+        systemInstruction: {
+          parts: [
+            {
+              text:
+                'You look at one photo of an outfit for a jewellery stylist. Classify the outfit style: "ethnic" (saree, lehenga, Anarkali, salwar kameez, heavy traditional wear), "western" (dresses, gowns, blazers, tops and trousers, casual wear) or "indo_western" (kurtis, fusion, Indo-western co-ords). A draped saree or a lehenga is always "ethnic", even in a dark or printed fabric or worn with a belt. List up to 3 main outfit colours using only the allowed colour names. If unsure, choose "indo_western" and fewer colours.',
+            },
+          ],
+        },
+        contents: [{ role: 'user', parts: [imagePart, { text: 'Classify this outfit.' }] }],
+        generationConfig: {
+          temperature: 0.1,
+          maxOutputTokens: 300,
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: 'OBJECT',
+            properties: {
+              style: { type: 'STRING', enum: [...OUTFIT_STYLES] },
+              colours: { type: 'ARRAY', items: { type: 'STRING', enum: [...OUTFIT_COLOURS] } },
+            },
+            required: ['style', 'colours'],
+          },
+        },
+      });
+      return sanitizeOutfitRead(JSON.parse(out.text));
+    } catch {
+      return DEFAULT_OUTFIT_READ;
+    }
+  }
+
   app.post(
     '/api/stylist/outfit',
     outfitLimit,
@@ -423,14 +462,28 @@ export function registerStylistRoutes(app: Express, deps: StylistDeps): { quotaF
         const { entries, facts } = await world();
         const requested = parsed.data.sku ? entries.find((e) => e.sku.toUpperCase() === parsed.data.sku!.toUpperCase() && buyable(e)) : undefined;
         const intent = parseIntent(note);
-        const candidates = requested ? [requested] : selectCandidates(entries, note || 'earrings pendant ring necklace bracelet', 12, intent);
+        let candidates: CatalogueEntry[] = requested ? [requested] : [];
         const notes: string[] = [];
-        if (intent.budgetInr !== null) notes.push(`Budget: at most ${formatInr(intent.budgetInr)}. Recommend only pieces priced at or below it.`);
-        const ctx = buildPromptContext(facts, candidates, notes);
+        if (intent.budgetInr !== null) notes.push(`Budget: at most ${formatInr(intent.budgetInr)}. Recommend only pieces priced at or below it. Write amounts in full rupees, never as 50k.`);
         const imagePart: GeminiPart = { inlineData: { mimeType: parsed.data.image.mimeType, data: parsed.data.image.data } };
+        if (!requested) {
+          // Rank by fit to the outfit first (stock and a stated budget only filter), spread over three price groups.
+          const read = await readOutfit(imagePart);
+          const sel = selectOutfitCandidates(entries, read, { budgetInr: intent.budgetInr });
+          candidates = sel.candidates;
+          const group = (label: string, list: CatalogueEntry[]) => (list.length ? `${label}: ${list.map((e) => e.sku).join(', ')}` : '');
+          notes.push(`The system's guess (when describing, trust the photo over this): ${read.style.replace('_', '-')}${read.colours.length ? ', main colours ' + read.colours.join(' and ') : ''}.`);
+          notes.push(`The CATALOGUE below is arranged in price groups. ${[group('ENTRY-LEVEL', sel.tiers.entry), group('MID-RANGE', sel.tiers.mid), group('PREMIUM', sel.tiers.premium)].filter(Boolean).join('; ')}.`);
+          notes.push(
+            intent.budgetInr !== null
+              ? 'A budget was given: say the suggestions all sit within it.'
+              : 'No budget was given: say you are showing a few options across budgets (one entry-level, one mid-range, one premium). Do not state any price in the intro.'
+          );
+        }
+        const ctx = buildPromptContext(facts, candidates, notes);
         const ask = requested
-          ? `The attached image is my outfit. Analyse it (dominant colours, neckline, outfit type, occasion) and tell me how [[${requested.sku}]] goes with it.${note ? ' Note: ' + note : ''}`
-          : `The attached image is my outfit. Analyse it (dominant colours, neckline, outfit type: saree, lehenga, gown, Indo-western or western, and the occasion) and recommend 3 pieces from the catalogue with reasons tied to the outfit.${note ? ' Note: ' + note : ''}`;
+          ? `The attached image is my outfit. Describe it in general terms (main colours, fabric feel, outfit type, occasion; no specific details you are unsure of) and tell me how [[${requested.sku}]] goes with it.${note ? ' Note: ' + note : ''}`
+          : `The attached image is my outfit. Describe it in general terms (main colours, fabric feel, outfit type, occasion; no specific details you are unsure of) and recommend 3 different pieces from the catalogue with reasons tied to the outfit.${note ? ' Note: ' + note : ''}`;
         const out = await groundedTurn([{ role: 'user', parts: [imagePart, { text: ask }] }], ctx, candidates, OUTFIT_PROMPT_ADDENDUM);
         const pick = out.skus[0] ? entries.find((e) => e.sku === out.skus[0]) : undefined;
 
@@ -450,7 +503,7 @@ export function registerStylistRoutes(app: Express, deps: StylistDeps): { quotaF
                 {
                   text:
                     'Create one photorealistic fashion image in a refined, minimal Indian fine-jewellery editorial style with soft natural light. ' +
-                    'Show a woman wearing an outfit that matches the colours, fabric, neckline and cut of the FIRST image, styled with the fine jewellery piece shown in the SECOND image (the real product photo). ' +
+                    'Show a woman wearing an outfit that matches the colours, fabric feel and overall style of the FIRST image, styled with the fine jewellery piece shown in the SECOND image (the real product photo). ' +
                     'Reproduce that jewellery design faithfully: same shape, stones and metal colour, clearly visible. ' +
                     'Use the first image only for the outfit: do not reproduce any real person, face or identity from it. Do not add text, logos, watermarks or captions.',
                 },

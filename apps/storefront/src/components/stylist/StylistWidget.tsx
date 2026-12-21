@@ -45,7 +45,7 @@ interface ChatMessage {
   expert?: boolean;
 }
 
-const PREVIEW_LABEL = 'AI style preview — the actual piece may differ slightly. See product photos for exact design.';
+const PREVIEW_LABEL = 'AI style preview on a model — the actual piece may differ slightly. See product photos for exact design.';
 const PHOTO_NOTE = 'Your photo is used only to create this preview and is not saved.';
 
 const RESTING_TEXT = 'Our AI Stylist is resting — try again in a bit, or browse the collection.';

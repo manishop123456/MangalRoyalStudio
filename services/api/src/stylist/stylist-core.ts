@@ -256,6 +256,130 @@ export function selectCandidates(entries: readonly CatalogueEntry[], conversatio
   return picked;
 }
 
+// --------------------------------------------------------------------------- outfit-aware selection
+
+export type OutfitStyle = 'ethnic' | 'indo_western' | 'western';
+export const OUTFIT_STYLES: readonly OutfitStyle[] = ['ethnic', 'indo_western', 'western'];
+export const OUTFIT_COLOURS = ['red', 'maroon', 'pink', 'orange', 'yellow', 'gold', 'green', 'teal', 'blue', 'navy', 'purple', 'black', 'white', 'ivory', 'silver', 'beige', 'brown'] as const;
+export type PriceTier = 'entry' | 'mid' | 'premium';
+
+export interface OutfitRead {
+  style: OutfitStyle;
+  colours: string[];
+}
+
+export const DEFAULT_OUTFIT_READ: OutfitRead = { style: 'indo_western', colours: [] };
+
+/** Validates the model's outfit classification; anything unexpected becomes the neutral default. */
+export function sanitizeOutfitRead(raw: unknown): OutfitRead {
+  const o = (raw ?? {}) as { style?: unknown; colours?: unknown };
+  const style = OUTFIT_STYLES.find((s) => s === o.style) ?? DEFAULT_OUTFIT_READ.style;
+  const colours = Array.isArray(o.colours) ? o.colours.map((c) => String(c).toLowerCase()).filter((c) => (OUTFIT_COLOURS as readonly string[]).includes(c)).slice(0, 3) : [];
+  return { style, colours };
+}
+
+const STYLE_CATEGORY_WEIGHT: Record<OutfitStyle, Record<string, number>> = {
+  // Necklace sets, drops/jhumkas and statement pieces
+  ethnic: { Necklaces: 5, Earrings: 4, Pendants: 3, Bracelets: 2, Rings: 1 },
+  // Studs, delicate pendants and bracelets
+  western: { Earrings: 4, Pendants: 4, Bracelets: 4, Necklaces: 1.5, Rings: 1.5 },
+  indo_western: { Earrings: 4, Pendants: 3.5, Necklaces: 3, Bracelets: 3, Rings: 2 },
+};
+const ETHNIC_WORDS = /\b(set|jhumkas?|drops?|statement|haar|necklace|bridal|cocktail|grand|shahi|maharani|rani|rajkumari|rajwada|mukut|gopuram|layered|cluster)\b/;
+const WESTERN_WORDS = /\b(studs?|petite|delicate|solitaire|tennis|huggie|huggies|bolo|station|slim|minimal|bezel|paperclip|link|chain)\b/;
+
+/** Jewellery colour words that go well with an outfit colour (contrast first, then tone-on-tone). */
+const COLOUR_PAIRING: Record<string, string[]> = {
+  red: ['green', 'emerald', 'panna'],
+  maroon: ['green', 'emerald', 'panna'],
+  pink: ['green', 'emerald', 'panna', 'rose gold'],
+  orange: ['blue', 'neelam', 'green', 'emerald', 'panna'],
+  yellow: ['red', 'ruby', 'laal', 'green', 'emerald', 'panna'],
+  gold: ['red', 'ruby', 'laal', 'green', 'emerald', 'panna'],
+  beige: ['red', 'ruby', 'laal', 'green', 'emerald', 'panna'],
+  brown: ['red', 'ruby', 'laal', 'green', 'emerald', 'panna'],
+  green: ['red', 'ruby', 'laal', 'yellow gold'],
+  teal: ['red', 'ruby', 'laal', 'yellow gold'],
+  blue: ['blue', 'neelam', 'sapphire', 'yellow gold'],
+  navy: ['blue', 'neelam', 'sapphire', 'white gold'],
+  purple: ['blue', 'neelam', 'sapphire', 'rose gold'],
+  black: ['white gold', 'rose gold', 'red', 'laal', 'ruby'],
+  white: ['red', 'laal', 'ruby', 'blue', 'neelam', 'sapphire'],
+  ivory: ['red', 'laal', 'ruby', 'green', 'emerald', 'panna'],
+  silver: ['blue', 'neelam', 'sapphire', 'white gold'],
+};
+
+/** Outfit-fit score of one piece (no stock or price considerations: those are filters). */
+export function outfitFitScore(e: CatalogueEntry, read: OutfitRead): number {
+  const hay = `${e.title} ${e.facts.join(' ')}`.toLowerCase();
+  let s = STYLE_CATEGORY_WEIGHT[read.style][e.category] ?? 0;
+  if (read.style === 'ethnic') {
+    if (e.category !== 'Rings' && ETHNIC_WORDS.test(hay)) s += 2;
+  } else if (read.style === 'western') {
+    if (WESTERN_WORDS.test(hay)) s += 2;
+  } else if (ETHNIC_WORDS.test(hay) || WESTERN_WORDS.test(hay)) s += 1;
+  const paired = read.colours.flatMap((c) => COLOUR_PAIRING[c] ?? []);
+  // "Emerald-Cut" is the shape of a diamond, not a green stone.
+  const stoneHay = hay.replace(/emerald[- ]cut/g, '');
+  // A matching stone colour counts for much more than a matching metal colour. Whole words only.
+  if (paired.some((w) => !w.endsWith(' gold') && new RegExp(`\\b${w}\\b`).test(stoneHay))) s += 4;
+  else if (paired.some((w) => w.endsWith(' gold') && hay.includes(w))) s += 1;
+  // Warm outfits take yellow gold; cool ones white gold, when the piece's verified details say so.
+  const warm = read.colours.some((c) => ['red', 'maroon', 'orange', 'yellow', 'gold', 'beige', 'brown', 'green'].includes(c));
+  if (warm && /yellow gold/.test(hay)) s += 1;
+  if (!warm && read.colours.length && /white gold/.test(hay)) s += 1;
+  return s;
+}
+
+export interface OutfitSelection {
+  candidates: CatalogueEntry[];
+  tiers: Record<PriceTier, CatalogueEntry[]>;
+}
+
+/**
+ * Candidates for an outfit photo: stock and a stated budget only filter, fit to the outfit ranks. Price groups are
+ * thirds of the whole eligible catalogue (so "entry-level" really is inexpensive); inside each group the best fits
+ * are taken, with a little random jitter so near-equal pieces rotate, preferring different categories.
+ */
+export function selectOutfitCandidates(
+  entries: readonly CatalogueEntry[],
+  read: OutfitRead,
+  opts: { budgetInr?: number | null; rng?: () => number; perTier?: number } = {}
+): OutfitSelection {
+  const rng = opts.rng ?? Math.random;
+  const perTier = opts.perTier ?? 3;
+  const budget = opts.budgetInr ?? null;
+  const eligible = entries
+    .filter((e) => buyable(e) && !/\bmen'?s?\b/i.test(e.title) && (budget === null || e.priceInr! <= budget))
+    .sort((a, b) => a.priceInr! - b.priceInr! || a.sku.localeCompare(b.sku));
+  const size = Math.ceil(eligible.length / 3) || 1;
+  const groups: Record<PriceTier, CatalogueEntry[]> = {
+    entry: eligible.slice(0, size),
+    mid: eligible.slice(size, size * 2),
+    premium: eligible.slice(size * 2),
+  };
+  const tiers: Record<PriceTier, CatalogueEntry[]> = { entry: [], mid: [], premium: [] };
+  for (const t of ['entry', 'mid', 'premium'] as const) {
+    const byFit = groups[t]
+      .map((e) => ({ e, s: outfitFitScore(e, read) + rng() * 1.5 }))
+      .sort((a, b) => b.s - a.s || a.e.sku.localeCompare(b.e.sku));
+    const seenCat = new Set<string>();
+    const chosen: CatalogueEntry[] = [];
+    for (const { e } of byFit) {
+      if (chosen.length >= perTier) break;
+      if (seenCat.has(e.category)) continue;
+      seenCat.add(e.category);
+      chosen.push(e);
+    }
+    for (const { e } of byFit) {
+      if (chosen.length >= perTier) break;
+      if (!chosen.includes(e)) chosen.push(e);
+    }
+    tiers[t] = chosen;
+  }
+  return { candidates: [...tiers.entry, ...tiers.mid, ...tiers.premium], tiers };
+}
+
 // --------------------------------------------------------------------------- prompt context
 
 export const formatInr = (n: number): string => `₹${Math.round(n).toLocaleString('en-IN')}`;
@@ -324,8 +448,9 @@ Respond as JSON: {"reply": string, "picks": [SKU,...]} where picks lists the SKU
 export const OUTFIT_PROMPT_ADDENDUM = `
 OUTFIT PHOTO MODE
 The customer has attached a photo of their outfit as an image in the same message. You CAN see it. Never say you cannot see the image, never ask them to describe it and never say you are unable to view photos; study the image and answer from what is in it.
-Start with one short sentence describing the outfit: its dominant colours, the neckline (for example round, V, boat, off-shoulder, halter, high neck, sweetheart or strapless) and the outfit type (saree, lehenga, gown, Indo-western or western), and the occasion it suggests. If the photo is genuinely not an outfit (for example a blank or unrelated picture), say so politely and ask for an outfit photo.
-Then recommend up to 3 DIFFERENT pieces from CATALOGUE, each with a one-line reason tied to the outfit (neckline suits earrings or a necklace, colour harmony, occasion, how formal it is). Use only the facts in CATALOGUE. The first piece you list is the one used for the style preview. Do not mention the preview image.`;
+Start with one short sentence describing the outfit in GENERAL terms: its main colours, the fabric feel (for example silky, sheer, flowy, heavily embroidered, structured, soft knit) and the outfit type (saree, lehenga, Anarkali or kurta set, Indo-western, western dress or separates), and the occasion it suggests. Do NOT state specific details such as the neckline type, sleeve length, blouse style, type of embroidery or any jewellery the person already wears unless it is unmistakably clear; when you are not sure, stay general (for example "a rich maroon outfit"). If the photo is genuinely not an outfit (for example a blank or unrelated picture), say so politely and ask for an outfit photo.
+The system has already chosen the CATALOGUE pieces for this outfit and arranged them in price groups (see CUSTOMER NEEDS). Recommend up to 3 DIFFERENT pieces, one from each group where the group has pieces, never the same piece twice, and prefer different kinds of jewellery. The token is replaced by the piece's full name and price, so do not repeat the jewellery type after it. Give each a one-line reason tied to the outfit or occasion (colour harmony, how formal it is, which part of the look it lifts). List the best match for the outfit first; that piece is used for the style preview. Use only the facts in CATALOGUE: "Emerald-Cut" is a diamond shape, so never call such a piece green or say it has emeralds, and mention a stone colour only when the piece's name states it (for example Panna Green or Red Stone). Never mention the preview image.
+`;
 
 // --------------------------------------------------------------------------- deterministic answers (no model call)
 

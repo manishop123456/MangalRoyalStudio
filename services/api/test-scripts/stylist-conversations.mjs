@@ -146,7 +146,7 @@ const outfitCheck = (r, cacheOk = false) => {
   if (!r.products?.length) issues.push('no recommended pieces');
   if (r.products?.length > 3) issues.push('more than 3 pieces');
   if (r.image) {
-    if (r.label !== 'AI style preview — the actual piece may differ slightly. See product photos for exact design.') issues.push('wrong label');
+    if (r.label !== 'AI style preview on a model — the actual piece may differ slightly. See product photos for exact design.') issues.push('wrong label');
   } else if (!cacheOk) issues.push('no preview image: ' + (r.reply ?? '').slice(-120));
   return issues;
 };
