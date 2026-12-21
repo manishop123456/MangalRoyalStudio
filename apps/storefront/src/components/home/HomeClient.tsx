@@ -22,18 +22,21 @@ const STUDIO_IMAGE = '/api/public/product-images/FULL_SET/SKUDNG00003/SKUDNG0000
 const PROMISES = [
   {
     Icon: DiamondLineIcon,
+    logo: { src: '/certs/igi.png', alt: 'IGI – International Gemological Institute', width: 485, height: 239 },
     title: 'IGI, SGL & IDT Certified Lab-Grown Diamonds',
     text: 'Lab-grown diamonds certified by the International Gemological Institute.',
     href: null,
   },
   {
     Icon: HallmarkLineIcon,
+    logo: { src: '/certs/bis.png', alt: 'BIS Hallmark – Bureau of Indian Standards', width: 310, height: 231 },
     title: 'BIS-Hallmarked Gold',
     text: 'Gold purity hallmarked under the Bureau of Indian Standards.',
     href: null,
   },
   {
     Icon: ReturnLineIcon,
+    logo: null,
     title: `${BUSINESS_INFO.returnWindowDays}-Day Returns`,
     text: `Return or exchange within ${BUSINESS_INFO.returnWindowDays} days of delivery, as set out in our policy.`,
     href: '/pages/return-policy',
@@ -136,9 +139,13 @@ export function HomeClient({
             The Mangal Promise
           </h2>
           <ul className="mrs-promise__grid">
-            {PROMISES.map(({ Icon, title, text, href }) => (
+            {PROMISES.map(({ Icon, title, text, href, logo }) => (
               <li key={title} className="mrs-promise__item">
-                <Icon size={48} className="mrs-promise__icon" />
+                {logo ? (
+                  <img src={logo.src} alt={logo.alt} width={logo.width} height={logo.height} className="mrs-promise__logo" />
+                ) : (
+                  <Icon size={48} className="mrs-promise__icon" />
+                )}
                 <h3 className="mrs-promise__title">{title}</h3>
                 <p className="mrs-promise__text">
                   {text}{' '}

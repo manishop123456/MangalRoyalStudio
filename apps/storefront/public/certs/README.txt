@@ -1,5 +1,6 @@
-Certifying-lab logos used by src/components/CertBadge.tsx (CERT_LOGOS).
-
-No lab logo files are shipped yet. IGI, SGL and IDT appear as text only ("IGI" mark + "Certified by IGI · SGL · IDT").
-When the OFFICIAL logo file for a lab is supplied (from the lab's brand/media kit), add it here (e.g. igi.png, transparent
-PNG) and set it in CERT_LOGOS. Never draw or use a look-alike logo.
+Official badge logos (transparent PNGs supplied by the owner; used exactly as supplied - never recolour, redraw or re-crop):
+  bis.png      BIS Hallmark - Bureau of Indian Standards
+  igi.png      IGI - International Gemological Institute (shown on diamond products only)
+  buyback.png  Lifetime buyback
+Rendered by src/components/CertBadge.tsx (trust row on product pages) and the home-page "Mangal Promise".
+SGL and IDT are named in text only until their official logo files are supplied.

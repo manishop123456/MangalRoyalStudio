@@ -579,8 +579,9 @@
 
 /* Trust row */
 .pdp-trust {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
   gap: var(--space-3);
   margin: 0;
   padding: var(--space-4) 0 0;
@@ -588,15 +589,59 @@
   text-align: center;
 }
 .pdp-trust li {
+  flex: 1 1 0;
+  max-width: 200px;
+  min-width: 0;
+  display: flex;
+  justify-content: center;
+}
+/* Official badge logos: one shared height, width follows each file's proportions */
+.trust-badge {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: var(--space-2);
+}
+.trust-badge__logo {
+  display: block;
+  height: 56px;
+  width: auto;
+  max-width: 100%;
+  object-fit: contain;
+}
+.trust-badge__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  line-height: 1.3;
+  text-transform: uppercase;
+  color: var(--mrs-charcoal);
+}
+.pdp-trust__returns {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 0;
   font-size: 12px;
   font-weight: 500;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--mrs-charcoal);
+}
+@media (max-width: 480px) {
+  .pdp-trust {
+    gap: var(--space-2);
+  }
+  .trust-badge__logo {
+    height: 44px;
+  }
+  .trust-badge__text {
+    font-size: 10px;
+    letter-spacing: 0.04em;
+  }
 }
 .pdp-trust__icon {
   color: var(--mrs-gold);
@@ -1217,10 +1262,4 @@ body.has-sticky-bar {
 .pdp-size__mto a {
   color: var(--mrs-burgundy);
   font-weight: 600;
-}
-/* Trust-row lab badge: official IGI logo above "Certified by IGI · SGL · IDT", laid out like the BIS badge beside it */
-.cert-badge--labs {
-  flex-direction: column;
-  gap: var(--space-2);
-  text-align: center;
 }

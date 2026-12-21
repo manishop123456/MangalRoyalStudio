@@ -346,6 +346,12 @@
   color: var(--mrs-gold);
   margin-bottom: var(--space-4);
 }
+.mrs-promise__logo {
+  display: block;
+  height: 48px;
+  width: auto;
+  margin: 0 auto var(--space-4);
+}
 .mrs-promise__title {
   margin: 0 0 var(--space-2);
   font-family: var(--font-serif);

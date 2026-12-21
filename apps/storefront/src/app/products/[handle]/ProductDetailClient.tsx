@@ -36,7 +36,7 @@ import { productThumbnailSources } from '../../../lib/product-image-sources';
 import { ringSizeLabel, stockState } from '../../../lib/stock';
 import ProductCustomizer from '../../../components/ProductCustomizer';
 import { PricingSpecSection } from './PricingSpecSection';
-import { LabsCertBadge } from '../../../components/CertBadge';
+import { BisTrustBadge, BuybackTrustBadge, IgiTrustBadge } from '../../../components/CertBadge';
 import { RingSizePicker } from '../../../components/RingSizePicker';
 import { isStandardRingSize, parseRingSize } from '../../../lib/stock';
 import { CERT_LABS_TEXT, productAssurance, type CertLab } from '../../../lib/product-assurance';
@@ -46,7 +46,6 @@ import {
   CheckIcon,
   CopyIcon,
   DiamondLineIcon,
-  HallmarkLineIcon,
   PhoneIcon,
   ReturnLineIcon,
   WhatsAppIcon,
@@ -697,22 +696,24 @@ export default function ProductDetailClient({
           )}
 
           <ul className="pdp-trust" aria-label="Our assurances">
-            {assurance.showLabBadge && (
-              <li>
-                <LabsCertBadge />
-              </li>
-            )}
             {assurance.showBis && (
               <li>
-                <HallmarkLineIcon size={28} className="pdp-trust__icon" />
-                <span>BIS Hallmarked</span>
+                <BisTrustBadge />
+              </li>
+            )}
+            {assurance.showLabBadge && (
+              <li>
+                <IgiTrustBadge />
               </li>
             )}
             <li>
-              <ReturnLineIcon size={28} className="pdp-trust__icon" />
-              <Link href="/pages/return-policy">{BUSINESS_INFO.returnWindowDays}-Day Returns</Link>
+              <BuybackTrustBadge />
             </li>
           </ul>
+          <p className="pdp-trust__returns">
+            <ReturnLineIcon size={20} className="pdp-trust__icon" />
+            <Link href="/pages/return-policy">{BUSINESS_INFO.returnWindowDays}-Day Returns</Link>
+          </p>
         </div>
       </div>
 
