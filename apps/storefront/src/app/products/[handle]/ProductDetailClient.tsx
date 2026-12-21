@@ -36,10 +36,10 @@ import { productThumbnailSources } from '../../../lib/product-image-sources';
 import { ringSizeLabel, stockState } from '../../../lib/stock';
 import ProductCustomizer from '../../../components/ProductCustomizer';
 import { PricingSpecSection } from './PricingSpecSection';
-import { CertBadge } from '../../../components/CertBadge';
+import { LabsCertBadge } from '../../../components/CertBadge';
 import { RingSizePicker } from '../../../components/RingSizePicker';
 import { isStandardRingSize, parseRingSize } from '../../../lib/stock';
-import { productAssurance, type CertLab } from '../../../lib/product-assurance';
+import { CERT_LABS_TEXT, productAssurance, type CertLab } from '../../../lib/product-assurance';
 import { PriceBreakupSection } from './PriceBreakupSection';
 import { ProductGallery } from './ProductGallery';
 import {
@@ -252,7 +252,7 @@ export default function ProductDetailClient({
   // neutral eyebrow and no BIS / IGI; verified plain gold shows its hallmarked karat; IGI only with diamonds > 0.
   const assurance = product
     ? productAssurance({ ...product, pricingSpec }, selectedPurity)
-    : { verified: false, eyebrow: '', showBis: false, certLabs: [] as CertLab[] };
+    : { verified: false, eyebrow: '', showBis: false, certLabs: [] as CertLab[], showLabBadge: false };
   const effectivePrice =
     !product || !breakup || isPriceOnRequest
       ? 0
@@ -425,9 +425,7 @@ export default function ProductDetailClient({
                     <Link href="/pages/return-policy#exchange-buyback">Buyback {settings.buybackPercent}%</Link>
                   </li>
                   {assurance.showBis && <li>BIS Hallmarked</li>}
-                  {assurance.certLabs.map((lab) => (
-                    <li key={lab}>{lab} Certified</li>
-                  ))}
+                  {assurance.showLabBadge && <li>Certified by {CERT_LABS_TEXT}</li>}
                 </ul>
               </>
             )}
@@ -699,11 +697,11 @@ export default function ProductDetailClient({
           )}
 
           <ul className="pdp-trust" aria-label="Our assurances">
-            {assurance.certLabs.map((lab) => (
-              <li key={lab}>
-                <CertBadge lab={lab} />
+            {assurance.showLabBadge && (
+              <li>
+                <LabsCertBadge />
               </li>
-            ))}
+            )}
             {assurance.showBis && (
               <li>
                 <HallmarkLineIcon size={28} className="pdp-trust__icon" />

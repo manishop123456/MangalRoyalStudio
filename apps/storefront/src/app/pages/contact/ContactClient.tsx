@@ -55,7 +55,7 @@ export default function ContactClient({ skuParam }: { skuParam: string }) {
     setMinDate(todayInIndia());
   }, []);
 
-  // /pages/contact?sku=SKUDRG00038#appointment prefills "Piece of interest" with "<name> (<SKU>)".
+  // /contact?sku=SKUDRG00038#appointment prefills "Piece of interest" with "<name> (<SKU>)".
   useEffect(() => {
     if (!skuParam) return;
     const match = products.find((p) => p.sku.toLowerCase() === skuParam.toLowerCase());

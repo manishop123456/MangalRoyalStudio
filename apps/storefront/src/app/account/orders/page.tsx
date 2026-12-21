@@ -207,7 +207,7 @@ export default function AccountOrdersPage() {
                 No orders yet
               </h2>
               <p style={{ color: '#6B5B5B', fontSize: '14px', marginBottom: '20px' }}>
-                Explore our IGI-certified lab-grown diamond solitaires and fine jewellery collections.
+                Explore our IGI, SGL & IDT certified lab-grown diamond solitaires and fine jewellery collections.
               </p>
               <Link
                 href="/collections/all"

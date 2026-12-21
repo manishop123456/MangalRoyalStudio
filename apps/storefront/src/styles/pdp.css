@@ -1218,3 +1218,9 @@ body.has-sticky-bar {
   color: var(--mrs-burgundy);
   font-weight: 600;
 }
+/* Trust-row lab badge: official IGI logo above "Certified by IGI · SGL · IDT", laid out like the BIS badge beside it */
+.cert-badge--labs {
+  flex-direction: column;
+  gap: var(--space-2);
+  text-align: center;
+}

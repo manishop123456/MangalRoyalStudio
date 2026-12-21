@@ -22,7 +22,7 @@ const STUDIO_IMAGE = '/api/public/product-images/FULL_SET/SKUDNG00003/SKUDNG0000
 const PROMISES = [
   {
     Icon: DiamondLineIcon,
-    title: 'IGI-Certified Lab-Grown Diamonds',
+    title: 'IGI, SGL & IDT Certified Lab-Grown Diamonds',
     text: 'Lab-grown diamonds certified by the International Gemological Institute.',
     href: null,
   },
@@ -223,7 +223,7 @@ export function HomeClient({
           </h2>
           <p className="mrs-seo-note__text">
             Mangal Royal Studio, a proud unit of Mangal Royal Jewels Pvt Ltd (established 1975), brings together fifty
-            years of Indian jewellery heritage and IGI-certified EF-VVS lab-grown diamonds. Every ring, earring,
+            years of Indian jewellery heritage and IGI, SGL & IDT certified EF-VVS lab-grown diamonds. Every ring, earring,
             necklace, bracelet, and bangle is crafted in BIS-hallmarked 14K, 18K, and 22K gold
             {CHECKOUT_ENABLED ? ' with transparent component-level pricing' : ''}.
           </p>

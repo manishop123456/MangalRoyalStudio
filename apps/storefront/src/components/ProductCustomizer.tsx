@@ -432,7 +432,7 @@ export default function ProductCustomizer({
 
         {!priceAvailable || quoteError ? (
           <a
-            href="/pages/contact"
+            href="/contact"
             className="block w-full rounded bg-[var(--mrs-burgundy)] px-5 py-3 text-center text-xs font-semibold tracking-[0.16em] text-white uppercase"
             style={{ display: 'block', textAlign: 'center', padding: '12px 20px', background: 'var(--mrs-burgundy)', color: '#FFFFFF', fontSize: '12px', letterSpacing: '0.16em', textTransform: 'uppercase', textDecoration: 'none' }}
           >

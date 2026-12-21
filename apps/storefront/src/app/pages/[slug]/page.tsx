@@ -214,7 +214,7 @@ export default async function PolicyPage({ params }: { params: Promise<{ slug: s
         <Link href="/collections/all" className="mrs-btn-primary">
           Back To Shop
         </Link>
-        <Link href="/pages/contact" className="mrs-btn-outline">
+        <Link href="/contact" className="mrs-btn-outline">
           Contact Support
         </Link>
       </div>

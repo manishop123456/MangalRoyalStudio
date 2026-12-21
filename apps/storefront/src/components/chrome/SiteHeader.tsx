@@ -253,7 +253,7 @@ function MobileDrawer({ onClose }: { onClose: () => void }) {
             </li>
           ))}
           <li>
-            <Link href="/pages/about-us" onClick={onClose} className="mrs-drawer__plain">
+            <Link href="/about-us" onClick={onClose} className="mrs-drawer__plain">
               About Us
             </Link>
           </li>
@@ -471,7 +471,7 @@ export function SiteHeader() {
                 </Link>
               </li>
               <li className="mrs-nav__item">
-                <Link href="/pages/about-us" className={`mrs-nav__link ${isActive('/pages/about-us') ? 'is-active' : ''}`}>
+                <Link href="/about-us" className={`mrs-nav__link ${isActive('/about-us') ? 'is-active' : ''}`}>
                   About Us
                 </Link>
               </li>

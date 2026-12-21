@@ -51,11 +51,11 @@ const ANNOUNCEMENT_PREPAINT = `try{if(sessionStorage.getItem('mrs-announce-dismi
 export const metadata: Metadata = {
   metadataBase: new URL(getSiteUrl()),
   title: {
-    default: 'Mangal Royal Studio — IGI Certified Lab-Grown Diamond Fine Jewellery',
+    default: 'Mangal Royal Studio — IGI, SGL & IDT Certified Lab-Grown Diamond Fine Jewellery',
     template: '%s | Mangal Royal Studio',
   },
   description:
-    'A unit of Mangal Royal Jewels Pvt Ltd (Since 1975). Explore IGI-certified lab-grown diamond solitaire rings, earrings, necklaces, bracelets, bangles & pendants in BIS-hallmarked gold.',
+    'A unit of Mangal Royal Jewels Pvt Ltd (Since 1975). Explore IGI, SGL & IDT certified lab-grown diamond solitaire rings, earrings, necklaces, bracelets, bangles & pendants in BIS-hallmarked gold.',
   alternates: {
     canonical: '/',
   },
@@ -71,17 +71,17 @@ export const metadata: Metadata = {
     type: 'website',
     url: getSiteUrl(),
     siteName: 'Mangal Royal Studio',
-    title: 'Mangal Royal Studio — IGI Certified Lab-Grown Diamond Fine Jewellery',
+    title: 'Mangal Royal Studio — IGI, SGL & IDT Certified Lab-Grown Diamond Fine Jewellery',
     description:
-      'A unit of Mangal Royal Jewels Pvt Ltd (Since 1975). IGI-certified lab-grown diamond fine jewellery in BIS-hallmarked gold.',
+      'A unit of Mangal Royal Jewels Pvt Ltd (Since 1975). IGI, SGL & IDT certified lab-grown diamond fine jewellery in BIS-hallmarked gold.',
     // A real catalogue photograph (not stock imagery) so shared links show a preview.
     images: [{ url: absoluteUrl(DEFAULT_OG_IMAGE_PATH), alt: 'Mangal Royal Studio lab-grown diamond ring' }],
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Mangal Royal Studio — IGI Certified Lab-Grown Diamond Fine Jewellery',
+    title: 'Mangal Royal Studio — IGI, SGL & IDT Certified Lab-Grown Diamond Fine Jewellery',
     description:
-      'A unit of Mangal Royal Jewels Pvt Ltd (Since 1975). IGI-certified lab-grown diamond fine jewellery in BIS-hallmarked gold.',
+      'A unit of Mangal Royal Jewels Pvt Ltd (Since 1975). IGI, SGL & IDT certified lab-grown diamond fine jewellery in BIS-hallmarked gold.',
     images: [absoluteUrl(DEFAULT_OG_IMAGE_PATH)],
   },
 };

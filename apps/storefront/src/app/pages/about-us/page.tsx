@@ -425,7 +425,7 @@ export default function AboutUsPage() {
               worn and truly felt. We invite you to experience the Mangal Royal Studio difference.
             </p>
             <Link
-              href="/pages/contact"
+              href="/contact"
               style={{
                 display: 'inline-block',
                 paddingBottom: '6px',
@@ -524,7 +524,7 @@ export default function AboutUsPage() {
               SHOP COLLECTIONS
             </Link>
             <Link
-              href="/pages/contact"
+              href="/contact"
               style={{
                 padding: '14px 32px',
                 border: '1px solid #2D2021',

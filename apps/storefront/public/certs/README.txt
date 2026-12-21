@@ -1,3 +1,5 @@
-Official certifying-lab logos go here as igi.svg, sgl.svg and idt.svg (use the files each lab publishes in its own
-brand/media kit). Then set the matching entry in src/components/CertBadge.tsx (CERT_LOGOS) to its path.
-Until a file is supplied the badge shows the lab's name in text; no look-alike or generic icon is used.
+Certifying-lab logos used by src/components/CertBadge.tsx (CERT_LOGOS).
+
+No lab logo files are shipped yet. IGI, SGL and IDT appear as text only ("IGI" mark + "Certified by IGI · SGL · IDT").
+When the OFFICIAL logo file for a lab is supplied (from the lab's brand/media kit), add it here (e.g. igi.png, transparent
+PNG) and set it in CERT_LOGOS. Never draw or use a look-alike logo.

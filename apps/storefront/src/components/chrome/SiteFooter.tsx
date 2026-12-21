@@ -18,7 +18,7 @@ const COLUMNS: { title: string; links: FooterLink[] }[] = [
   {
     title: 'The Studio',
     links: [
-      { label: 'About Us', href: '/pages/about-us' },
+      { label: 'About Us', href: '/about-us' },
       { label: 'Book a Consultation', href: APPOINTMENT_HREF },
       { label: 'Customize', href: CUSTOMIZE_HREF },
       { label: 'Visit the Studio', href: STORE_MAPS_HREF, external: true },
@@ -47,7 +47,7 @@ const COLUMNS: { title: string; links: FooterLink[] }[] = [
   {
     title: 'Customer Care',
     links: [
-      { label: 'Contact Us', href: '/pages/contact' },
+      { label: 'Contact Us', href: '/contact' },
       { label: 'Jewellery Care Guide', href: '/pages/care-guide' },
       { label: 'Wishlist', href: '/pages/wishlist' },
       { label: 'WhatsApp Us', href: whatsappHref(), external: true },

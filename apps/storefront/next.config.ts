@@ -42,12 +42,22 @@ const nextConfig: NextConfig = {
     NEXT_PUBLIC_API_BASE_URL: normalizedStorefrontApiUrl,
   },
   async redirects() {
-    if (checkoutEnabled) return [];
-    return PRICE_BAND_COLLECTION_HANDLES.map((handle) => ({
-      source: `/collections/${handle}`,
-      destination: '/collections/all',
-      permanent: false,
-    }));
+    // One canonical URL per page (duplicate-content fix): /pages/<x> -> /<x>.
+    const canonical = [
+      { source: '/pages/about-us', destination: '/about-us', permanent: true },
+      { source: '/pages/contact', destination: '/contact', permanent: true },
+      { source: '/pages/order-tracking', destination: '/order-tracking', permanent: true },
+      { source: '/pages/wishlist', destination: '/wishlist', permanent: true },
+    ];
+    if (checkoutEnabled) return canonical;
+    return [
+      ...canonical,
+      ...PRICE_BAND_COLLECTION_HANDLES.map((handle) => ({
+        source: `/collections/${handle}`,
+        destination: '/collections/all',
+        permanent: false,
+      })),
+    ];
   },
   async rewrites() {
     return useInternalApiRewrite

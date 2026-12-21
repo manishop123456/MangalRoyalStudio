@@ -1,7 +1,7 @@
 import { BUSINESS_INFO } from './business-info';
 
 /** Studio appointment / enquiry form. */
-export const APPOINTMENT_HREF = '/pages/contact#appointment';
+export const APPOINTMENT_HREF = '/contact#appointment';
 
 /**
  * Where the "CUSTOMIZE" navigation entry points. No active product currently has a customization profile
@@ -10,10 +10,10 @@ export const APPOINTMENT_HREF = '/pages/contact#appointment';
  */
 export const CUSTOMIZE_HREF = APPOINTMENT_HREF;
 
-/** Enquiry form for a specific piece: /pages/contact?sku=<SKU>#appointment (prefills "Piece of interest"). */
+/** Enquiry form for a specific piece: /contact?sku=<SKU>#appointment (prefills "Piece of interest"). */
 export function enquiryHref(sku?: string | null): string {
   const clean = (sku || '').trim();
-  return clean ? `/pages/contact?sku=${encodeURIComponent(clean)}#appointment` : APPOINTMENT_HREF;
+  return clean ? `/contact?sku=${encodeURIComponent(clean)}#appointment` : APPOINTMENT_HREF;
 }
 
 /** Google Maps search link for the studio address. Opens in a new tab. */

@@ -19,8 +19,8 @@ export const ENQUIRY_MODE = !CHECKOUT_ENABLED;
 
 /** Collection banner copy. The "live transparent pricing" claim is only made when prices are live. */
 export const COLLECTION_BANNER_COPY = CHECKOUT_ENABLED
-  ? 'IGI-certified lab-grown diamond jewellery crafted in BIS-hallmarked gold with live transparent pricing.'
-  : 'IGI-certified lab-grown diamond jewellery crafted in BIS-hallmarked gold.';
+  ? 'IGI, SGL & IDT certified lab-grown diamond jewellery crafted in BIS-hallmarked gold with live transparent pricing.'
+  : 'IGI, SGL & IDT certified lab-grown diamond jewellery crafted in BIS-hallmarked gold.';
 
 /**
  * Demo switch (build time): while Razorpay is in TEST mode the API can let any signed-in account buy

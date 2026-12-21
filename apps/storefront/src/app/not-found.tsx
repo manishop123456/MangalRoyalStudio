@@ -11,7 +11,7 @@ export default function NotFoundPage() {
         404 — THIS VAULT PAGE HAS MOVED
       </h1>
       <p style={{ fontSize: '14px', color: '#6B5B5B', marginBottom: '28px' }}>
-        The jewellery piece or page you are looking for could not be found. Explore our IGI-certified lab-grown diamond collections below.
+        The jewellery piece or page you are looking for could not be found. Explore our IGI, SGL & IDT certified lab-grown diamond collections below.
       </p>
       <Link
         href="/"

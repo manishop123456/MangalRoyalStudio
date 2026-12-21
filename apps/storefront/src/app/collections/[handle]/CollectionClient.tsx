@@ -303,6 +303,7 @@ export default function CollectionClient({
         </aside>
 
         <div className="mrs-collection__main" ref={gridTop}>
+          <h2 className="mrs-visually-hidden">Designs</h2>
           <div className="mrs-collection__toolbar">{sortSelect}</div>
 
           {showSkeleton ? (

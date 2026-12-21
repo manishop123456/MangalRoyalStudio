@@ -49,24 +49,25 @@ describe('productAssurance', () => {
       eyebrow: NEUTRAL_EYEBROW,
       showBis: false,
       certLabs: [],
+      showLabBadge: false,
     });
   });
   it('verified plain gold shows its karat and BIS only', () => {
     const a = productAssurance({ ...base, specificationVerified: true, priceOnRequest: false, priceBreakup: plainBreakup }, '22K');
-    expect(a).toEqual({ verified: true, eyebrow: 'BIS-hallmarked 22K gold', showBis: true, certLabs: [] });
+    expect(a).toEqual({ verified: true, eyebrow: 'BIS-hallmarked 22K gold', showBis: true, certLabs: [], showLabBadge: false });
   });
-  it('verified diamond piece with NO lab on record names no lab (never defaults to IGI)', () => {
+  it('every verified diamond piece shows the IGI · SGL · IDT eyebrow and the one trust badge, whatever lab its record names', () => {
     const a = productAssurance({ ...base, specificationVerified: true, priceOnRequest: false, priceBreakup: diamondBreakup });
-    expect(a).toEqual({ verified: true, eyebrow: 'Lab-grown diamond', showBis: true, certLabs: [] });
+    expect(a).toEqual({ verified: true, eyebrow: 'Lab-grown diamond (IGI · SGL · IDT)', showBis: true, certLabs: [], showLabBadge: true });
   });
   it('shows the lab the record states: IGI, SGL or IDT, and several only when the record lists several', () => {
     const piece = (...labs: (string | undefined)[]) => ({ ...base, diamondComponents: labs.map((certification) => ({ certification })) as never, specificationVerified: true, priceOnRequest: false, priceBreakup: diamondBreakup });
     expect(productAssurance(piece('SGL')).certLabs).toEqual(['SGL']);
     expect(productAssurance(piece('IDT', 'IDT')).certLabs).toEqual(['IDT']);
     expect(productAssurance(piece('IGI', 'SGL')).certLabs).toEqual(['IGI', 'SGL']);
-    expect(productAssurance(piece('SGL')).eyebrow).toBe('SGL-certified lab-grown diamond');
+    expect(productAssurance(piece('SGL')).eyebrow).toBe('Lab-grown diamond (IGI · SGL · IDT)');
     expect(productAssurance(piece('GIA')).certLabs).toEqual([]);
-    expect(productAssurance(piece(undefined)).eyebrow).toBe('Lab-grown diamond');
+    expect(productAssurance(piece('GIA')).showLabBadge).toBe(true);
   });
   it('labels metal by karat', () => {
     expect(metalLabel('18K')).toBe('18K gold');
@@ -88,6 +89,6 @@ describe('productFallbackDescription', () => {
     ).toBe('Piece — BIS-hallmarked 18K gold jewellery by Mangal Royal Studio.');
     expect(
       productFallbackDescription({ ...base, specificationVerified: true, priceOnRequest: false, priceBreakup: diamondBreakup })
-    ).toContain('Lab-grown diamond jewellery');
+    ).toContain('IGI, SGL & IDT certified lab-grown diamond jewellery');
   });
 });

@@ -83,7 +83,7 @@ export default function SearchClient({ urlQ }: { urlQ: string }) {
               View All Jewellery
             </Link>
             <Link
-              href="/pages/contact#appointment"
+              href="/contact#appointment"
               style={{
                 padding: '10px 24px',
                 border: '1px solid var(--mrs-burgundy)',

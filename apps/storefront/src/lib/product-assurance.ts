@@ -59,6 +59,9 @@ export function metalLabel(purity: MetalPurity | string | null | undefined): str
   return 'gold';
 }
 
+/** Every diamond piece is certified by one of these labs; the badge names all three (only IGI has an official logo file so far). */
+export const CERT_LABS_TEXT = 'IGI · SGL · IDT';
+
 export interface ProductAssurance {
   verified: boolean;
   /** PDP eyebrow line above the title. */
@@ -67,6 +70,8 @@ export interface ProductAssurance {
   showBis: boolean;
   /** Certifying lab badge(s): only labs the product record states (empty = no lab claim). */
   certLabs: CertLab[];
+  /** One "Certified by IGI · SGL · IDT" trust badge: verified pieces that carry diamonds. */
+  showLabBadge: boolean;
 }
 
 /**
@@ -75,14 +80,15 @@ export interface ProductAssurance {
  * (defaults to the product's own).
  */
 export function productAssurance(product: AssuranceFacts, purity?: MetalPurity | string | null): ProductAssurance {
-  if (!pieceIsVerified(product)) return { verified: false, eyebrow: NEUTRAL_EYEBROW, showBis: false, certLabs: [] };
+  if (!pieceIsVerified(product)) return { verified: false, eyebrow: NEUTRAL_EYEBROW, showBis: false, certLabs: [], showLabBadge: false };
   const diamonds = pieceHasDiamonds(product);
   const labs = diamonds ? certificationLabs(product) : [];
   return {
     verified: true,
-    eyebrow: diamonds ? (labs.length ? `${labs.join(' & ')}-certified lab-grown diamond` : 'Lab-grown diamond') : `BIS-hallmarked ${metalLabel(purity ?? product.metalPurity)}`,
+    eyebrow: diamonds ? `Lab-grown diamond (${CERT_LABS_TEXT})` : `BIS-hallmarked ${metalLabel(purity ?? product.metalPurity)}`,
     showBis: true,
     certLabs: labs,
+    showLabBadge: diamonds,
   };
 }
 
@@ -90,7 +96,7 @@ export function productAssurance(product: AssuranceFacts, purity?: MetalPurity |
 export function productFallbackDescription(product: AssuranceFacts & { title: string }): string {
   const a = productAssurance(product);
   if (!a.verified) return `${product.title} by Mangal Royal Studio.`;
-  return a.eyebrow.includes('diamond')
-    ? `${product.title} — ${a.eyebrow} jewellery in BIS-hallmarked gold by Mangal Royal Studio.`
+  return a.showLabBadge
+    ? `${product.title} — IGI, SGL & IDT certified lab-grown diamond jewellery in BIS-hallmarked gold by Mangal Royal Studio.`
     : `${product.title} — BIS-hallmarked ${metalLabel(product.metalPurity)} jewellery by Mangal Royal Studio.`;
 }
