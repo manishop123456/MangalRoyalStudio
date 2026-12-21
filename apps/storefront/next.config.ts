@@ -38,6 +38,9 @@ const nextConfig: NextConfig = {
   // Optional separate build directory (e.g. verification builds next to a running `next dev`). Default unchanged.
   distDir: process.env.NEXT_DIST_DIR || '.next',
   reactStrictMode: true,
+  // Emit <title>/meta description inside <head> for every user agent (default streams them into <body>, which
+  // Lighthouse reports as a missing meta description).
+  htmlLimitedBots: /.*/,
   env: {
     NEXT_PUBLIC_API_BASE_URL: normalizedStorefrontApiUrl,
   },

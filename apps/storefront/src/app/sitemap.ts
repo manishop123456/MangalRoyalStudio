@@ -1,36 +1,24 @@
 import type { MetadataRoute } from 'next';
 import { getSiteUrl } from '../lib/site-url';
+import { internalApiOrigin } from '../lib/page-metadata';
 import { PRODUCT_LINES } from '../lib/catalogue-nav';
 
 export const dynamic = 'force-dynamic';
 
 interface SitemapProduct {
-  slug?: string;
+  handle?: string;
   status?: string;
   updatedAt?: string;
 }
 
+/** Same public API the product pages use (internal origin on the server). Never throws: an outage just yields no product URLs. */
 async function fetchActiveProductHandles(): Promise<SitemapProduct[]> {
-  const apiBase = (
-    process.env.API_INTERNAL_URL ||
-    process.env.NEXT_PUBLIC_API_BASE_URL ||
-    'http://localhost:4000/api'
-  ).replace(/\/+$/, '');
-
   try {
-    const res = await fetch(`${apiBase}/storefront/products?pageSize=250`, {
-      cache: 'no-store',
-    });
+    const res = await fetch(`${internalApiOrigin()}/api/products?limit=1000`, { cache: 'no-store', signal: AbortSignal.timeout(8000) });
     if (!res.ok) return [];
-    const data = (await res.json()) as { items?: SitemapProduct[]; products?: SitemapProduct[] };
-    const list = Array.isArray(data.items)
-      ? data.items
-      : Array.isArray(data.products)
-        ? data.products
-        : [];
-    return list.filter(
-      (item) => typeof item.slug === 'string' && item.slug.length > 0 && item.status !== 'DRAFT'
-    );
+    const data = (await res.json()) as { products?: SitemapProduct[]; items?: SitemapProduct[] };
+    const list = Array.isArray(data.products) ? data.products : Array.isArray(data.items) ? data.items : [];
+    return list.filter((item) => typeof item.handle === 'string' && item.handle.length > 0 && (!item.status || item.status === 'ACTIVE'));
   } catch {
     return [];
   }
@@ -55,7 +43,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   const activeProducts = await fetchActiveProductHandles();
   const productRoutes: MetadataRoute.Sitemap = activeProducts.map((p) => ({
-    url: `${siteUrl}/products/${encodeURIComponent(p.slug!)}`,
+    url: `${siteUrl}/products/${encodeURIComponent(p.handle!)}`,
     lastModified: p.updatedAt ? new Date(p.updatedAt) : now,
     changeFrequency: 'weekly',
     priority: 0.85,

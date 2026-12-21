@@ -57,12 +57,11 @@ describe('lightbox zoom variant', () => {
 });
 
 describe('gallery high-DPI sources', () => {
-  it('serves the studio .webp as 1x and its _zoom.webp as 2x, without sizes', () => {
+  it('serves only the 800px .webp (never _zoom.webp), without sizes', () => {
     const png = '/api/public/product-images/BRACLET/SKUBGG00002/SKUBGG00002_p01_r1c1.png';
     expect(productImageSources(png, '100vw')).toEqual({
       srcSet:
-        '/api/public/product-images/BRACLET/SKUBGG00002/SKUBGG00002_p01_r1c1.webp 1x, ' +
-        '/api/public/product-images/BRACLET/SKUBGG00002/SKUBGG00002_p01_r1c1_zoom.webp 2x',
+        '/api/public/product-images/BRACLET/SKUBGG00002/SKUBGG00002_p01_r1c1.webp 1x',
     });
   });
   it('maps a studio PNG to its same-size .webp and leaves anything else alone', () => {

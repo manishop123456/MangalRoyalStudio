@@ -23,7 +23,7 @@ export function webpVariantUrl(src: string): string | null {
 
 /**
  * srcSet/sizes for any product photograph (gallery, cards, menu promo). Studio photographs: the 800px `.webp`
- * as 1x and the `_zoom.webp` as 2x; the caller keeps `src` as the `.png`, which SafeImage retries if the chosen
+ * as the only candidate (the `_zoom.webp` is lightbox-only); the caller keeps `src` as the `.png`, which SafeImage retries if the chosen
  * srcSet candidate fails. Shopify CDN images get a width-descriptor srcSet with `sizes`. Anything else: none.
  */
 export function productImageSources(
@@ -31,9 +31,9 @@ export function productImageSources(
   sizes: string,
   shopifyWidths?: readonly number[]
 ): { srcSet?: string; sizes?: string } {
-  const zoom = zoomVariantUrl(src);
+  // The 1800px _zoom.webp is deliberately NOT a 2x candidate: it must only load once zoom is used.
   const webp = webpVariantUrl(src);
-  if (zoom && webp && !/[\s,]/.test(src + zoom + webp)) return { srcSet: `${webp} 1x, ${zoom} 2x` };
+  if (webp && !/[\s,]/.test(src + webp)) return { srcSet: `${webp} 1x` };
   const shopify = buildShopifyImageSrcSet(src, shopifyWidths);
   return shopify ? { srcSet: shopify, sizes } : {};
 }
