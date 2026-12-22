@@ -6,6 +6,14 @@ const site = 'https://mangalroyalstudio.com';
 const money = (v: unknown) => '₹' + Number(v).toLocaleString('en-IN', { maximumFractionDigits: 2 });
 type Details = { street: string; images: Map<string, string> };
 
+/** "18K YELLOW GOLD" -> "18K Yellow Gold · ", "18K" -> "18K gold · ", missing -> "". */
+export function metalLabel(purity: unknown): string {
+  const raw = typeof purity === 'string' ? purity.trim() : '';
+  if (!raw) return '';
+  const nice = raw.replace(/[A-Za-z]+/g, w => /^\d*k$/i.test(w) ? w.toUpperCase() : w[0]!.toUpperCase() + w.slice(1).toLowerCase());
+  return (/gold|platinum|silver/i.test(nice) ? nice : nice + ' gold') + ' · ';
+}
+
 export function orderEmail(order: OrderRecord, details: Details, store: boolean) {
   const paragraphs = [store ? 'Payment received' : 'Thank you, ' + order.customerName + '. We have received your payment.'];
   const images: Record<number, string> = {};
@@ -14,11 +22,11 @@ export function orderEmail(order: OrderRecord, details: Details, store: boolean)
     if (src && /^(https:\/\/|\/(?!\/))/i.test(src)) {
       images[paragraphs.length] = src.startsWith('/') ? site + src : src;
     }
-    paragraphs.push(line.title + ' · ' + line.sku + '\n' + (line.metalPurity ? line.metalPurity + ' gold · ' : '') + line.quantity + ' × ' + money(line.purchaseTimePriceInr));
+    paragraphs.push(line.title + ' · ' + line.sku + '\n' + metalLabel(line.metalPurity) + line.quantity + ' × ' + money(line.purchaseTimePriceInr));
     const b = line.priceBreakup;
     if (b && b.matchesChargedPrice !== false) {
       const components = Object.entries({ 'Gold value': b.goldValueInr, Making: b.makingChargeValueInr, Diamonds: b.diamondValueInr, 'GST (3%)': b.gstAmountInr })
-        .filter(([,v]) => Number.isFinite(Number(v))).map(([k,v]) => k + ' ' + money(v));
+        .filter(([k,v]) => Number.isFinite(Number(v)) && (k !== 'Diamonds' || Number(v) > 0)).map(([k,v]) => k + ' ' + money(v));
       if (components.length) paragraphs.push('Per piece\n' + components.join('\n'));
     }
   }

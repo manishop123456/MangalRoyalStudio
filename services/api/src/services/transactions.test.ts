@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { resetEmail, verificationEmail, sendEmail, setMailTransportForTests } from './mailer.js';
-import { enquiryEmail, orderEmail } from './transactions.js';
+import { enquiryEmail, metalLabel, orderEmail } from './transactions.js';
 import type { OrderRecord } from '../store/data-store.js';
 
 const order = { id: '1', orderNumber: 'MRS-123', customerName: 'Test', customerPhone: '123', customerEmail: 'buyer@test.invalid',
@@ -9,6 +9,16 @@ const order = { id: '1', orderNumber: 'MRS-123', customerName: 'Test', customerP
 } as unknown as OrderRecord;
 
 describe('Transactional mail', () => {
+  it('labels metal once and hides a zero diamond value', () => {
+    expect(metalLabel('18K YELLOW GOLD')).toBe('18K Yellow Gold · ');
+    expect(metalLabel('18K')).toBe('18K gold · ');
+    expect(metalLabel(undefined)).toBe('');
+    const band = { ...order, lineItems: [{ ...order.lineItems[0]!, metalPurity: '18K YELLOW GOLD', priceBreakup: { goldValueInr: 1, makingChargeValueInr: 1, diamondValueInr: 0, gstAmountInr: 1 } }] } as OrderRecord;
+    const { text } = orderEmail(band, { street: '', images: new Map() }, false);
+    expect(text).not.toMatch(/gold gold|undefined/i);
+    expect(text).not.toContain('Diamonds');
+  });
+
   for (const [name, message] of Object.entries({
     verification: verificationEmail('https://test.invalid'), reset: resetEmail('https://test.invalid'),
     enquiry: enquiryEmail('APT-1', { notes: '<hello>' }),
