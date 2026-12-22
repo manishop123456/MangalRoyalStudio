@@ -4,6 +4,8 @@ import type { JewelleryProductSpec } from '@mrs/shared';
 import { invokeApp } from '../test-support/invoke-app.js';
 import { GeminiError, type GeminiRequest, type GeminiResult, type GeminiTransport } from './gemini-client.js';
 import { registerStylistRoutes } from './stylist-routes.js';
+import { checkPreviewImage } from './preview-check.js';
+import { RecentPicks } from './recent-picks.js';
 import {
   FALLBACK_REPLY,
   RESTING_REPLY,
@@ -16,6 +18,7 @@ import {
   quickEstimateReply,
   selectCandidates,
   selectOutfitCandidates,
+  sanitizeOutfitDescription,
   outfitFitScore,
   sanitizeOutfitRead,
   type PolicyFacts,
@@ -264,6 +267,7 @@ describe('stylist routes', () => {
 
   it('outfit match: grounded suggestion plus a labelled AI-generated image', async () => {
     script = [
+      read,
       json('A soft pastel outfit pairs nicely with [[SKUDTG00114]].', ['SKUDTG00114']),
       () => ({ text: '', images: [{ mimeType: 'image/png', data: 'AAAA' }] }),
     ];
@@ -273,10 +277,11 @@ describe('stylist routes', () => {
     expect(r.body.label).toBe('AI style preview on a model — the actual piece may differ slightly. See product photos for exact design.');
     expect(r.body.image).toEqual({ mimeType: 'image/png', data: 'AAAA' });
     expect(r.body.products[0].sku).toBe('SKUDTG00114');
-    expect(calls[1]!.model).toBe('gemini-3.1-flash-lite-image');
-    expect(JSON.stringify(calls[1]!.body.generationConfig)).toContain('1K');
-    // the outfit photo is passed to the image model, and nothing is stored
-    expect(JSON.stringify(calls[1]!.body)).toContain('inlineData');
+    expect(calls[2]!.model).toBe('gemini-3.1-flash-lite-image');
+    expect(JSON.stringify(calls[2]!.body.generationConfig)).toContain('1K');
+    // the customer's photo goes to the chat models only; the image model gets text (and a product photo when one exists)
+    expect(JSON.stringify(calls[2]!.body)).not.toContain(PNG.toString('base64'));
+    expect(JSON.stringify(calls[0]!.body)).toContain(PNG.toString('base64'));
   });
 
   it('outfit match: image quota keeps the text suggestion and says the preview is resting', async () => {
@@ -431,6 +436,7 @@ describe('stylist routes: launch update', () => {
   const read = () => ({ text: JSON.stringify({ style: 'ethnic', colours: ['red'] }), images: [], usage: { inputTokens: 500, outputTokens: 20 } });
   const img = () => ({ text: '', images: [{ mimeType: 'image/png', data: 'AAAA' }], usage: { inputTokens: 900, outputTokens: 1120 } });
   const store = new Map<string, unknown>();
+  let checks: boolean[] = [];
   const app = express();
   app.use(express.json({ limit: '10mb' }));
   const handle = registerStylistRoutes(app, {
@@ -439,6 +445,10 @@ describe('stylist routes: launch update', () => {
     addAuditLog: async () => undefined,
     productAssetsBaseDir: '/nonexistent',
     transport,
+    checkPreview: async () => {
+      const ok = checks.length ? checks.shift()! : true;
+      return { ok, reason: ok ? undefined : 'flat_area', flatFraction: 0, worstEdgeFraction: 0 };
+    },
     settings: { get: async (k) => store.get(k) ?? null, set: async (k, v) => void store.set(k, JSON.parse(JSON.stringify(v))) },
   });
   const saved = { ...process.env };
@@ -446,6 +456,7 @@ describe('stylist routes: launch update', () => {
     process.env.STYLIST_ENABLED = 'true';
     calls = [];
     script = [];
+    checks = [];
   });
   afterEach(() => {
     process.env = { ...saved };
@@ -483,13 +494,13 @@ describe('stylist routes: launch update', () => {
   });
 
   it('outfit: caches the same photo + piece (one image charge), caps 3 images per visitor, labels every image', async () => {
-    script = [json('Soft pastel saree with a boat neck suits [[SKUDTG00114]].', ['SKUDTG00114']), img];
+    script = [read, json('Soft pastel saree suits [[SKUDTG00114]].', ['SKUDTG00114']), img];
     const first = await outfit(1, '10.0.0.7', { sku: 'SKUDTG00114' });
     expect(first.body.label).toMatch(/^AI style preview on a model — the actual piece may differ slightly/);
     expect(first.body.previewSku).toBe('SKUDTG00114');
-    expect(calls).toHaveLength(2);
+    expect(calls).toHaveLength(3);
     const again = await outfit(1, '10.0.0.7', { sku: 'SKUDTG00114' });
-    expect(calls).toHaveLength(2); // nothing new was generated
+    expect(calls).toHaveLength(3); // nothing new was generated
     expect(again.body.cached).toBe(true);
     expect(again.body.image).toEqual(first.body.image);
     // photos 2 and 3 generate; the 4th photo from the same visitor gets text only
@@ -513,6 +524,51 @@ describe('stylist routes: launch update', () => {
     expect(sys).toMatch(/price groups/);
     expect(sys).toMatch(/few options across budgets/);
     expect(JSON.stringify(calls[1]!.body.contents)).toMatch(/no specific details you are unsure of/);
+  });
+
+  const outfitDesc = () => ({ text: JSON.stringify({ style: 'ethnic', colours: ['maroon'], description: 'A rich maroon lehenga with gold embroidery for a festive evening.' }), images: [], usage: { inputTokens: 500, outputTokens: 40 } });
+
+  it('the customer photo never reaches the image model: it gets the text description and a generic-model instruction', async () => {
+    script = [outfitDesc, json('Try [[SKUDTG00114]].', ['SKUDTG00114']), img];
+    const r = await outfit(41, '10.0.0.41');
+    expect(r.body.aiGenerated).toBe(true);
+    const imageCall = calls.find((c) => c.model.includes('image'))!;
+    const sent = JSON.stringify(imageCall.body);
+    expect(sent).not.toContain(PNGB(41).toString('base64'));
+    expect(sent).toContain('A rich maroon lehenga with gold embroidery');
+    expect(sent).toMatch(/does not resemble any real person/);
+    expect(calls.filter((c) => !c.model.includes('image')).some((c) => JSON.stringify(c.body).includes(PNGB(41).toString('base64')))).toBe(true);
+  });
+
+  it('a broken preview is retried once; both attempts count toward the daily total', async () => {
+    const before = (await handle.usage.snapshot()).today.images;
+    checks = [false, true];
+    script = [outfitDesc, json('Try [[SKUDTG00114]].', ['SKUDTG00114']), img, img];
+    const r = await outfit(42, '10.0.0.42');
+    expect(r.body.aiGenerated).toBe(true);
+    expect(calls.filter((c) => c.model.includes('image'))).toHaveLength(2);
+    expect((await handle.usage.snapshot()).today.images - before).toBe(2);
+  });
+
+  it('two broken previews: matches are shown without a preview and with the plain line', async () => {
+    const before = (await handle.usage.snapshot()).today.images;
+    checks = [false, false];
+    script = [outfitDesc, json('Try [[SKUDTG00114]].', ['SKUDTG00114']), img, img];
+    const r = await outfit(43, '10.0.0.43');
+    expect(r.body.aiGenerated).toBe(false);
+    expect(r.body.image).toBeNull();
+    expect(r.body.label).toBeUndefined();
+    expect(r.body.products[0].sku).toBe('SKUDTG00114');
+    expect(r.body.reply).toContain('Preview not available right now — here are your matches');
+    expect(calls.filter((c) => c.model.includes('image'))).toHaveLength(2);
+    expect((await handle.usage.snapshot()).today.images - before).toBe(2);
+  });
+
+  it('pieces shown in recent sessions are remembered site-wide', async () => {
+    script = [json('Try [[SKUDTG00114]].', ['SKUDTG00114'])];
+    await chat('earrings please');
+    const saved = store.get('stylistRecentPicks') as { sessions: string[][] };
+    expect(saved.sessions.at(-1)).toEqual(['SKUDTG00114']);
   });
 
   it('budget guard switches images off but keeps chat and text suggestions', async () => {
@@ -650,8 +706,77 @@ describe('outfit-aware selection', () => {
   });
 
   it('sanitizeOutfitRead falls back safely on bad model output', () => {
-    expect(sanitizeOutfitRead({ style: 'goth', colours: ['red', 'chartreuse', 'x'] })).toEqual({ style: 'indo_western', colours: ['red'] });
-    expect(sanitizeOutfitRead(null)).toEqual({ style: 'indo_western', colours: [] });
+    expect(sanitizeOutfitRead({ style: 'goth', colours: ['red', 'chartreuse', 'x'] })).toMatchObject({ style: 'indo_western', colours: ['red'] });
+    expect(sanitizeOutfitRead(null)).toMatchObject({ style: 'indo_western', colours: [] });
     expect(sanitizeOutfitRead({ style: 'western', colours: ['black', 'white', 'blue', 'green'] }).colours).toHaveLength(3);
+  });
+});
+
+describe('outfit bands, variety and description safety', () => {
+  const mk2 = (sku: string, title: string, category: string, price: number) =>
+    P(sku, { title, category, currentShopifyPriceInr: String(price), effectivePriceInr: String(price) });
+  const shop2 = buildCatalogue([
+    mk2('SKUA1', 'Nanhi Petite Diamond Studs', 'Earrings', 26000),
+    mk2('SKUA2', 'Titli Butterfly Pavé Studs', 'Earrings', 28000),
+    mk2('SKUA3', 'Shikhar Emerald-Cut Drop Earrings', 'Earrings', 54000),
+    mk2('SKUA4', 'Laal Red Stone Pendant Set', 'Necklaces', 118000),
+    mk2('SKUA5', 'Gulab Slim Tennis Bracelet', 'Bracelets', 250000),
+    mk2('SKUA6', 'Begum Green Stone Drop Pendant Set', 'Pendants', 201000),
+    mk2('SKUA7', 'Lehar Diagonal Textured Band', 'Rings', 26000),
+    mk2('SKUA8', 'Rajkumari Station Diamond Necklace Set', 'Necklaces', 456000),
+  ]);
+  const look = { style: 'ethnic' as const, colours: ['maroon'], description: '' };
+
+  it('no budget: fixed bands (entry < 50k, mid 50k-1.5L, premium > 1.5L)', () => {
+    const t = selectOutfitCandidates(shop2, look, { rng: () => 0 }).tiers;
+    for (const e of t.entry) expect(e.priceInr!).toBeLessThan(50000);
+    for (const e of t.mid) expect(e.priceInr!).toBeGreaterThanOrEqual(50000), expect(e.priceInr!).toBeLessThanOrEqual(150000);
+    for (const e of t.premium) expect(e.priceInr!).toBeGreaterThan(150000);
+    expect(t.entry.length && t.mid.length && t.premium.length).toBeTruthy();
+  });
+
+  it('a band with no good match is skipped, not stretched', () => {
+    const onlyRings = buildCatalogue([mk2('SKUR9', 'Lehar Diagonal Textured Band', 'Rings', 26000), mk2('SKUN9', 'Panna Green Pendant Diamond Necklace Set', 'Necklaces', 720000)]);
+    const sel = selectOutfitCandidates(onlyRings, look, { rng: () => 0 });
+    expect(sel.tiers.entry).toEqual([]); // a plain ring is a poor fit for an ethnic outfit
+    expect(sel.tiers.mid).toEqual([]);
+    expect(sel.tiers.premium.map((e) => e.sku)).toEqual(['SKUN9']);
+  });
+
+  it('recently shown pieces rank lower, softly: a clearly better match still wins', () => {
+    const base = selectOutfitCandidates(shop2, look, { rng: () => 0, perTier: 1 }).tiers;
+    const top = base.premium[0]!.sku;
+    const pen = selectOutfitCandidates(shop2, look, { rng: () => 0, perTier: 1, recent: new Map([[top, 20]]) }).tiers;
+    expect(pen.premium[0]!.sku).not.toBe(top);
+    const lone = buildCatalogue([mk2('SKUL1', 'Panna Green Pendant Diamond Necklace Set', 'Necklaces', 720000), mk2('SKUL2', 'Rajwada Statement Necklace Set', 'Necklaces', 456000)]);
+    expect(selectOutfitCandidates(lone, look, { rng: () => 0, perTier: 1, recent: new Map([['SKUL1', 4]]) }).tiers.premium[0]!.sku).toBe('SKUL1');
+  });
+
+  it('the outfit description keeps outfit sentences only and never the person', () => {
+    expect(sanitizeOutfitDescription('A maroon silk lehenga with gold borders. She has fair skin and long hair. Suited for a wedding.', 'ethnic', ['maroon'])).toBe('A maroon silk lehenga with gold borders. Suited for a wedding.');
+    expect(sanitizeOutfitDescription('The woman has a slim body.', 'western', ['black'])).toBe('A black western outfit.');
+    expect(sanitizeOutfitDescription(undefined, 'ethnic', [])).toBe('A traditional Indian outfit.');
+  });
+
+  it('RecentPicks keeps the last 20 sessions', async () => {
+    const r = new RecentPicks();
+    for (let i = 0; i < 25; i++) await r.record(['SKU' + (i % 3)]);
+    const c = await r.counts();
+    expect([...c.values()].reduce((a, b) => a + b, 0)).toBe(20);
+  });
+});
+
+describe('preview check', () => {
+  it('flags blank flat patches and passes noisy photos', async () => {
+    const sharp = (await import('sharp')).default;
+    const noise = Buffer.alloc(256 * 256 * 3);
+    for (let i = 0; i < noise.length; i++) noise[i] = (i * 2654435761) % 251;
+    const noisyPng = await sharp(noise, { raw: { width: 256, height: 256, channels: 3 } }).png().toBuffer();
+    expect((await checkPreviewImage({ mimeType: 'image/png', data: noisyPng.toString('base64') })).ok).toBe(true);
+    const half = Buffer.from(noise);
+    for (let y = 0; y < 256; y++) for (let x = 160; x < 256; x++) half.fill(255, (y * 256 + x) * 3, (y * 256 + x) * 3 + 3);
+    const bad = await checkPreviewImage({ mimeType: 'image/png', data: (await sharp(half, { raw: { width: 256, height: 256, channels: 3 } }).png().toBuffer()).toString('base64') });
+    expect(bad.ok).toBe(false);
+    expect((await checkPreviewImage({ mimeType: 'image/png', data: 'AAAA' })).ok).toBe(true); // undecodable: fail open
   });
 });

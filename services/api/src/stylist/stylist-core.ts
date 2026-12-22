@@ -266,16 +266,37 @@ export type PriceTier = 'entry' | 'mid' | 'premium';
 export interface OutfitRead {
   style: OutfitStyle;
   colours: string[];
+  /** Short text description of the OUTFIT only (colours, fabric, type, occasion). The image model gets this, never the photo. */
+  description?: string;
 }
 
-export const DEFAULT_OUTFIT_READ: OutfitRead = { style: 'indo_western', colours: [] };
+export const DEFAULT_OUTFIT_READ: OutfitRead = { style: 'indo_western', colours: [], description: '' };
+
+/** Words that mean a sentence is about the person rather than the outfit. Such sentences are dropped. */
+const PERSON_WORDS =
+  /\b(face|faces|facial|skin|complexion|fair|dusky|hair|hairstyle|eyes?|eyebrows?|lips?|lipstick|makeup|smile|smiling|nose|body|figure|slim|curvy|thin|plus[- ]size|build|tall|short|age|aged|young|old|elderly|teen|girl|woman|lady|man|male|female|person|model|she|her|he|his|tattoo|ethnicity)\b/i;
+
+/** Keeps at most 3 short sentences that describe the outfit, never the person. Falls back to a generic line. */
+export function sanitizeOutfitDescription(raw: unknown, style: OutfitStyle, colours: string[]): string {
+  const kept = String(typeof raw === 'string' ? raw : '')
+    .replace(/[\r\n]+/g, ' ')
+    .split(/(?<=[.!?])\s+/)
+    .map((s) => s.trim())
+    .filter((s) => s.length > 3 && !PERSON_WORDS.test(s))
+    .slice(0, 3)
+    .join(' ')
+    .slice(0, 300);
+  if (kept) return kept;
+  const type = style === 'ethnic' ? 'traditional Indian outfit' : style === 'western' ? 'western outfit' : 'Indo-western outfit';
+  return `A ${colours.length ? colours.join(' and ') + ' ' : ''}${type}.`;
+}
 
 /** Validates the model's outfit classification; anything unexpected becomes the neutral default. */
 export function sanitizeOutfitRead(raw: unknown): OutfitRead {
   const o = (raw ?? {}) as { style?: unknown; colours?: unknown };
   const style = OUTFIT_STYLES.find((s) => s === o.style) ?? DEFAULT_OUTFIT_READ.style;
   const colours = Array.isArray(o.colours) ? o.colours.map((c) => String(c).toLowerCase()).filter((c) => (OUTFIT_COLOURS as readonly string[]).includes(c)).slice(0, 3) : [];
-  return { style, colours };
+  return { style, colours, description: sanitizeOutfitDescription((raw as { description?: unknown } | null)?.description, style, colours) };
 }
 
 const STYLE_CATEGORY_WEIGHT: Record<OutfitStyle, Record<string, number>> = {
@@ -336,15 +357,26 @@ export interface OutfitSelection {
   tiers: Record<PriceTier, CatalogueEntry[]>;
 }
 
+/** Fixed price bands used when the customer gives no budget: Entry under Rs 50,000, Mid 50,000 to 1,50,000, Premium above. */
+export const ENTRY_MAX_INR = 50_000;
+export const MID_MAX_INR = 150_000;
+/** A band with no piece fitting the outfit at least this well is left out instead of stretched. */
+export const MIN_BAND_FIT = 3;
+/** Each appearance in the recent sessions lowers a piece's rank by this much (capped), so one set cannot dominate. */
+export const REPEAT_PENALTY = 0.75;
+export const REPEAT_PENALTY_CAP = 3;
+
 /**
- * Candidates for an outfit photo: stock and a stated budget only filter, fit to the outfit ranks. Price groups are
- * thirds of the whole eligible catalogue (so "entry-level" really is inexpensive); inside each group the best fits
- * are taken, with a little random jitter so near-equal pieces rotate, preferring different categories.
+ * Candidates for an outfit photo: stock and a stated budget only filter, fit to the outfit ranks.
+ *  - No budget: fixed bands (Entry < 50k, Mid 50k-1.5L, Premium > 1.5L). A band with no good fit is skipped.
+ *  - Budget given: pieces above it are never offered; the allowed range is split into thirds by price.
+ * Inside a band the best fits are taken, with a little random jitter so near-equal pieces rotate, a soft penalty for
+ * pieces shown in recent sessions (`recent`: sku -> times shown), and a preference for different categories.
  */
 export function selectOutfitCandidates(
   entries: readonly CatalogueEntry[],
   read: OutfitRead,
-  opts: { budgetInr?: number | null; rng?: () => number; perTier?: number } = {}
+  opts: { budgetInr?: number | null; rng?: () => number; perTier?: number; recent?: ReadonlyMap<string, number> } = {}
 ): OutfitSelection {
   const rng = opts.rng ?? Math.random;
   const perTier = opts.perTier ?? 3;
@@ -352,17 +384,26 @@ export function selectOutfitCandidates(
   const eligible = entries
     .filter((e) => buyable(e) && !/\bmen'?s?\b/i.test(e.title) && (budget === null || e.priceInr! <= budget))
     .sort((a, b) => a.priceInr! - b.priceInr! || a.sku.localeCompare(b.sku));
-  const size = Math.ceil(eligible.length / 3) || 1;
-  const groups: Record<PriceTier, CatalogueEntry[]> = {
-    entry: eligible.slice(0, size),
-    mid: eligible.slice(size, size * 2),
-    premium: eligible.slice(size * 2),
-  };
+  let groups: Record<PriceTier, CatalogueEntry[]>;
+  if (budget === null) {
+    groups = {
+      entry: eligible.filter((e) => e.priceInr! < ENTRY_MAX_INR),
+      mid: eligible.filter((e) => e.priceInr! >= ENTRY_MAX_INR && e.priceInr! <= MID_MAX_INR),
+      premium: eligible.filter((e) => e.priceInr! > MID_MAX_INR),
+    };
+  } else {
+    const size = Math.ceil(eligible.length / 3) || 1;
+    groups = { entry: eligible.slice(0, size), mid: eligible.slice(size, size * 2), premium: eligible.slice(size * 2) };
+  }
   const tiers: Record<PriceTier, CatalogueEntry[]> = { entry: [], mid: [], premium: [] };
   for (const t of ['entry', 'mid', 'premium'] as const) {
-    const byFit = groups[t]
-      .map((e) => ({ e, s: outfitFitScore(e, read) + rng() * 1.5 }))
-      .sort((a, b) => b.s - a.s || a.e.sku.localeCompare(b.e.sku));
+    const scored = groups[t].map((e) => {
+      const fit = outfitFitScore(e, read);
+      const penalty = Math.min(REPEAT_PENALTY_CAP, (opts.recent?.get(e.sku) ?? 0) * REPEAT_PENALTY);
+      return { e, fit, s: fit - penalty + rng() * 1.5 };
+    });
+    if (!scored.some((x) => x.fit >= MIN_BAND_FIT)) continue; // nothing good here: skip the band
+    const byFit = scored.filter((x) => x.fit >= MIN_BAND_FIT).sort((a, b) => b.s - a.s || a.e.sku.localeCompare(b.e.sku));
     const seenCat = new Set<string>();
     const chosen: CatalogueEntry[] = [];
     for (const { e } of byFit) {

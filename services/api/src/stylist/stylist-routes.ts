@@ -10,6 +10,8 @@
  * Quota (429) and any other Gemini failure return HTTP 200 with a calm message; quota failures are logged
  * (console JSON line + a throttled AuditLog row STYLIST_QUOTA_EXHAUSTED) so we know when to move to the paid tier.
  */
+import { checkPreviewImage as defaultCheckPreview, type PreviewCheck } from './preview-check.js';
+import { RecentPicks } from './recent-picks.js';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -64,6 +66,7 @@ import {
 } from './stylist-core.js';
 
 export const OUTFIT_LABEL = 'AI style preview on a model — the actual piece may differ slightly. See product photos for exact design.';
+export const PREVIEW_UNAVAILABLE_LINE = 'Preview not available right now — here are your matches';
 export const PREVIEW_RESTING_NOTE = ' (The style preview is resting for now, but the suggestions above still stand.)';
 export const PREVIEW_VISITOR_LIMIT_NOTE = ' (You have reached today\'s limit of style previews. Please try again tomorrow; the suggestions above still stand.)';
 
@@ -147,6 +150,8 @@ export interface StylistDeps {
   transport?: GeminiTransport;
   /** Persistent key/value store (StoreSetting) for usage counters and the monthly budget guard. In-memory when absent. */
   settings?: StylistSettingsStore;
+  /** Test seam; defaults to the flat-patch check on the generated picture. */
+  checkPreview?: (image: { mimeType: string; data: string }) => Promise<PreviewCheck>;
 }
 
 const handler = (fn: (req: Request, res: Response) => Promise<void>) => (req: Request, res: Response, next: NextFunction) => {
@@ -169,6 +174,8 @@ export function registerStylistRoutes(app: Express, deps: StylistDeps): { quotaF
 
   // Site-wide and per-visitor caps, daily counters and the monthly budget guard (see usage-tracker.ts).
   const usage = new StylistUsageTracker(deps.settings);
+  const recent = new RecentPicks(deps.settings);
+  const checkPreview = deps.checkPreview ?? defaultCheckPreview;
   // Same photo + same piece asked again: serve the earlier result instead of paying for another image (24 h, 40 entries).
   const outfitCache = new Map<string, { at: number; body: Record<string, unknown> }>();
   const CACHE_MS = 24 * 60 * 60_000;
@@ -362,6 +369,7 @@ export function registerStylistRoutes(app: Express, deps: StylistDeps): { quotaF
         const ctx = buildPromptContext(facts, candidates, notes);
         const contents: GeminiContent[] = msgs.slice(-8).map((m) => ({ role: m.role === 'user' ? 'user' : 'model', parts: [{ text: m.text }] }));
         const out = await groundedTurn(contents, ctx, candidates);
+        await recent.record(out.skus);
         res.json({
           reply: out.text,
           products: cards(out.skus, entries),
@@ -395,22 +403,23 @@ export function registerStylistRoutes(app: Express, deps: StylistDeps): { quotaF
           parts: [
             {
               text:
-                'You look at one photo of an outfit for a jewellery stylist. Classify the outfit style: "ethnic" (saree, lehenga, Anarkali, salwar kameez, heavy traditional wear), "western" (dresses, gowns, blazers, tops and trousers, casual wear) or "indo_western" (kurtis, fusion, Indo-western co-ords). A draped saree or a lehenga is always "ethnic", even in a dark or printed fabric or worn with a belt. List up to 3 main outfit colours using only the allowed colour names. If unsure, choose "indo_western" and fewer colours.',
+                'You look at one photo of an outfit for a jewellery stylist. Classify the outfit style: "ethnic" (saree, lehenga, Anarkali, salwar kameez, heavy traditional wear), "western" (dresses, gowns, blazers, tops and trousers, casual wear) or "indo_western" (kurtis, fusion, Indo-western co-ords). A draped saree or a lehenga is always "ethnic", even in a dark or printed fabric or worn with a belt. List up to 3 main outfit colours using only the allowed colour names. If unsure, choose "indo_western" and fewer colours. Also write "description": one or two short sentences describing ONLY the outfit: colours, fabric feel and outfit type, plus the occasion it suggests. Never describe the person: nothing about face, hair, skin, body, age or looks, and name no details you cannot clearly see.',
             },
           ],
         },
         contents: [{ role: 'user', parts: [imagePart, { text: 'Classify this outfit.' }] }],
         generationConfig: {
           temperature: 0.1,
-          maxOutputTokens: 300,
+          maxOutputTokens: 400,
           responseMimeType: 'application/json',
           responseSchema: {
             type: 'OBJECT',
             properties: {
               style: { type: 'STRING', enum: [...OUTFIT_STYLES] },
               colours: { type: 'ARRAY', items: { type: 'STRING', enum: [...OUTFIT_COLOURS] } },
+              description: { type: 'STRING' },
             },
-            required: ['style', 'colours'],
+            required: ['style', 'colours', 'description'],
           },
         },
       });
@@ -466,66 +475,81 @@ export function registerStylistRoutes(app: Express, deps: StylistDeps): { quotaF
         const notes: string[] = [];
         if (intent.budgetInr !== null) notes.push(`Budget: at most ${formatInr(intent.budgetInr)}. Recommend only pieces priced at or below it. Write amounts in full rupees, never as 50k.`);
         const imagePart: GeminiPart = { inlineData: { mimeType: parsed.data.image.mimeType, data: parsed.data.image.data } };
+        // The photo goes to the chat model ONLY. It returns the outfit style/colours and a short text description of the
+        // outfit (never the person); the image model later receives that text and a product photo, never this photo.
+        const read = await readOutfit(imagePart);
         if (!requested) {
-          // Rank by fit to the outfit first (stock and a stated budget only filter), spread over three price groups.
-          const read = await readOutfit(imagePart);
-          const sel = selectOutfitCandidates(entries, read, { budgetInr: intent.budgetInr });
+          // Rank by fit to the outfit first (stock and a stated budget only filter), spread over price groups.
+          const sel = selectOutfitCandidates(entries, read, { budgetInr: intent.budgetInr, recent: await recent.counts() });
           candidates = sel.candidates;
           const group = (label: string, list: CatalogueEntry[]) => (list.length ? `${label}: ${list.map((e) => e.sku).join(', ')}` : '');
           notes.push(`The system's guess (when describing, trust the photo over this): ${read.style.replace('_', '-')}${read.colours.length ? ', main colours ' + read.colours.join(' and ') : ''}.`);
-          notes.push(`The CATALOGUE below is arranged in price groups. ${[group('ENTRY-LEVEL', sel.tiers.entry), group('MID-RANGE', sel.tiers.mid), group('PREMIUM', sel.tiers.premium)].filter(Boolean).join('; ')}.`);
+          notes.push(`The CATALOGUE below is arranged in price groups; groups with no good match are left out. ${[group('ENTRY-LEVEL', sel.tiers.entry), group('MID-RANGE', sel.tiers.mid), group('PREMIUM', sel.tiers.premium)].filter(Boolean).join('; ')}.`);
           notes.push(
             intent.budgetInr !== null
               ? 'A budget was given: say the suggestions all sit within it.'
-              : 'No budget was given: say you are showing a few options across budgets (one entry-level, one mid-range, one premium). Do not state any price in the intro.'
+              : 'No budget was given: say you are showing a few options across budgets (entry-level, mid-range and premium, only for the groups listed). Do not state any price in the intro.'
           );
         }
         const ctx = buildPromptContext(facts, candidates, notes);
         const ask = requested
           ? `The attached image is my outfit. Describe it in general terms (main colours, fabric feel, outfit type, occasion; no specific details you are unsure of) and tell me how [[${requested.sku}]] goes with it.${note ? ' Note: ' + note : ''}`
-          : `The attached image is my outfit. Describe it in general terms (main colours, fabric feel, outfit type, occasion; no specific details you are unsure of) and recommend 3 different pieces from the catalogue with reasons tied to the outfit.${note ? ' Note: ' + note : ''}`;
+          : `The attached image is my outfit. Describe it in general terms (main colours, fabric feel, outfit type, occasion; no specific details you are unsure of) and recommend up to 3 different pieces from the catalogue with reasons tied to the outfit.${note ? ' Note: ' + note : ''}`;
         const out = await groundedTurn([{ role: 'user', parts: [imagePart, { text: ask }] }], ctx, candidates, OUTFIT_PROMPT_ADDENDUM);
         const pick = out.skus[0] ? entries.find((e) => e.sku === out.skus[0]) : undefined;
+        await recent.record(out.skus);
 
         let image: { mimeType: string; data: string } | null = null;
         let imageNote = '';
         let imageResting = false;
         if (pick) {
-          const blocked = await usage.imageBlocker(visitor);
-          if (blocked) {
-            imageResting = blocked !== 'visitor_cap';
-            imageNote = blocked === 'visitor_cap' ? PREVIEW_VISITOR_LIMIT_NOTE : PREVIEW_RESTING_NOTE;
-          } else {
+          const photo = productImageBytes(pick);
+          const text =
+            'Create one photorealistic fashion image in a refined, minimal Indian fine-jewellery editorial style with soft natural light. ' +
+            'Show a generic fashion model, a woman who does not resemble any real person, wearing this outfit: ' + (read.description || 'a tasteful outfit') + ' ' +
+            'She is styled with the fine jewellery piece shown in the attached product photo. ' +
+            'Reproduce that jewellery design faithfully: same shape, stones and metal colour, clearly visible. ' +
+            'Fill the whole frame with a natural, photographic background and no blank or flat-coloured areas. Do not add text, logos, watermarks or captions.';
+          // Up to two attempts: a picture with blank or flat patches is thrown away and retried once. Every generated
+          // picture, usable or not, counts toward the daily and per-visitor caps and the budget.
+          for (let attempt = 0; attempt < 2 && !image; attempt++) {
+            const blocked = await usage.imageBlocker(visitor);
+            if (blocked) {
+              imageResting = blocked !== 'visitor_cap';
+              imageNote = blocked === 'visitor_cap' ? PREVIEW_VISITOR_LIMIT_NOTE : PREVIEW_RESTING_NOTE;
+              break;
+            }
             stage = imageModel();
             try {
-              const photo = productImageBytes(pick);
-              const parts: GeminiPart[] = [
-                {
-                  text:
-                    'Create one photorealistic fashion image in a refined, minimal Indian fine-jewellery editorial style with soft natural light. ' +
-                    'Show a woman wearing an outfit that matches the colours, fabric feel and overall style of the FIRST image, styled with the fine jewellery piece shown in the SECOND image (the real product photo). ' +
-                    'Reproduce that jewellery design faithfully: same shape, stones and metal colour, clearly visible. ' +
-                    'Use the first image only for the outfit: do not reproduce any real person, face or identity from it. Do not add text, logos, watermarks or captions.',
-                },
-                imagePart,
-              ];
+              const parts: GeminiPart[] = [{ text }];
               if (photo) parts.push({ inlineData: photo });
               const gen = await transport(imageModel(), {
                 contents: [{ role: 'user', parts }],
                 generationConfig: { responseModalities: ['IMAGE'], imageConfig: { imageSize: '1K' } },
               });
-              image = gen.images[0] ?? null;
-              if (image) await usage.recordImage(visitor, gen.usage);
-              else imageNote = ' (I could not create a style preview this time.)';
+              const made = gen.images[0] ?? null;
+              if (!made) {
+                imageNote = '\n\n' + PREVIEW_UNAVAILABLE_LINE;
+                continue;
+              }
+              await usage.recordImage(visitor, gen.usage);
+              const check = await checkPreview(made);
+              if (check.ok) {
+                image = made;
+                imageNote = '';
+              } else {
+                console.warn(JSON.stringify({ event: 'STYLIST_PREVIEW_REJECTED', reason: check.reason, attempt }));
+                imageNote = '\n\n' + PREVIEW_UNAVAILABLE_LINE;
+              }
             } catch (err) {
               if (err instanceof GeminiError && err.kind === 'quota') {
                 noteQuota(imageModel(), err.status);
                 imageResting = true;
                 imageNote = PREVIEW_RESTING_NOTE;
-              } else {
-                console.warn(JSON.stringify({ event: 'STYLIST_IMAGE_FAILURE', kind: err instanceof GeminiError ? err.kind : 'error' }));
-                imageNote = ' (I could not create a style preview this time.)';
+                break;
               }
+              console.warn(JSON.stringify({ event: 'STYLIST_IMAGE_FAILURE', kind: err instanceof GeminiError ? err.kind : 'error' }));
+              imageNote = '\n\n' + PREVIEW_UNAVAILABLE_LINE;
             }
           }
         }
