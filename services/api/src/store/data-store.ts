@@ -288,11 +288,13 @@ export interface NotificationRecord {
   templateCode: string;
   subject: string;
   body: string;
-  status: 'SENT' | 'QUEUED';
+  queuedAt?: string;
+  status: 'SENT' | 'QUEUED' | 'FAILED';
   sentAt: string;
 }
 
 export interface OrderRecord {
+  deliveryStreet?: string;
   id: string;
   shopifyOrderGid?: string;
   orderNumber: string;

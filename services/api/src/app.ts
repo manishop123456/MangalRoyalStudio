@@ -1,3 +1,4 @@
+import { notifyEnquiry } from './services/transactions.js';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import crypto from 'node:crypto';
@@ -801,6 +802,7 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
         }),
         referenceId: reference,
       });
+      notifyEnquiry(reference, r);
       res.status(201).json({ ok: true, reference });
     })
   );
@@ -1088,6 +1090,7 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
               customerName: 'Customer',
               customerEmail: localPart && domain ? `${localPart.slice(0, 1)}•••@${domain}` : '••••',
               customerPhone: '',
+              deliveryStreet: '',
               shippingCity: '',
               shippingState: '',
               shippingPincode: '',
@@ -1473,6 +1476,7 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
               customerPhone: order.customerPhone
                 ? `••••${order.customerPhone.replace(/\D/g, '').slice(-4)}`
                 : '',
+              deliveryStreet: '',
               shippingCity: '',
               shippingState: '',
               shippingPincode: '',
@@ -1526,6 +1530,7 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
             customerPhone: order.customerPhone
               ? `••••${order.customerPhone.replace(/\D/g, '').slice(-4)}`
               : '',
+            deliveryStreet: '',
             shippingCity: '',
             shippingState: '',
             shippingPincode: '',
@@ -1545,10 +1550,38 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
 
       res.json({
         order: safeOrder,
+        retryableEmails: order.financialStatus === 'PAID' && req.adminUser!.permissions.includes('ORDERS_MANAGE')
+          ? await backend.retryableMail(order.id) : [],
         payments: orderPayments,
         refunds: orderRefunds,
         shipments: orderShipments,
       });
+    })
+  );
+
+  app.post(
+    '/api/admin/orders/:orderId/resend-email',
+    requireAuth,
+    requirePermission('ORDERS_MANAGE'),
+    asyncHandler(async (req: Request, res: Response) => {
+      const order = await backend.findOrderByIdOrNumber(getParam(req.params.orderId));
+      if (!order) return void res.status(404).json({ error: 'ORDER_NOT_FOUND' });
+      const type = req.body?.type;
+      if (!['ORDER_CONFIRMATION', 'NEW_ORDER'].includes(type)) {
+        return void res.status(400).json({ error: 'INVALID_EMAIL_TYPE' });
+      }
+      if (!await backend.retryMail(order, type)) {
+        return void res.status(409).json({ message: 'Email disabled or delivery no longer eligible.' });
+      }
+      await backend.addAuditLog({
+        actorEmail: req.adminUser!.email, actorRole: req.adminUser!.role,
+        action: 'ORDER_EMAIL_RETRY', entityType: 'OrderMetadata', entityId: order.id,
+        summary: 'Retried ' + type + ' for ' + order.orderNumber,
+      });
+      if ((await backend.retryableMail(order.id)).includes(type)) {
+        return void res.status(502).json({ message: 'Delivery failed. Check the mail configuration.' });
+      }
+      res.json({ sent: true });
     })
   );
 
@@ -1732,6 +1765,7 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
             customerName: 'Customer',
             customerEmail: '••••',
             customerPhone: '',
+            deliveryStreet: '',
             shippingCity: '',
             shippingState: '',
             shippingPincode: '',
@@ -3706,6 +3740,8 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
       });
       await accountStore.setSignUpMethod(customer.id, 'EMAIL');
 
+      // Wait for delivery so the shopper is told when the link could not be sent (email off, SMTP down)
+      // instead of waiting for a message that never arrives. The account stays pending; resend still works.
       try {
         await sendEmailVerification(customer.email, verification.token);
       } catch {

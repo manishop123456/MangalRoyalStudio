@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { isEmailConfigured, renderEmail, sendEmail } from './mailer.js';
+import { verificationEmail, isEmailConfigured, sendEmail } from './mailer.js';
 
 export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
@@ -53,13 +53,6 @@ export async function sendEmailVerification(email: string, token: string): Promi
     throw new Error('Email verification is not configured.');
   }
   const verificationUrl = `${storefrontUrl}/account/verify-email#token=${encodeURIComponent(token)}`;
-  const { html, text } = renderEmail({
-    heading: 'Verify your email address',
-    paragraphs: [
-      'Verify your email to activate your Mangal Royal Studio account.',
-      'This link expires in 30 minutes. If you did not create an account, you can ignore this message.',
-    ],
-    action: { label: 'Verify email address', url: verificationUrl },
-  });
+  const { html, text } = verificationEmail(verificationUrl);
   await sendEmail({ to: email, subject: 'Verify your Mangal Royal Studio email address', html, text });
 }

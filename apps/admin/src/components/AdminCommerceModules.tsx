@@ -132,6 +132,10 @@ export function OrdersModule({ apiBase, adminFetch, permissions, notify }: Commo
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  useEffect(() => {
+    const order = new URLSearchParams(window.location.search).get('order');
+    if (order && /^[a-zA-Z0-9_-]+$/.test(order)) setSelectedId(order);
+  }, []);
   const [error, setError] = useState<string | null>(null);
   const pageSize = 25;
 
@@ -374,6 +378,22 @@ function OrderDetail({
     }
   }
 
+  async function resendEmail(type: string) {
+    if (!window.confirm('Check the mailbox first. A queued message may already have arrived. Resend this email?')) return;
+    setBusy(true);
+    try {
+      const response = await adminFetch(`${apiBase}/api/admin/orders/${encodeURIComponent(orderId)}/resend-email`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type }),
+      });
+      notify(response.ok ? 'Email sent.' : errorText(await readJson(response), 'Could not resend email.'));
+      await load();
+    } catch {
+      notify('Delivery status unknown. Refresh the order before retrying.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (error) return <p role="alert" style={{ color: 'var(--mrs-danger)', marginTop: 16 }}>{error}</p>;
   if (!detail || !workflow) return <p style={{ marginTop: 16 }}>Loading order…</p>;
   const order = detail.order;
@@ -399,6 +419,12 @@ function OrderDetail({
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12, fontSize: 13 }}>
         <div>
+          {canManage && detail.retryableEmails?.map((type: string) => (
+            <button key={type} type="button" className="mrs-btn mrs-btn-secondary" disabled={busy}
+              onClick={() => resendEmail(type)}>
+              Resend email · {type === 'NEW_ORDER' ? 'Store' : 'Customer'}
+            </button>
+          ))}
           <div className="mrs-label">Customer</div>
           <div>{order.customerName}</div>
           <div>{order.customerEmail}</div>

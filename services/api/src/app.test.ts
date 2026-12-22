@@ -1852,7 +1852,7 @@ describe('Mangal Royal Studio API (@mrs/api)', () => {
       }
     });
 
-    it('10c. concurrent payment verification produces at most one financial transition per order', async () => {
+    it('10c. without email configuration, concurrent payment verification produces at most one financial transition per order', async () => {
       const buyer = await testerAuth(`concurrent-${crypto.randomUUID()}@example.net`);
       const checkout = await invokeApp(app, {
         method: 'POST', url: '/api/checkout/create-order',
@@ -1869,6 +1869,7 @@ describe('Mangal Royal Studio API (@mrs/api)', () => {
       const paymentId = `pay_concurrent_${crypto.randomUUID()}`;
       const signature = crypto.createHmac('sha256', getRazorpayKeySecret()).update(`${razorpayOrderId}|${paymentId}`).digest('hex');
       const before = dbStore.getState().payments.filter((entry) => entry.orderId === orderId).length;
+      vi.stubEnv('RESEND_API_KEY', undefined);
       providerPaymentDelayMs = 40;
       try {
         const requests = await Promise.all([
@@ -1880,6 +1881,7 @@ describe('Mangal Royal Studio API (@mrs/api)', () => {
         expect(dbStore.getState().payments.filter((entry) => entry.orderId === orderId)).toHaveLength(before + 1);
         expect(dbStore.getState().orders.find((entry) => entry.id === orderId)?.financialStatus).toBe('PAID');
       } finally {
+        vi.unstubAllEnvs();
         providerPaymentDelayMs = 0;
       }
     });
@@ -2033,6 +2035,21 @@ describe('Mangal Royal Studio API (@mrs/api)', () => {
       }
     });
 
+    it('16z. registration reports VERIFICATION_EMAIL_UNAVAILABLE when the configured mailer cannot deliver', async () => {
+      const { setMailTransportForTests } = await import('./services/mailer.js');
+      setMailTransportForTests(async () => { throw new Error('smtp down'); });
+      try {
+        const reg = await invokeApp(app, {
+          method: 'POST', url: '/api/auth/register',
+          body: { firstName: 'Down', lastName: 'Mailer', email: `down-${Date.now()}@example.net`, phone: '9820911223', password: 'StrongPassword#2026' },
+        });
+        expect(reg.status).toBe(503);
+        expect(reg.body.error).toBe('VERIFICATION_EMAIL_UNAVAILABLE');
+      } finally {
+        setMailTransportForTests(null);
+      }
+    }, 15_000);
+
     it('17. email verification: resend cooldown, single-use tokens, expiry and token rotation', async () => {
       const email = `verify-${Date.now()}@example.net`;
       sentVerificationTokens.length = 0;
@@ -2164,13 +2181,39 @@ describe('Mangal Royal Studio API (@mrs/api)', () => {
       // Verified capture reconciles exactly once, even across different event ids.
       const paymentsBefore = dbStore.getState().payments.length;
       const capture = entity();
-      expect((await send(capture, 'evt-razorpay-19-ok')).status).toBe(200);
-      expect(order.financialStatus).toBe('PAID');
-      expect(dbStore.getState().payments.length).toBe(paymentsBefore + 1);
-      const replay = await send(capture, 'evt-razorpay-19-ok');
-      expect(replay.body.duplicate).toBe(true);
-      expect((await send(capture, 'evt-razorpay-19-second')).status).toBe(200);
-      expect(dbStore.getState().payments.length).toBe(paymentsBefore + 1);
+      const delivered: string[] = [];
+      const { setMailTransportForTests } = await import('./services/mailer.js');
+      vi.stubEnv('ORDER_NOTIFY_TO', 'store@test.invalid');
+      setMailTransportForTests(async message => { delivered.push(String(message.to)); });
+      try {
+        expect((await send(capture, 'evt-razorpay-19-ok')).status).toBe(200);
+        expect(order.financialStatus).toBe('PAID');
+        expect(dbStore.getState().payments.length).toBe(paymentsBefore + 1);
+        const replay = await send(capture, 'evt-razorpay-19-ok');
+        expect(replay.body.duplicate).toBe(true);
+        expect((await send(capture, 'evt-razorpay-19-second')).status).toBe(200);
+        expect(dbStore.getState().payments.length).toBe(paymentsBefore + 1);
+        expect(delivered.sort()).toEqual([order.customerEmail, 'store@test.invalid'].sort());
+        const token = await loginAs('owner@mangalroyalstudio.com', testSeedAdminPassword('OWNER'));
+        const url = '/api/admin/orders/' + order.id + '/resend-email';
+        const resend = () => invokeApp(app, {
+          method: 'POST', url, headers: { authorization: 'Bearer ' + token }, body: { type: 'ORDER_CONFIRMATION' },
+        });
+        const row = dbStore.getState().notifications.find(n => n.id === 'ORDER_CONFIRMATION:' + order.id)!;
+        expect((await resend()).status).toBe(409);
+        row.status = 'QUEUED';
+        expect((await resend()).status).toBe(409);
+        row.queuedAt = new Date(0).toISOString();
+        expect((await resend()).status).toBe(200);
+        row.status = 'FAILED';
+        const attempts = await Promise.all([resend(), resend()]);
+        expect(attempts.map(r => r.status).sort()).toEqual([200, 409]);
+        expect(delivered.filter(to => to === order.customerEmail)).toHaveLength(3);
+        expect(delivered.filter(to => to === 'store@test.invalid')).toHaveLength(1);
+      } finally {
+        setMailTransportForTests(null);
+        vi.unstubAllEnvs();
+      }
     });
 
     it('20. admin sessions use HttpOnly cookies with session-bound CSRF protection; Bearer clients are unaffected', async () => {

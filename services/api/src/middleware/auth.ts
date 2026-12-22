@@ -1,3 +1,4 @@
+import { mailTransportKind, storeNotifyAddress } from '../services/mailer.js';
 import type { Request, Response, NextFunction } from 'express';
 import { isSessionTokenRevoked } from './token-revocation.js';
 import crypto from 'node:crypto';
@@ -187,6 +188,7 @@ export interface OperationalReadinessStatus {
   razorpayConfigured: boolean;
   razorpayWebhookConfigured: boolean;
   emailVerificationConfigured: boolean;
+  emailConfigured: boolean;
   shopifyWebhookConfigured: boolean;
   trustedProxyConfigured: boolean;
   productionReady: boolean;
@@ -220,19 +222,14 @@ export function getOperationalReadiness(
   const razorpayWebhookConfigured = isProduction
     ? isProductionSecret(env.RAZORPAY_WEBHOOK_SECRET, 32)
     : isConfiguredSecret(env.RAZORPAY_WEBHOOK_SECRET, 8);
-  const smtpPort = Number(env.SMTP_PORT || 0);
-  const smtpSenderConfigured =
-    Boolean(env.SMTP_HOST?.trim()) &&
-    Number.isInteger(smtpPort) &&
-    smtpPort > 0 &&
-    Boolean(env.SMTP_USER?.trim()) &&
-    isConfiguredSecret(env.SMTP_PASS, 8);
+  const transport = mailTransportKind(env);
+  const smtpSenderConfigured = transport === 'smtp' && isConfiguredSecret(env.SMTP_PASS, 8);
   const resendSenderConfigured = isProduction
     ? isProductionSecret(env.RESEND_API_KEY, 16)
     : isConfiguredSecret(env.RESEND_API_KEY, 8);
   const emailVerificationConfigured =
-    (smtpSenderConfigured || resendSenderConfigured) &&
-    isConfiguredEmailFrom(env.EMAIL_FROM) &&
+    (smtpSenderConfigured || (transport === 'resend' && resendSenderConfigured)) &&
+    isConfiguredEmailFrom(env.MAIL_FROM?.trim() || env.EMAIL_FROM) &&
     isValidPublicStorefrontUrl(env.STOREFRONT_PUBLIC_URL, env.NODE_ENV === 'production');
   const shopifyWebhookConfigured = isProduction
     ? isProductionSecret(env.SHOPIFY_WEBHOOK_SECRET, 24)
@@ -262,6 +259,7 @@ export function getOperationalReadiness(
     razorpayConfigured,
     razorpayWebhookConfigured,
     emailVerificationConfigured,
+    emailConfigured: emailVerificationConfigured && Boolean(storeNotifyAddress(env)),
     shopifyWebhookConfigured,
     trustedProxyConfigured,
     productionReady,
@@ -324,10 +322,9 @@ export function validateProductionConfigOnStartup(env: NodeJS.ProcessEnv = proce
     if (!readiness.shopifyWebhookConfigured) {
       missingOrInvalid.push('SHOPIFY_WEBHOOK_SECRET');
     }
-    if (!readiness.emailVerificationConfigured) {
-      missingOrInvalid.push(
-        'SMTP_HOST / SMTP_PORT / SMTP_USER / SMTP_PASS (or RESEND_API_KEY) / EMAIL_FROM / STOREFRONT_PUBLIC_URL (must be https:// in production)'
-      );
+    // Missing mail credentials disable delivery, without preventing checkout.
+    if (!isValidPublicStorefrontUrl(env.STOREFRONT_PUBLIC_URL, true)) {
+      missingOrInvalid.push('STOREFRONT_PUBLIC_URL (must be https:// in production)');
     }
   }
 

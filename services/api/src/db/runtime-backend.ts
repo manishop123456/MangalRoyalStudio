@@ -1,3 +1,4 @@
+import { notifyPaid, retryableMail } from '../services/transactions.js';
 import crypto from 'node:crypto';
 import type { PrismaClient } from '@prisma/client';
 import {
@@ -285,6 +286,8 @@ export interface RuntimeBackend {
   ): Promise<StoreSettingsRecord>;
   listAuditLogs(): Promise<AuditLogRecord[]>;
   addAuditLog(entry: Omit<AuditLogRecord, 'id' | 'createdAt'>): Promise<AuditLogRecord>;
+  retryableMail(id: string): Promise<string[]>;
+  retryMail(order: OrderRecord, type: string): Promise<boolean>;
   listNotifications(): Promise<NotificationRecord[]>;
   createNotification(params: {
     recipientEmail: string;
@@ -563,6 +566,7 @@ export class PostgresRuntimeBackend implements RuntimeBackend {
     const res = await this.orders.confirmPaymentCapture(params);
     const mappedOrder = await this.orders.findOrderByIdOrNumber(res.order.id);
     if (!mappedOrder) throw new Error(`ORDER_NOT_FOUND: ${res.order.id}`);
+    void notifyPaid(mappedOrder, this.prisma).catch(() => console.warn('Order notification failed'));
     return {
       order: mappedOrder,
       payment: {
@@ -733,6 +737,12 @@ export class PostgresRuntimeBackend implements RuntimeBackend {
   }
   addAuditLog(entry: Omit<AuditLogRecord, 'id' | 'createdAt'>) {
     return this.ops.addAuditLog(entry);
+  }
+  retryableMail(id: string) {
+    return retryableMail(id, this.prisma);
+  }
+  retryMail(order: OrderRecord, type: string) {
+    return notifyPaid(order, this.prisma, type);
   }
   listNotifications() {
     return this.ops.listNotifications();
@@ -1273,6 +1283,7 @@ export class JsonRuntimeBackend implements RuntimeBackend {
       customerName: params.customerName,
       customerEmail: params.customerEmail.trim().toLowerCase(),
       customerPhone: params.customerPhone || '',
+      deliveryStreet: String((params.shippingAddressJson as Record<string, unknown>)?.line1 || ''),
       shippingCity: params.shippingCity,
       shippingState: params.shippingState,
       shippingPincode: params.shippingPincode,
@@ -1356,6 +1367,7 @@ export class JsonRuntimeBackend implements RuntimeBackend {
       summary: `Verified Razorpay payment ${params.providerPaymentId} for ${order.orderNumber}`,
     });
     this.persistOrThrow();
+    void notifyPaid(order, this.store).catch(() => console.warn('Order notification failed'));
     return { order, payment, idempotent: false };
   }
   async createRefund(params: Parameters<RuntimeBackend['createRefund']>[0]) {
@@ -2130,6 +2142,12 @@ export class JsonRuntimeBackend implements RuntimeBackend {
     const rec = this.store.addAuditLog(entry);
     if (!rec) throw new Error('AUDIT_PERSIST_FAILED: Unable to persist audit log.');
     return rec;
+  }
+  retryableMail(id: string) {
+    return retryableMail(id, this.store);
+  }
+  retryMail(order: OrderRecord, type: string) {
+    return notifyPaid(order, this.store, type);
   }
   async listNotifications() {
     return this.store.getState().notifications;

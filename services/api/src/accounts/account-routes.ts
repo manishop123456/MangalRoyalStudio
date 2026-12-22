@@ -17,7 +17,7 @@ import {
 import { deriveCsrfToken, issueSessionCookie } from '../middleware/session.js';
 import { revokeSessionToken } from '../middleware/token-revocation.js';
 import { normalizeEmail, storefrontPublicUrl } from '../services/customer-email-verification.js';
-import { isEmailConfigured, renderEmail, sendEmail, storeNotifyAddress } from '../services/mailer.js';
+import { resetEmail, isEmailConfigured, renderEmail, sendEmail, storeNotifyAddress } from '../services/mailer.js';
 import { encryptPii, isPiiEncryptionConfigured, isValidPan, maskPan, normalisePan } from '../services/pii-crypto.js';
 import type { AccountStore, AddressInput } from './account-store.js';
 import { allowedNextStatuses, checkTransition, customerOrderStatus, type AdminTargetStatus } from './order-status.js';
@@ -179,14 +179,7 @@ export function registerAccountRoutes(app: Express, deps: AccountRouteDeps): voi
         const token = crypto.randomBytes(32).toString('base64url');
         const now = new Date();
         await store.setPasswordReset(customer.id, hashToken(token), new Date(now.getTime() + RESET_TOKEN_TTL_MS), now);
-        const { html, text } = renderEmail({
-          heading: 'Reset your password',
-          paragraphs: [
-            'We received a request to reset the password for your Mangal Royal Studio account.',
-            'This link works once and expires in 30 minutes. If you did not ask for it, ignore this email; your password stays the same.',
-          ],
-          action: { label: 'Choose a new password', url: `${storefrontUrl}/account/reset-password#token=${token}` },
-        });
+        const { html, text } = resetEmail(`${storefrontUrl}/account/reset-password#token=${token}`);
         const outcome = await sendBestEffort({ to: customer.email, subject: 'Reset your Mangal Royal Studio password', html, text });
         await audit({
           actorEmail: customer.email,

@@ -221,6 +221,9 @@ function PaginationBar({
 
 export default function MangalRoyalAdminPage() {
   const [activeModule, setActiveModule] = useState<AdminModuleKey>('overview');
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('order')) setActiveModule('orders');
+  }, []);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [activeRole, setActiveRole] = useState<AdminRoleName>('OWNER');
   const [authToken, setAuthToken] = useState<string | null>(null);
