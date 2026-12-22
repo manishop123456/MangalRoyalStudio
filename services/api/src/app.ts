@@ -1,3 +1,4 @@
+import { notifyEnquiry } from './services/transactions.js';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import crypto from 'node:crypto';
@@ -801,6 +802,7 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
         }),
         referenceId: reference,
       });
+      notifyEnquiry(reference, r);
       res.status(201).json({ ok: true, reference });
     })
   );
@@ -3706,15 +3708,7 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
       });
       await accountStore.setSignUpMethod(customer.id, 'EMAIL');
 
-      try {
-        await sendEmailVerification(customer.email, verification.token);
-      } catch {
-        res.status(503).json({
-          error: 'VERIFICATION_EMAIL_UNAVAILABLE',
-          message: 'Your account is pending email verification, but the verification message could not be delivered. Use the resend verification option or contact support.',
-        });
-        return;
-      }
+      void sendEmailVerification(customer.email, verification.token).catch(() => console.warn('Verification delivery failed'));
 
       res.status(202).json({
         verificationRequired: true,

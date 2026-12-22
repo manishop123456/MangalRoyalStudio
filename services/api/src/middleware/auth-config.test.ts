@@ -17,6 +17,20 @@ function validProductionEnvironment(): NodeJS.ProcessEnv {
 }
 
 describe('production configuration validation', () => {
+  it('permits disabled mail and distinguishes verification from store delivery', () => {
+    const env = validProductionEnvironment();
+    delete env.RESEND_API_KEY;
+    delete env.EMAIL_FROM;
+    expect(() => validateProductionConfigOnStartup(env)).not.toThrow();
+    expect(getOperationalReadiness(env).emailConfigured).toBe(false);
+    Object.assign(env, { SMTP_HOST: 'smtp.test.invalid', SMTP_PORT: '465', SMTP_USER: 'studio@test.invalid',
+      SMTP_PASS: 'local-only-mail', MAIL_FROM: 'Studio <studio@test.invalid>' });
+    expect(getOperationalReadiness(env).emailVerificationConfigured).toBe(true);
+    expect(getOperationalReadiness(env).emailConfigured).toBe(false);
+    env.ORDER_NOTIFY_TO = 'orders@test.invalid';
+    expect(getOperationalReadiness(env).emailConfigured).toBe(true);
+  });
+
   it('accepts complete production configuration and reports readiness without secret values', () => {
     const env = validProductionEnvironment();
     expect(() => validateProductionConfigOnStartup(env)).not.toThrow();

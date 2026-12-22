@@ -132,6 +132,10 @@ export function OrdersModule({ apiBase, adminFetch, permissions, notify }: Commo
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  useEffect(() => {
+    const order = new URLSearchParams(window.location.search).get('order');
+    if (order && /^[a-zA-Z0-9_-]+$/.test(order)) setSelectedId(order);
+  }, []);
   const [error, setError] = useState<string | null>(null);
   const pageSize = 25;
 

@@ -1,3 +1,4 @@
+import { notifyPaid } from '../services/transactions.js';
 import crypto from 'node:crypto';
 import type { PrismaClient } from '@prisma/client';
 import {
@@ -563,6 +564,7 @@ export class PostgresRuntimeBackend implements RuntimeBackend {
     const res = await this.orders.confirmPaymentCapture(params);
     const mappedOrder = await this.orders.findOrderByIdOrNumber(res.order.id);
     if (!mappedOrder) throw new Error(`ORDER_NOT_FOUND: ${res.order.id}`);
+    void notifyPaid(mappedOrder, this.prisma).catch(() => console.warn('Order notification failed'));
     return {
       order: mappedOrder,
       payment: {
@@ -1273,6 +1275,7 @@ export class JsonRuntimeBackend implements RuntimeBackend {
       customerName: params.customerName,
       customerEmail: params.customerEmail.trim().toLowerCase(),
       customerPhone: params.customerPhone || '',
+      deliveryStreet: String((params.shippingAddressJson as Record<string, unknown>)?.line1 || ''),
       shippingCity: params.shippingCity,
       shippingState: params.shippingState,
       shippingPincode: params.shippingPincode,
@@ -1356,6 +1359,7 @@ export class JsonRuntimeBackend implements RuntimeBackend {
       summary: `Verified Razorpay payment ${params.providerPaymentId} for ${order.orderNumber}`,
     });
     this.persistOrThrow();
+    void notifyPaid(order, this.store).catch(() => console.warn('Order notification failed'));
     return { order, payment, idempotent: false };
   }
   async createRefund(params: Parameters<RuntimeBackend['createRefund']>[0]) {

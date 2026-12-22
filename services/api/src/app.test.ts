@@ -1852,7 +1852,7 @@ describe('Mangal Royal Studio API (@mrs/api)', () => {
       }
     });
 
-    it('10c. concurrent payment verification produces at most one financial transition per order', async () => {
+    it('10c. without email configuration, concurrent payment verification produces at most one financial transition per order', async () => {
       const buyer = await testerAuth(`concurrent-${crypto.randomUUID()}@example.net`);
       const checkout = await invokeApp(app, {
         method: 'POST', url: '/api/checkout/create-order',
@@ -1869,6 +1869,7 @@ describe('Mangal Royal Studio API (@mrs/api)', () => {
       const paymentId = `pay_concurrent_${crypto.randomUUID()}`;
       const signature = crypto.createHmac('sha256', getRazorpayKeySecret()).update(`${razorpayOrderId}|${paymentId}`).digest('hex');
       const before = dbStore.getState().payments.filter((entry) => entry.orderId === orderId).length;
+      vi.stubEnv('RESEND_API_KEY', undefined);
       providerPaymentDelayMs = 40;
       try {
         const requests = await Promise.all([
@@ -1880,6 +1881,7 @@ describe('Mangal Royal Studio API (@mrs/api)', () => {
         expect(dbStore.getState().payments.filter((entry) => entry.orderId === orderId)).toHaveLength(before + 1);
         expect(dbStore.getState().orders.find((entry) => entry.id === orderId)?.financialStatus).toBe('PAID');
       } finally {
+        vi.unstubAllEnvs();
         providerPaymentDelayMs = 0;
       }
     });
@@ -2164,13 +2166,23 @@ describe('Mangal Royal Studio API (@mrs/api)', () => {
       // Verified capture reconciles exactly once, even across different event ids.
       const paymentsBefore = dbStore.getState().payments.length;
       const capture = entity();
-      expect((await send(capture, 'evt-razorpay-19-ok')).status).toBe(200);
-      expect(order.financialStatus).toBe('PAID');
-      expect(dbStore.getState().payments.length).toBe(paymentsBefore + 1);
-      const replay = await send(capture, 'evt-razorpay-19-ok');
-      expect(replay.body.duplicate).toBe(true);
-      expect((await send(capture, 'evt-razorpay-19-second')).status).toBe(200);
-      expect(dbStore.getState().payments.length).toBe(paymentsBefore + 1);
+      const delivered: string[] = [];
+      const { setMailTransportForTests } = await import('./services/mailer.js');
+      vi.stubEnv('ORDER_NOTIFY_TO', 'store@test.invalid');
+      setMailTransportForTests(async message => { delivered.push(String(message.to)); });
+      try {
+        expect((await send(capture, 'evt-razorpay-19-ok')).status).toBe(200);
+        expect(order.financialStatus).toBe('PAID');
+        expect(dbStore.getState().payments.length).toBe(paymentsBefore + 1);
+        const replay = await send(capture, 'evt-razorpay-19-ok');
+        expect(replay.body.duplicate).toBe(true);
+        expect((await send(capture, 'evt-razorpay-19-second')).status).toBe(200);
+        expect(dbStore.getState().payments.length).toBe(paymentsBefore + 1);
+        expect(delivered.sort()).toEqual([order.customerEmail, 'store@test.invalid'].sort());
+      } finally {
+        setMailTransportForTests(null);
+        vi.unstubAllEnvs();
+      }
     });
 
     it('20. admin sessions use HttpOnly cookies with session-bound CSRF protection; Bearer clients are unaffected', async () => {

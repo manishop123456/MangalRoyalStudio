@@ -7,7 +7,7 @@ import nodemailer, { type Transporter } from 'nodemailer';
  *  1. SMTP (SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS; SMTP_SECURE defaults to true on port 465),
  *     e.g. Google Workspace: smtp.gmail.com:465 with a mailbox app password.
  *  2. Resend HTTP API (RESEND_API_KEY), kept for existing deployments and tests.
- * EMAIL_FROM is the visible sender for both. Secrets are read from the environment only and are never logged.
+ * MAIL_FROM (legacy EMAIL_FROM) is the visible sender for both. Secrets are read from the environment only and are never logged.
  */
 
 export interface OutgoingEmail {
@@ -33,7 +33,7 @@ const configured = (value: string | undefined): value is string =>
   Boolean(value && value.trim() && !PLACEHOLDER.test(value.trim()));
 
 export function emailFromAddress(env: NodeJS.ProcessEnv = process.env): string | null {
-  const from = env.EMAIL_FROM?.trim() || '';
+  const from = env.MAIL_FROM?.trim() || env.EMAIL_FROM?.trim() || '';
   const address = /<([^>]+)>/.exec(from)?.[1] ?? from;
   if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(address)) return null;
   if (address.toLowerCase().endsWith('@example.com')) return null;
@@ -45,7 +45,7 @@ export function smtpConfigured(env: NodeJS.ProcessEnv = process.env): boolean {
   return (
     configured(env.SMTP_HOST) &&
     Number.isInteger(port) &&
-    port > 0 &&
+    port > 0 && port <= 65535 &&
     configured(env.SMTP_USER) &&
     configured(env.SMTP_PASS)
   );
@@ -59,12 +59,17 @@ export function mailTransportKind(env: NodeJS.ProcessEnv = process.env): MailTra
 }
 
 export function isEmailConfigured(env: NodeJS.ProcessEnv = process.env): boolean {
-  return testTransport !== null || mailTransportKind(env) !== 'none';
+  const enabled = testTransport !== null || mailTransportKind(env) !== 'none';
+  if (!enabled && !disabledLogged) {
+    console.info('email disabled');
+    disabledLogged = true;
+  }
+  return enabled;
 }
 
-/** Address that receives the store's copy of order emails (STORE_NOTIFY_EMAIL), or null. */
+/** Address that receives the store's copy of order emails (ORDER_NOTIFY_TO or STORE_NOTIFY_EMAIL), or null. */
 export function storeNotifyAddress(env: NodeJS.ProcessEnv = process.env): string | null {
-  const value = env.STORE_NOTIFY_EMAIL?.trim() || '';
+  const value = env.ORDER_NOTIFY_TO?.trim() || env.STORE_NOTIFY_EMAIL?.trim() || '';
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) ? value : null;
 }
 
@@ -73,7 +78,7 @@ let smtpTransportKey = '';
 
 function getSmtpTransport(env: NodeJS.ProcessEnv): Transporter {
   const port = Number(env.SMTP_PORT);
-  const secure = env.SMTP_SECURE ? env.SMTP_SECURE.trim().toLowerCase() === 'true' : port === 465;
+  const secure = port === 465 || env.SMTP_SECURE?.trim().toLowerCase() === "true";
   const key = `${env.SMTP_HOST}|${port}|${secure}|${env.SMTP_USER}`;
   if (!smtpTransport || smtpTransportKey !== key) {
     smtpTransport = nodemailer.createTransport({
@@ -93,7 +98,21 @@ function getSmtpTransport(env: NodeJS.ProcessEnv): Transporter {
   return smtpTransport;
 }
 
-export async function sendEmail(message: OutgoingEmail, env: NodeJS.ProcessEnv = process.env): Promise<void> {
+let disabledLogged = false;
+export async function sendEmail(message: OutgoingEmail, env = process.env): Promise<void> {
+  if (!isEmailConfigured(env)) return;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await deliver(message, env);
+    } catch {
+      console.warn('Email delivery failed', { attempt: attempt + 1 });
+      if (attempt >= 2) throw new Error('Email delivery failed');
+      await new Promise(resolve => setTimeout(resolve, 500 * 4 ** attempt));
+    }
+  }
+}
+
+async function deliver(message: OutgoingEmail, env: NodeJS.ProcessEnv = process.env): Promise<void> {
   const from = emailFromAddress(env);
   if (testTransport) {
     await testTransport({ ...message, from: from || 'test@localhost' });
@@ -147,16 +166,51 @@ export function escapeHtml(value: string): string {
 }
 
 /** Branded, plain email layout shared by all customer emails. */
-export function renderEmail(params: { heading: string; paragraphs: string[]; action?: { label: string; url: string }; footer?: string }): {
+export function renderEmail(params: { heading: string; paragraphs: string[]; highlights?: number[]; images?: Record<number,string>; action?: { label: string; url: string }; footer?: string }): {
   html: string;
   text: string;
 } {
-  const body = params.paragraphs.map((p) => `<p style="margin:0 0 14px">${escapeHtml(p)}</p>`).join('');
+  const body = params.paragraphs.map((p,i) => `${params.images?.[i] ? `<img src="${escapeHtml(params.images[i])}" width="96" alt="" style="display:block;margin-bottom:8px">` : ""}<p style="margin:0 0 14px;white-space:pre-line;${params.highlights?.includes(i) ? "background:#faf5eb;border-left:3px solid #bf995e;padding:14px;color:#7a1530;font-weight:bold" : ""}">${escapeHtml(p)}</p>`).join('');
   const action = params.action
     ? `<p style="margin:22px 0"><a href="${escapeHtml(params.action.url)}" style="background:#7a1f2b;color:#fff;padding:12px 20px;text-decoration:none;border-radius:4px;display:inline-block">${escapeHtml(params.action.label)}</a></p>`
     : '';
   const footer = escapeHtml(params.footer || 'Mangal Royal Studio');
-  const html = `<!doctype html><html><body style="font-family:Arial,Helvetica,sans-serif;color:#2b2222;line-height:1.5;max-width:560px;margin:0 auto;padding:24px"><h1 style="font-size:20px;color:#7a1f2b;margin:0 0 18px">${escapeHtml(params.heading)}</h1>${body}${action}<p style="margin-top:28px;font-size:12px;color:#7d6f6f">${footer}</p></body></html>`;
-  const text = [params.heading, '', ...params.paragraphs, ...(params.action ? ['', `${params.action.label}: ${params.action.url}`] : []), '', params.footer || 'Mangal Royal Studio'].join('\n');
+  const site = 'https://mangalroyalstudio.com';
+  const studio = 'Shop No. 2, Shyam Kamal, Tejpal Road, Agarwal Market, Vile Parle East, Mumbai 400057';
+  const support = 'Phone / WhatsApp 9867898400 · Mon–Sun 10:30 am–9 pm · support@mangalroyalstudio.com';
+  const html = `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;background:#faf5eb;color:#38272a;font:16px/1.55 Arial,sans-serif">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center">
+<!--[if mso]><table width="600"><tr><td><![endif]-->
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;background:white;table-layout:fixed">
+<tr><td align="center" style="padding:20px;background:#7a1530;color:#fff2cf;border-bottom:3px solid #bf995e;font:22px Georgia,serif">
+<img width="84" src="${site}/apple-touch-icon.png" alt="" style="display:block;margin-bottom:8px">Mangal Royal Studio</td></tr>
+<tr><td style="padding:24px;overflow-wrap:anywhere;word-wrap:break-word"><h1 style="margin:0 0 18px;font:24px Georgia,serif;color:#7a1530">${escapeHtml(params.heading)}</h1>${body}${action}</td></tr>
+<tr><td style="background:#faf5eb;padding:22px;font-size:13px;border-top:1px solid #bf995e">${footer}<br>${studio}<br>${support}<br>
+<a style="color:#7a1530" href="${site}/pages/return-policy">Return policy</a> · <a style="color:#7a1530" href="${site}/contact">Contact</a></td></tr></table>
+<!--[if mso]></td></tr></table><![endif]--></td></tr></table></body></html>`;
+  const text = [params.heading, '', ...params.paragraphs, ...(params.action ? ['', `${params.action.label}: ${params.action.url}`] : []), '', params.footer || 'Mangal Royal Studio', studio, support, site + '/pages/return-policy', site + '/contact'].join('\n');
   return { html, text };
+}
+
+export function resetEmail(url: string) {
+  return renderEmail({
+    heading: 'Reset your password',
+    paragraphs: [
+      'We received a request to reset the password for your Mangal Royal Studio account.',
+      'This link works once and expires in 30 minutes. If you did not ask for it, ignore this email; your password stays the same.',
+    ],
+    action: { label: 'Choose a new password', url },
+  });
+}
+
+export function verificationEmail(url: string) {
+  return renderEmail({
+    heading: 'Verify your email address',
+    paragraphs: [
+      'Verify your email to activate your Mangal Royal Studio account.',
+      'This link expires in 30 minutes. If you did not create an account, you can ignore this message.',
+    ],
+    action: { label: 'Verify email address', url },
+  });
 }
