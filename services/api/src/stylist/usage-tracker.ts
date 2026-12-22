@@ -17,6 +17,15 @@ export interface StylistSettingsStore {
   set(key: string, value: unknown): Promise<void>;
 }
 
+/** Which feature made an image: the outfit preview (on a model), the AI designer, an inspiration design or a try-on. */
+export type ImageFlow = 'outfit' | 'designer' | 'inspiration' | 'tryon';
+export const IMAGE_FLOWS: readonly ImageFlow[] = ['designer', 'inspiration', 'tryon', 'outfit'];
+
+export interface FlowUsage {
+  images: number;
+  costInr: number;
+}
+
 export interface DayUsage {
   day: string; // YYYY-MM-DD (UTC)
   chats: number;
@@ -25,6 +34,8 @@ export interface DayUsage {
   inputTokens: number;
   outputTokens: number;
   costInr: number;
+  /** Images and their estimated cost per feature (absent on days recorded before the split existed). */
+  flows?: Partial<Record<ImageFlow, FlowUsage>>;
 }
 
 export interface UsageState {
@@ -41,7 +52,7 @@ export interface UsageSnapshot {
   today: DayUsage;
   month: { month: string; costInr: number; images: number; chats: number; budgetInr: number; imagesOff: boolean; imagesOffSince?: string };
   caps: { chatPerDay: number; imagePerDay: number; imagePerVisitorPerDay: number };
-  prices: { usdInr: number; chatInputUsdPerM: number; chatOutputUsdPerM: number; imageInr: number };
+  prices: { usdInr: number; chatInputUsdPerM: number; chatOutputUsdPerM: number; imageInr: number; designImageInr: number };
   days: DayUsage[];
 }
 
@@ -52,8 +63,8 @@ const envNum = (name: string, fallback: number): number => {
 
 export const stylistLimits = () => ({
   chatPerDay: envNum('STYLIST_DAILY_CAP', 1500),
-  imagePerDay: envNum('STYLIST_IMAGE_DAILY_CAP', 25),
-  imagePerVisitorPerDay: envNum('STYLIST_IMAGE_VISITOR_CAP', 3),
+  imagePerDay: envNum('STYLIST_IMAGE_DAILY_CAP', 40),
+  imagePerVisitorPerDay: envNum('STYLIST_IMAGE_VISITOR_CAP', 5),
   monthlyBudgetInr: envNum('STYLIST_MONTHLY_BUDGET_INR', 1600),
 });
 
@@ -64,6 +75,8 @@ export const stylistPrices = () => ({
   chatOutputUsdPerM: envNum('STYLIST_CHAT_OUTPUT_USD_PER_M', 1.5),
   // One 1K image from gemini-3.1-flash-lite-image (about Rs 3 per image; rounded up for safety).
   imageInr: envNum('STYLIST_IMAGE_COST_INR', 3.5),
+  // One 1K image from gemini-3.1-flash-image (designer, inspiration, try-on): Google lists about $0.067; rounded up.
+  designImageInr: envNum('STYLIST_DESIGN_IMAGE_COST_INR', 6.5),
 });
 
 const KEY = 'stylistUsage';
@@ -158,12 +171,25 @@ export class StylistUsageTracker {
     return null;
   }
 
-  /** Records a generated image (counts against the caps and the monthly cost). */
-  async recordImage(visitor: string, usage?: { inputTokens?: number; outputTokens?: number }): Promise<void> {
+  /** How many more images this visitor may have right now (0 = none: budget guard, site cap or visitor cap). */
+  async imageAllowance(visitor: string): Promise<{ count: number; blocker: 'budget' | 'site_cap' | 'visitor_cap' | null }> {
+    const blocker = await this.imageBlocker(visitor);
+    if (blocker) return { count: 0, blocker };
+    const s = await this.load();
+    const d = this.roll(s);
+    const lim = stylistLimits();
+    return { count: Math.max(0, Math.min(lim.imagePerDay - d.images, lim.imagePerVisitorPerDay - (this.visitors.get(visitor) ?? 0))), blocker: null };
+  }
+
+  /** Records a generated image (counts against the caps and the monthly cost). Failed or rejected pictures count too. */
+  async recordImage(visitor: string, usage?: { inputTokens?: number; outputTokens?: number }, flow: ImageFlow = 'outfit'): Promise<void> {
     const s = await this.load();
     const d = this.roll(s);
     const p = stylistPrices();
-    const cost = p.imageInr + ((usage?.inputTokens ?? 0) / 1e6) * p.chatInputUsdPerM * p.usdInr;
+    const cost = (flow === 'outfit' ? p.imageInr : p.designImageInr) + ((usage?.inputTokens ?? 0) / 1e6) * p.chatInputUsdPerM * p.usdInr;
+    const f = ((d.flows ??= {})[flow] ??= { images: 0, costInr: 0 });
+    f.images += 1;
+    f.costInr = round2(f.costInr + cost);
     d.images += 1;
     d.inputTokens += usage?.inputTokens ?? 0;
     d.costInr = round2(d.costInr + cost);
@@ -198,7 +224,7 @@ export class StylistUsageTracker {
     const today = this.roll(s);
     const lim = stylistLimits();
     return {
-      today: { ...today },
+      today: { ...today, flows: { ...today.flows } },
       month: {
         month: s.month,
         costInr: s.monthCostInr,

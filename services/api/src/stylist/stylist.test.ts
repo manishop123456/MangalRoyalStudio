@@ -494,7 +494,13 @@ describe('stylist routes: launch update', () => {
     expect(sys).toContain('Occasion: wedding');
   });
 
-  it('outfit: caches the same photo + piece (one image charge), caps 3 images per visitor, labels every image', async () => {
+  it('image caps default to 40 a day site-wide and 5 per visitor (owner, 22 Dec)', async () => {
+    const { stylistLimits } = await import('./usage-tracker.js');
+    expect(stylistLimits()).toMatchObject({ imagePerDay: 40, imagePerVisitorPerDay: 5, monthlyBudgetInr: 1600 });
+  });
+
+  it('outfit: caches the same photo + piece (one image charge), caps images per visitor, labels every image', async () => {
+    process.env.STYLIST_IMAGE_VISITOR_CAP = '3'; // keeps this walk-through short (the default is 5)
     script = [read, json('Soft pastel saree suits [[SKUDTG00114]].', ['SKUDTG00114']), img];
     const first = await outfit(1, '10.0.0.7', { sku: 'SKUDTG00114' });
     expect(first.body.label).toMatch(/^AI style preview on a model — the actual piece may differ slightly/);
@@ -514,6 +520,7 @@ describe('stylist routes: launch update', () => {
     expect(capped.body.aiGenerated).toBe(false);
     expect(capped.body.reply).toMatch(/limit of style previews/);
     expect(handle.quotaFailures()).toBeGreaterThanOrEqual(0);
+    delete process.env.STYLIST_IMAGE_VISITOR_CAP;
   });
 
   it('outfit prompt tells the model the photo is attached and must be analysed', async () => {

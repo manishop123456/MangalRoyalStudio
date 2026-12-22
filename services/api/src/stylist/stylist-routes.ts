@@ -12,6 +12,7 @@
  */
 import { checkPreviewImage as defaultCheckPreview, type PreviewCheck } from './preview-check.js';
 import { RecentPicks } from './recent-picks.js';
+import { MemoryDesignRequestStore, designerEnabled, registerDesignerRoutes, type DesignRequestStore } from './designer-routes.js';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -153,13 +154,22 @@ export interface StylistDeps {
   settings?: StylistSettingsStore;
   /** Test seam; defaults to the flat-patch check on the generated picture. */
   checkPreview?: (image: { mimeType: string; data: string }) => Promise<PreviewCheck>;
+  /** Saved "Request this design" enquiries (Postgres in production; in memory when absent). */
+  designStore?: DesignRequestStore;
+  /** Private folder for concept images of saved requests (DESIGN_PRIVATE_DIR when absent). */
+  designPrivateDir?: string;
+  /** Test seams for the designer (see designer-routes.ts). */
+  designerSeams?: { measureChange?: (a: Buffer, b: Buffer) => Promise<number>; toWebp?: (img: { mimeType: string; data: string }) => Promise<string> };
 }
 
 const handler = (fn: (req: Request, res: Response) => Promise<void>) => (req: Request, res: Response, next: NextFunction) => {
   fn(req, res).catch(next);
 };
 
-export function registerStylistRoutes(app: Express, deps: StylistDeps): { quotaFailures: () => number; usage: StylistUsageTracker } {
+export function registerStylistRoutes(
+  app: Express,
+  deps: StylistDeps
+): { quotaFailures: () => number; usage: StylistUsageTracker; designer: ReturnType<typeof registerDesignerRoutes> } {
   const transport = deps.transport ?? httpGemini;
   const enabled = () => process.env.STYLIST_ENABLED === 'true' && (deps.transport !== undefined || geminiConfigured());
   // Behind our nginx every request arrives from the proxy, so req.ip is the SAME for all visitors and one shared
@@ -306,7 +316,7 @@ export function registerStylistRoutes(app: Express, deps: StylistDeps): { quotaF
 
   app.get('/api/stylist/status', (_req, res) => {
     res.set('Cache-Control', 'no-store');
-    res.json({ enabled: enabled() });
+    res.json({ enabled: enabled(), designer: enabled() && designerEnabled() });
   });
 
   app.post(
@@ -572,5 +582,21 @@ export function registerStylistRoutes(app: Express, deps: StylistDeps): { quotaF
     })
   );
 
-  return { quotaFailures: () => quotaCount, usage };
+  const designer = registerDesignerRoutes(app, {
+    transport,
+    usage,
+    callChat,
+    world,
+    cards,
+    productImageBytes,
+    clientKey,
+    noteQuota,
+    stylistEnabled: enabled,
+    store: deps.designStore ?? new MemoryDesignRequestStore(),
+    privateDir: deps.designPrivateDir,
+    measureChange: deps.designerSeams?.measureChange,
+    toWebp: deps.designerSeams?.toWebp,
+  });
+
+  return { quotaFailures: () => quotaCount, usage, designer };
 }

@@ -1063,3 +1063,27 @@ model InvoiceSequence {
   lastNumber Int      @default(0)
   updatedAt  DateTime @updatedAt
 }
+
+// "Request this design" from the AI designer: customer contact + the concept (image file in DESIGN_PRIVATE_DIR,
+// never a customer photo). imageToken is the unguessable name used in the image link sent to the studio's WhatsApp.
+model CustomDesignRequest {
+  id           String   @id @default(uuid())
+  reference    String   @unique
+  imageToken   String   @unique
+  imageFile    String
+  name         String
+  phone        String
+  sizeOrLength String?
+  budgetText   String?
+  notes        String?
+  pieceType    String?
+  source       String // designer | inspiration | refined
+  description  String
+  options      Json
+  estimate     Json?
+  status       String   @default("NEW") // NEW | CONTACTED | QUOTED | CLOSED
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([status, createdAt])
+}

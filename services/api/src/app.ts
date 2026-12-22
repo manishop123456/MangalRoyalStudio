@@ -103,6 +103,7 @@ import { MemoryAccountStore, PostgresAccountStore, type AccountStore } from './a
 import { registerAccountRoutes } from './accounts/account-routes.js';
 import { registerGoogleRoutes } from './accounts/google-routes.js';
 import { registerStylistRoutes } from './stylist/stylist-routes.js';
+import { DESIGN_REQUEST_STATUSES, prismaDesignRequestStore } from './stylist/designer-routes.js';
 import { invoiceSettingsGaps, printedGstin } from './accounts/invoice-settings.js';
 import {
   formatImportErrorsCsv,
@@ -3936,6 +3937,7 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
     },
     addAuditLog: (entry) => backend.addAuditLog(entry),
     productAssetsBaseDir,
+    designStore: stylistPrisma ? prismaDesignRequestStore(stylistPrisma as never) : undefined,
   });
   // Admin only: daily chat/image counts, estimated spend and the monthly budget guard state.
   app.get(
@@ -3945,6 +3947,59 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
     asyncHandler(async (_req, res) => {
       res.set('Cache-Control', 'no-store');
       res.json(await stylist.usage.snapshot());
+    })
+  );
+  // Admin: "Request this design" enquiries from the AI designer, with their concept images (private).
+  app.get(
+    '/api/admin/design-requests',
+    requireAuth,
+    requirePermission('DESIGNS_VIEW'),
+    asyncHandler(async (_req, res) => {
+      res.set('Cache-Control', 'no-store');
+      res.json({ requests: await stylist.designer.store.list(200) });
+    })
+  );
+  app.get(
+    '/api/admin/design-requests/:id/image',
+    requireAuth,
+    requirePermission('DESIGNS_VIEW'),
+    asyncHandler(async (req, res) => {
+      const img = await stylist.designer.readImage(String(req.params.id));
+      if (!img) {
+        res.status(404).json({ error: 'NOT_FOUND' });
+        return;
+      }
+      res.set({ 'Content-Type': 'image/webp', 'Cache-Control': 'private, no-store' });
+      res.send(img);
+    })
+  );
+  app.patch(
+    '/api/admin/design-requests/:id',
+    requireAuth,
+    requirePermission('ORDERS_MANAGE'),
+    asyncHandler(async (req, res) => {
+      const status = String(req.body?.status ?? '');
+      if (!(DESIGN_REQUEST_STATUSES as readonly string[]).includes(status)) {
+        res.status(400).json({ error: 'VALIDATION_ERROR' });
+        return;
+      }
+      const before = await stylist.designer.store.get(String(req.params.id));
+      const rec = before ? await stylist.designer.store.setStatus(before.id, status) : null;
+      if (!before || !rec) {
+        res.status(404).json({ error: 'NOT_FOUND' });
+        return;
+      }
+      await backend
+        .addAuditLog({
+          actorEmail: req.adminUser!.email,
+          actorRole: req.adminUser!.role,
+          action: 'DESIGN_REQUEST_STATUS_UPDATED',
+          entityType: 'CustomDesignRequest',
+          entityId: rec.id,
+          summary: `${rec.reference}: ${before.status} -> ${status}`,
+        })
+        .catch(() => undefined);
+      res.json({ request: rec });
     })
   );
 
