@@ -285,8 +285,9 @@ export function refinePrompt(spec: DesignSpec, instruction: string): string {
 export function tryOnPrompt(wear: string): string {
   return [
     'You are editing a real customer photograph for a jewellery try-on preview.',
-    'The FIRST attached image is the customer photo. The SECOND attached image is the jewellery piece.',
-    `Add ONLY that jewellery piece to the person in the first image, worn as ${wear}. Match its design, metal colour and stones, at a true-to-life size, with lighting and shadows that match the photo.`,
+    'The FIRST attached image is the customer photo. The SECOND attached image is a product photo of ONE jewellery piece; it may show that same piece from more than one angle, so add it only once (one ring; earrings one per visible ear; one necklace or pendant).',
+    `Add ONLY that jewellery piece to the person in the first image, worn as ${wear}. Match its design, metal colour and stones. Keep it at a true-to-life size for real fine jewellery (a ring head is about as wide as the finger, studs are small), sitting naturally on the skin with lighting and shadows that match the photo.`,
+    'If the edges of the first image look mirrored or repeated, that is padding: leave it as it is.',
     'Change NOTHING else. Keep the person exactly as they are: identical face, facial features, expression, eyes, skin tone and texture, hair, body shape, pose, hands, clothes, background, lighting, framing, crop and image size.',
     'Do not retouch, beautify, slim, lighten, age, de-age or restyle the person. Do not add or remove any other jewellery, makeup, clothing or objects. No text, watermark or logos.',
   ].join('\n');

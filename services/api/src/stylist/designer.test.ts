@@ -126,6 +126,16 @@ describe('designer rules (code, not the model)', () => {
     expect(closestPieces(cat, SPEC, 3).map((e) => e.sku)).toEqual(['SKUR1', 'SKUR2']);
   });
 
+  it('pads an odd-shaped photo to a supported ratio and crops the result back to the exact original', async () => {
+    const { padToRatio, cropBack } = await import('./designer-routes.js');
+    const src = await sharp({ create: { width: 1024, height: 902, channels: 3, background: '#406080' } }).jpeg().toBuffer();
+    const pad = (await padToRatio(src))!;
+    expect(pad.ratio).toBe('5:4');
+    expect(await sharp(pad.padded).metadata()).toMatchObject({ width: 1128, height: 902 });
+    const gen = await sharp(pad.padded).resize(1152, 928, { fit: 'fill' }).toBuffer(); // the model returns its own size
+    expect(await sharp(await cropBack(gen, pad)).metadata()).toMatchObject({ width: 1024, height: 902 });
+  });
+
   it('matches the try-on aspect ratio to the photo', () => {
     expect(nearestRatio(768, 1024)).toBe('3:4');
     expect(nearestRatio(1024, 1024)).toBe('1:1');
@@ -298,7 +308,7 @@ describe('designer routes', () => {
     expect(r.body.image).toBeTruthy();
     const gen = calls.find((c) => c.model === 'gemini-3.1-flash-image')!;
     const parts = gen.body.contents[0]!.parts;
-    expect(parts[0]!.inlineData!.data).toBe(photo.data);
+    expect(await sharp(Buffer.from(parts[0]!.inlineData!.data, 'base64')).metadata()).toMatchObject({ width: 600, height: 800 }); // 3:4 already: no padding
     expect(Buffer.from(parts[1]!.inlineData!.data, 'base64').toString()).toMatch(/^REF-SKUR1/);
     expect(parts[2]!.text).toMatch(/Change NOTHING else/);
     expect(parts[2]!.text).toMatch(/ring worn on a finger/);

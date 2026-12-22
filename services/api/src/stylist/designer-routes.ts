@@ -270,6 +270,42 @@ export function nearestRatio(width: number, height: number): string {
 }
 
 /**
+ * The image model only makes a few aspect ratios. To keep the customer's framing exactly, the photo is padded (mirrored
+ * edges) to the nearest supported ratio before generation, and the result is cropped back to the original area and
+ * size afterwards.
+ */
+export async function padToRatio(photo: Buffer): Promise<{ padded: Buffer; ratio: string; width: number; height: number; box: { left: number; top: number; width: number; height: number; outW: number; outH: number } } | null> {
+  const meta = await imageMeta(photo);
+  if (!meta) return null;
+  const ratio = nearestRatio(meta.width, meta.height);
+  const target = RATIOS.find((r) => r[0] === ratio)![1];
+  const { width: w, height: h } = meta;
+  const outW = target > w / h ? Math.round(h * target) : w;
+  const outH = target > w / h ? h : Math.round(w / target);
+  const left = Math.floor((outW - w) / 2);
+  const top = Math.floor((outH - h) / 2);
+  const sharp = await sharpLib();
+  const padded = await sharp(photo)
+    .extend({ left, right: outW - w - left, top, bottom: outH - h - top, extendWith: 'mirror' })
+    .jpeg({ quality: 92 })
+    .toBuffer();
+  return { padded, ratio, width: w, height: h, box: { left, top, width: w, height: h, outW, outH } };
+}
+
+/** Crops a generated picture back to the customer's original area and size (see padToRatio). */
+export async function cropBack(generated: Buffer, pad: NonNullable<Awaited<ReturnType<typeof padToRatio>>>): Promise<Buffer> {
+  const sharp = await sharpLib();
+  const m = await sharp(generated).metadata();
+  const sx = (m.width ?? pad.box.outW) / pad.box.outW;
+  const sy = (m.height ?? pad.box.outH) / pad.box.outH;
+  const left = Math.max(0, Math.round(pad.box.left * sx));
+  const top = Math.max(0, Math.round(pad.box.top * sy));
+  const width = Math.min((m.width ?? 0) - left, Math.round(pad.box.width * sx));
+  const height = Math.min((m.height ?? 0) - top, Math.round(pad.box.height * sy));
+  return sharp(generated).extract({ left, top, width, height }).resize(pad.width, pad.height, { fit: 'fill' }).jpeg({ quality: 90 }).toBuffer();
+}
+
+/**
  * How much of the photo the try-on changed, 0..1 (mean absolute grey difference on a 64x64 grid after matching
  * sizes). A ring or earrings change a few percent; a re-drawn face or background changes far more.
  */
@@ -739,18 +775,17 @@ export function registerDesignerRoutes(app: Express, ctx: DesignerContext) {
           res.json({ reply: allowanceReply(allowance.blocker), resting: true });
           return;
         }
-        const meta = await imageMeta(photo);
-        const ratio = meta ? nearestRatio(meta.width, meta.height) : undefined;
+        const pad = await padToRatio(photo).catch(() => null);
+        const sendPart: GeminiPart = pad ? { inlineData: { mimeType: 'image/jpeg', data: pad.padded.toString('base64') } } : photoPart;
         let result: { mimeType: string; data: string } | null = null;
         let change = 1;
-        const img = await generate(visitor, 'tryon', [photoPart, { inlineData: jewel }, { text: tryOnPrompt(wear) }], ratio);
+        const img = await generate(visitor, 'tryon', [sendPart, { inlineData: jewel }, { text: tryOnPrompt(wear) }], pad?.ratio);
         if (img) {
-          change = await measure(photo, Buffer.from(img.data, 'base64'));
-          if (change <= MAX_TRYON_CHANGE) {
-            const sharp = await sharpLib();
-            const jpg = await sharp(Buffer.from(img.data, 'base64')).jpeg({ quality: 90 }).toBuffer().catch(() => null);
-            result = jpg ? { mimeType: 'image/jpeg', data: jpg.toString('base64') } : img;
-          }
+          const raw = Buffer.from(img.data, 'base64');
+          const back = pad ? await cropBack(raw, pad).catch(() => null) : null;
+          const edited = back ?? raw;
+          change = await measure(photo, edited);
+          if (change <= MAX_TRYON_CHANGE) result = { mimeType: back ? 'image/jpeg' : img.mimeType, data: edited.toString('base64') };
         }
         photo = null; // drop our reference to the customer's photo as soon as we are done with it
         if (!result) {
