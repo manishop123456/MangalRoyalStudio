@@ -1354,12 +1354,19 @@ interface StylistDay {
   inputTokens: number;
   outputTokens: number;
   costInr: number;
+  flows?: Partial<Record<'designer' | 'inspiration' | 'tryon' | 'outfit', { images: number; costInr: number }>>;
 }
+const FLOW_LABELS: [keyof NonNullable<StylistDay['flows']>, string][] = [
+  ['designer', 'Designer'],
+  ['inspiration', 'Inspiration'],
+  ['tryon', 'Try-on'],
+  ['outfit', 'Outfit (on a model)'],
+];
 interface StylistUsageView {
   today: StylistDay;
   month: { month: string; costInr: number; images: number; chats: number; budgetInr: number; imagesOff: boolean; imagesOffSince?: string };
   caps: { chatPerDay: number; imagePerDay: number; imagePerVisitorPerDay: number };
-  prices: { usdInr: number; chatInputUsdPerM: number; chatOutputUsdPerM: number; imageInr: number };
+  prices: { usdInr: number; chatInputUsdPerM: number; chatOutputUsdPerM: number; imageInr: number; designImageInr?: number };
   days: StylistDay[];
 }
 
@@ -1400,6 +1407,20 @@ export function StylistUsageModule({ apiBase, adminFetch }: Omit<CommonProps, 'n
       <p style={{ fontSize: 13 }}>
         Today: {data.today.chats}/{data.caps.chatPerDay} chats · {data.today.images}/{data.caps.imagePerDay} images (max {data.caps.imagePerVisitorPerDay} per visitor) · {data.today.imageCacheHits} repeat previews served free · est. {inr(data.today.costInr)}
       </p>
+      <div className="mrs-table-wrap" data-testid="stylist-usage-flows">
+        <table className="mrs-table">
+          <thead>
+            <tr><th>Today by feature</th><th>Images</th><th>Est. cost</th></tr>
+          </thead>
+          <tbody>
+            {FLOW_LABELS.map(([k, label]) => (
+              <tr key={k}>
+                <td>{label}</td><td>{data.today.flows?.[k]?.images ?? 0}</td><td>{inr(data.today.flows?.[k]?.costInr ?? 0)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
       <div className="mrs-table-wrap">
         <table className="mrs-table">
           <thead>
@@ -1415,8 +1436,134 @@ export function StylistUsageModule({ apiBase, adminFetch }: Omit<CommonProps, 'n
         </table>
       </div>
       <p style={{ fontSize: 12, color: 'var(--mrs-muted)', marginTop: 8 }}>
-        Prices used: image {inr(data.prices.imageInr)} each; chat ${data.prices.chatInputUsdPerM}/M input and ${data.prices.chatOutputUsdPerM}/M output tokens; $1 = {inr(data.prices.usdInr)}.
+        Prices used: outfit image {inr(data.prices.imageInr)} each; designer / inspiration / try-on image {inr(data.prices.designImageInr ?? 0)} each; chat ${data.prices.chatInputUsdPerM}/M input and ${data.prices.chatOutputUsdPerM}/M output tokens; $1 = {inr(data.prices.usdInr)}.
       </p>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Custom design requests from "Design with AI" (concept image, description, options, contact). Concept images are
+// private: loaded with the admin token, never from a public folder.
+// ---------------------------------------------------------------------------------------------------------------
+interface DesignRequestView {
+  id: string;
+  reference: string;
+  name: string;
+  phone: string;
+  sizeOrLength: string | null;
+  budgetText: string | null;
+  notes: string | null;
+  pieceType: string | null;
+  source: string;
+  description: string;
+  options: { words?: string[] } & Record<string, unknown>;
+  estimate: { lowInr: number; highInr: number; label: string } | null;
+  status: string;
+  createdAt: string;
+}
+const DESIGN_STATUSES = ['NEW', 'CONTACTED', 'QUOTED', 'CLOSED'] as const;
+
+function DesignRequestImage({ apiBase, adminFetch, id }: { apiBase: string; adminFetch: AdminFetch; id: string }) {
+  const [src, setSrc] = useState('');
+  useEffect(() => {
+    let url = '';
+    let alive = true;
+    adminFetch(`${apiBase}/api/admin/design-requests/${id}/image`)
+      .then(async (res) => {
+        if (!res.ok) return;
+        url = URL.createObjectURL(await res.blob());
+        if (alive) setSrc(url);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [apiBase, adminFetch, id]);
+  return src ? (
+    <a href={src} target="_blank" rel="noopener noreferrer">
+      <img src={src} alt="Concept" style={{ width: 140, height: 140, objectFit: 'cover', borderRadius: 8, background: '#f3ebdd' }} />
+    </a>
+  ) : (
+    <div style={{ width: 140, height: 140, borderRadius: 8, background: '#f3ebdd' }} />
+  );
+}
+
+export function DesignRequestsModule({ apiBase, adminFetch, permissions, notify }: CommonProps) {
+  const [rows, setRows] = useState<DesignRequestView[] | null>(null);
+  const [error, setError] = useState('');
+  const canManage = permissions.includes('ORDERS_MANAGE');
+  const load = useCallback(() => {
+    adminFetch(`${apiBase}/api/admin/design-requests`)
+      .then(async (res) => {
+        if (!res.ok) throw new Error(String(res.status));
+        setRows(((await res.json()) as { requests: DesignRequestView[] }).requests);
+      })
+      .catch(() => setError('Could not load custom design requests.'));
+  }, [apiBase, adminFetch]);
+  useEffect(load, [load]);
+  const setStatus = async (id: string, status: string) => {
+    const res = await adminFetch(`${apiBase}/api/admin/design-requests/${id}`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ status }),
+    });
+    if (res.ok) {
+      notify(`Status set to ${status}`);
+      load();
+    } else notify('Could not update the status.');
+  };
+  const inr = (n: number) => `₹${Math.round(n).toLocaleString('en-IN')}`;
+  if (error) return <div className="mrs-card"><p role="alert">{error}</p></div>;
+  if (!rows) return <div className="mrs-card"><p>Loading…</p></div>;
+  return (
+    <div className="mrs-card" data-testid="design-requests-module">
+      <div className="mrs-card-header">
+        <div>
+          <h2 className="mrs-card-title">Custom design requests</h2>
+          <p style={{ fontSize: 13, color: 'var(--mrs-muted)', marginTop: 4 }}>
+            From “Design with AI” → Request this design. The picture is an AI concept (not a customer photo). Any estimate shown to the customer was a rough band from the rate card; confirm design, weight and price with them.
+          </p>
+        </div>
+      </div>
+      {rows.length === 0 ? (
+        <p>No requests yet.</p>
+      ) : (
+        <div style={{ display: 'grid', gap: 12 }}>
+          {rows.map((r) => (
+            <div key={r.id} style={{ display: 'flex', gap: 16, padding: 12, border: '1px solid var(--mrs-border)', borderRadius: 10, flexWrap: 'wrap' }} data-testid="design-request-row">
+              <DesignRequestImage apiBase={apiBase} adminFetch={adminFetch} id={r.id} />
+              <div style={{ flex: 1, minWidth: 240, fontSize: 13, lineHeight: 1.5 }}>
+                <p style={{ margin: 0 }}>
+                  <strong>{r.reference}</strong> · {new Date(r.createdAt).toLocaleString('en-IN')} · <span className="mrs-badge-warning">{r.status}</span> · {r.source}
+                </p>
+                <p style={{ margin: '4px 0' }}>
+                  <strong>{r.name}</strong> · <a href={`tel:${r.phone}`}>{r.phone}</a> ·{' '}
+                  <a href={`https://wa.me/${r.phone.replace(/\D/g, '')}`} target="_blank" rel="noopener noreferrer">WhatsApp</a>
+                </p>
+                <p style={{ margin: '4px 0', whiteSpace: 'pre-line' }}>{r.description}</p>
+                {r.options.words && r.options.words.length > 0 && <p style={{ margin: '4px 0', color: 'var(--mrs-muted)' }}>{r.options.words.join(' · ')}</p>}
+                <p style={{ margin: '4px 0' }}>
+                  {r.sizeOrLength && <>Size/length: {r.sizeOrLength} · </>}
+                  {r.budgetText && <>Budget: {r.budgetText} · </>}
+                  {r.estimate ? <>Shown estimate: {inr(r.estimate.lowInr)} – {inr(r.estimate.highInr)}</> : 'No estimate shown'}
+                </p>
+                {r.notes && <p style={{ margin: '4px 0' }}>Notes: {r.notes}</p>}
+                {canManage && (
+                  <div style={{ display: 'flex', gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
+                    {DESIGN_STATUSES.filter((s) => s !== r.status).map((s) => (
+                      <button key={s} type="button" className="mrs-btn mrs-btn-secondary" onClick={() => void setStatus(r.id, s)}>
+                        Mark {s.toLowerCase()}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

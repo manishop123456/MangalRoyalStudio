@@ -24,6 +24,7 @@ import {
   OrdersModule,
   ProductPageSettingsModule,
   StylistUsageModule,
+  DesignRequestsModule,
   PurchaseTestersModule,
   RefundsModule,
   StockQuantityCell,
@@ -66,6 +67,7 @@ export type AdminModuleKey =
   | 'invoice-settings'
   | 'product-page-settings'
   | 'stylist-usage'
+  | 'design-requests'
   | 'refunds';
 
 interface ModuleNavItem {
@@ -92,6 +94,7 @@ const ADMIN_MODULES: ModuleNavItem[] = [
   { id: 'purchase-testers', number: 23, label: 'Purchase Testers', group: 'Governance & System', permission: 'SETTINGS_MANAGE', badge: 'Test' },
   { id: 'invoice-settings', number: 25, label: 'Invoice & GST Details', group: 'Governance & System', permission: 'ORDERS_VIEW', badge: 'GST' },
   { id: 'product-page-settings', number: 26, label: 'Product Page Settings', group: 'Overview & Catalog', permission: 'PRODUCTS_VIEW', badge: 'PDP' },
+  { id: 'design-requests', number: 29, label: 'Custom design requests', group: 'Commerce & Logistics', permission: 'DESIGNS_VIEW', badge: 'AI' },
   { id: 'stylist-usage', number: 28, label: 'AI Stylist usage & spend', group: 'Governance & System', permission: 'SETTINGS_MANAGE', badge: 'AI' },
   { id: 'shipping', number: 14, label: 'Shipping (Shiprocket)', group: 'Commerce & Logistics', permission: 'SHIPMENTS_MANAGE', badge: 'AWB' },
   { id: 'payments', number: 15, label: 'Payment (Razorpay)', group: 'Commerce & Logistics', permission: 'PAYMENTS_VIEW' },
@@ -3056,6 +3059,9 @@ export default function MangalRoyalAdminPage() {
 
           {visibleModule === 'refunds' && <RefundsModule apiBase={API_BASE} adminFetch={adminFetch} permissions={authUser.permissions} />}
           {visibleModule === 'stylist-usage' && <StylistUsageModule apiBase={API_BASE} adminFetch={adminFetch} />}
+          {visibleModule === 'design-requests' && (
+            <DesignRequestsModule apiBase={API_BASE} adminFetch={adminFetch} permissions={authUser.permissions} notify={showToast} />
+          )}
           {visibleModule === 'product-page-settings' && (
             <ProductPageSettingsModule apiBase={API_BASE} adminFetch={adminFetch} permissions={authUser.permissions} notify={showToast} />
           )}

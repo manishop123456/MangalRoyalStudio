@@ -8,6 +8,7 @@ import { resolveProductImageUrl } from '@mrs/shared';
 import { SafeImage } from '../SafeImage';
 import { webpVariantUrl } from '../../lib/product-image-sources';
 import { whatsappHref } from '../../lib/site-links';
+import { DesignerPanel, type TryOnPiece } from './DesignerPanel';
 
 interface StylistProduct {
   sku: string;
@@ -94,6 +95,10 @@ async function downscale(file: File): Promise<{ mimeType: 'image/jpeg'; data: st
 
 export function StylistWidget() {
   const [enabled, setEnabled] = useState(false);
+  const [designerOn, setDesignerOn] = useState(false);
+  const [mode, setMode] = useState<'chat' | 'design'>('chat');
+  const [tryOnPiece, setTryOnPiece] = useState<TryOnPiece | null>(null);
+  const clearTryOn = useCallback(() => setTryOnPiece(null), []);
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
@@ -109,7 +114,11 @@ export function StylistWidget() {
     let alive = true;
     fetch(`${API_BASE_URL}/stylist/status`, { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : { enabled: false }))
-      .then((j) => alive && setEnabled(j?.enabled === true))
+      .then((j) => {
+        if (!alive) return;
+        setEnabled(j?.enabled === true);
+        setDesignerOn(j?.enabled === true && j?.designer === true);
+      })
       .catch(() => undefined);
     return () => {
       alive = false;
@@ -273,7 +282,20 @@ export function StylistWidget() {
               ×
             </button>
           </header>
-
+          {designerOn && (
+            <div className="mrs-stylist__tabs" role="tablist" aria-label="AI Stylist modes">
+              <button type="button" role="tab" aria-selected={mode === 'chat'} className={`mrs-stylist__tab${mode === 'chat' ? ' is-on' : ''}`} onClick={() => setMode('chat')} data-testid="stylist-tab-chat">
+                💬 Stylist
+              </button>
+              <button type="button" role="tab" aria-selected={mode === 'design'} className={`mrs-stylist__tab${mode === 'design' ? ' is-on' : ''}`} onClick={() => setMode('design')} data-testid="stylist-tab-design">
+                ✏️ Design with AI
+              </button>
+            </div>
+          )}
+          {designerOn && mode === 'design' ? (
+            <DesignerPanel onNavigate={() => setOpen(false)} tryOnRequest={tryOnPiece} onTryOnHandled={clearTryOn} />
+          ) : (
+          <>
           <div className="mrs-stylist__list" ref={listRef} aria-live="polite">
             {messages.length === 0 && (
               <div className="mrs-stylist__intro">
@@ -319,6 +341,18 @@ export function StylistWidget() {
                               </span>
                             </span>
                           </Link>
+                          {designerOn && (
+                            <button
+                              type="button"
+                              className="mrs-stylist__act"
+                              onClick={() => {
+                                setTryOnPiece({ kind: 'sku', sku: p.sku, title: p.title, imageSrc: src, category: p.category });
+                                setMode('design');
+                              }}
+                            >
+                              Try it on me
+                            </button>
+                          )}
                           <Link href={`/products/${p.handle}?buynow=1`} className="mrs-stylist__buy" onClick={() => setOpen(false)}>
                             Buy now
                           </Link>
@@ -424,6 +458,8 @@ export function StylistWidget() {
               Send
             </button>
           </form>
+          </>
+          )}
         </section>
         </div>
       )}
