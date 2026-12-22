@@ -352,6 +352,24 @@ export function outfitFitScore(e: CatalogueEntry, read: OutfitRead): number {
   return s;
 }
 
+/**
+ * How the piece is worn, for the image model: without this a stud can come back dangling. Decided from the product's
+ * own category and name, never by the model.
+ */
+export function wearInstruction(e: Pick<CatalogueEntry, 'category' | 'title'>): string {
+  const t = e.title.toLowerCase();
+  if (e.category === 'Earrings') {
+    if (/\b(jhumkas?|drops?|huggie drops?|dangle|chandelier|cascade|tassel)\b/.test(t)) return 'a pair of drop earrings hanging below the earlobe, worn on both ears';
+    if (/\b(hoops?|huggies?|baali|bali)\b/.test(t)) return 'a pair of hoop earrings worn through the earlobe';
+    return 'a pair of stud earrings sitting flat against the earlobe, fixed with a post at the lobe: no drop, no dangle, nothing hanging below them';
+  }
+  if (e.category === 'Pendants') return 'a pendant on a fine chain resting at the collarbone' + (/\bset\b/.test(t) ? ', with the matching earrings of the set at the ears' : '');
+  if (e.category === 'Necklaces') return 'a necklace worn around the neck, resting on the collarbone' + (/\bset\b/.test(t) ? ', with the matching earrings of the set at the ears' : '');
+  if (e.category === 'Bracelets') return /\b(bangle|kada|cuff)\b/.test(t) ? 'a bangle worn on the wrist' : 'a bracelet worn on the wrist';
+  if (e.category === 'Rings') return 'a ring worn on a finger of one hand, the hand clearly visible in the frame';
+  return 'worn as jewellery in the normal way';
+}
+
 export interface OutfitSelection {
   candidates: CatalogueEntry[];
   tiers: Record<PriceTier, CatalogueEntry[]>;

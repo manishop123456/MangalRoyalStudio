@@ -55,6 +55,7 @@ import {
   groundReply,
   quickEstimateReply,
   selectCandidates,
+  wearInstruction,
   selectOutfitCandidates,
   sanitizeOutfitRead,
   DEFAULT_OUTFIT_READ,
@@ -507,7 +508,7 @@ export function registerStylistRoutes(app: Express, deps: StylistDeps): { quotaF
           const text =
             'Create one photorealistic fashion image in a refined, minimal Indian fine-jewellery editorial style with soft natural light. ' +
             'Show a generic fashion model, a woman who does not resemble any real person, wearing this outfit: ' + (read.description || 'a tasteful outfit') + ' ' +
-            'She is styled with the fine jewellery piece shown in the attached product photo. ' +
+            `She is styled with the fine jewellery piece shown in the attached product photo: ${wearInstruction(pick)}. Show it worn exactly that way, and keep its real size small and true to the product photo. ` +
             'Reproduce that jewellery design faithfully: same shape, stones and metal colour, clearly visible. ' +
             'Fill the whole frame with a natural, photographic background and no blank or flat-coloured areas. Do not add text, logos, watermarks or captions.';
           // Up to two attempts: a picture with blank or flat patches is thrown away and retried once. Every generated
