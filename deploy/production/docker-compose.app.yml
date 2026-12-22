@@ -11,6 +11,8 @@ services:
       - /srv/mangal-royal-studio-prod/deployment/.env.app
     volumes:
       - /srv/mangal-royal-studio-prod/product-assets:/srv/mangal-royal-studio-prod/product-assets:ro
+      # Concept images of AI-designer custom requests (private; never customer photos). Owned by uid 1000.
+      - /srv/mangal-royal-studio-prod/private/design-requests:/data/design-requests
     ports:
       - "127.0.0.1:4100:4000"
     networks:
