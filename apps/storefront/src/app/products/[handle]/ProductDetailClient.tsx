@@ -373,7 +373,7 @@ export default function ProductDetailClient({
     <div className="pdp">
       <div className="mrs-container pdp__grid">
         {/* LEFT: photographs (or the optional 3D viewer) */}
-        <div className="pdp__media">
+        <div className={`pdp__media${show3dButton ? ' pdp__media--has3d' : ''}`}>
           {customConfig?.modelAsset ? (
             <div className="pdp-media-toggle" role="group" aria-label="Media">
               <button type="button" className={optionButton(mediaMode === 'GALLERY')} onClick={() => setMediaMode('GALLERY')}>
@@ -400,7 +400,7 @@ export default function ProductDetailClient({
           ) : (
             <ProductGallery images={gallery} title={product.title} isWished={isWished} onToggleWish={() => toggleWishlist(product.handle)} />
           )}
-          {show3dButton && modelEntry ? (
+          {show3dButton && modelEntry && !customConfig?.modelAsset ? (
             <button type="button" className="pdp-3d-btn" data-testid="view-in-3d" onClick={() => setViewer3dOpen(true)}>
               <span aria-hidden="true">◈</span> View in 3D
             </button>

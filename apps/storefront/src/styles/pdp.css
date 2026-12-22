@@ -1265,12 +1265,18 @@ body.has-sticky-bar {
 }
 
 /* "View in 3D" (lib/three-d.ts, components/ModelViewerDialog.tsx) */
+.pdp__media--has3d { position: relative; }
+/* Overlaid top-left on the hero photo (wishlist heart is top-right): always visible, no layout shift. */
 .pdp-3d-btn {
+  position: absolute;
+  top: var(--space-2, 12px);
+  left: var(--space-2, 12px);
+  z-index: 3;
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  margin-top: 12px;
-  padding: 10px 18px;
+  padding: 9px 16px;
+  box-shadow: 0 2px 10px rgba(60, 20, 30, 0.12);
   border: 1px solid var(--mrs-burgundy, #7a1a2c);
   border-radius: 999px;
   background: #fff;
