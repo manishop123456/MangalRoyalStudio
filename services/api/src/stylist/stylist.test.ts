@@ -19,6 +19,7 @@ import {
   selectCandidates,
   selectOutfitCandidates,
   sanitizeOutfitDescription,
+  wearInstruction,
   outfitFitScore,
   sanitizeOutfitRead,
   type PolicyFacts,
@@ -778,5 +779,16 @@ describe('preview check', () => {
     const bad = await checkPreviewImage({ mimeType: 'image/png', data: (await sharp(half, { raw: { width: 256, height: 256, channels: 3 } }).png().toBuffer()).toString('base64') });
     expect(bad.ok).toBe(false);
     expect((await checkPreviewImage({ mimeType: 'image/png', data: 'AAAA' })).ok).toBe(true); // undecodable: fail open
+  });
+});
+
+describe('how the piece is worn (image prompt)', () => {
+  it('studs sit flat, drops hang, pendants rest at the collarbone, bangles go on the wrist', () => {
+    expect(wearInstruction({ category: 'Earrings', title: 'Bandhan Ribbon Pavé Studs' })).toMatch(/stud earrings sitting flat.*no drop, no dangle/);
+    expect(wearInstruction({ category: 'Earrings', title: 'Nanhi Petite Diamond Studs' })).toMatch(/no drop, no dangle/);
+    expect(wearInstruction({ category: 'Earrings', title: 'Shikhar Emerald-Cut Drop Earrings' })).toMatch(/hanging below the earlobe/);
+    expect(wearInstruction({ category: 'Pendants', title: 'Neelam Blue Stone Marquise Pendant Set' })).toMatch(/collarbone.*matching earrings/);
+    expect(wearInstruction({ category: 'Bracelets', title: 'Shahi Emerald-Cut Diamond Bangle' })).toBe('a bangle worn on the wrist');
+    expect(wearInstruction({ category: 'Rings', title: 'Sangam Tension Solitaire Band' })).toMatch(/finger/);
   });
 });
