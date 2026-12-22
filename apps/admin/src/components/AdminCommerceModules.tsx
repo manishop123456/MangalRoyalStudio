@@ -1057,6 +1057,7 @@ interface ProductPageForm {
   standardMakingChargePerGramInr: string;
   standardDiamondRatePerCaratInr: string;
   showStandardRateComparison: boolean;
+  show3dViewer: boolean;
 }
 
 const toForm = (s: any): ProductPageForm => ({
@@ -1067,6 +1068,7 @@ const toForm = (s: any): ProductPageForm => ({
   standardMakingChargePerGramInr: String(s?.standardMakingChargePerGramInr ?? ''),
   standardDiamondRatePerCaratInr: String(s?.standardDiamondRatePerCaratInr ?? ''),
   showStandardRateComparison: Boolean(s?.showStandardRateComparison),
+  show3dViewer: Boolean(s?.show3dViewer),
 });
 
 export function ProductPageSettingsModule({ apiBase, adminFetch, permissions, notify }: CommonProps) {
@@ -1102,6 +1104,7 @@ export function ProductPageSettingsModule({ apiBase, adminFetch, permissions, no
         standardMakingChargePerGramInr: Number(form.standardMakingChargePerGramInr),
         standardDiamondRatePerCaratInr: Number(form.standardDiamondRatePerCaratInr),
         showStandardRateComparison: form.showStandardRateComparison,
+        show3dViewer: form.show3dViewer,
       };
       const res = await adminFetch(`${apiBase}/api/admin/settings/product-page`, {
         method: 'PUT',
@@ -1143,7 +1146,7 @@ export function ProductPageSettingsModule({ apiBase, adminFetch, permissions, no
       </div>
     ) : null;
 
-  const toggle = (key: 'showExchangeValue' | 'showStandardRateComparison', label: string, hint: string) =>
+  const toggle = (key: 'showExchangeValue' | 'showStandardRateComparison' | 'show3dViewer', label: string, hint: string) =>
     form ? (
       <div className="mrs-form-row" style={{ gridColumn: '1 / -1' }}>
         <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontWeight: 600 }}>
@@ -1195,6 +1198,11 @@ export function ProductPageSettingsModule({ apiBase, adminFetch, permissions, no
             'showExchangeValue',
             'Show today\'s exchange / buyback value in the price breakup',
             'Keep OFF until the client confirms the basis: gold at today\'s rate × gold weight + diamonds at today\'s rate; no making, GST or coloured stones.'
+          )}
+          {toggle(
+            'show3dViewer',
+            'Show "View in 3D" on product pages',
+            'Only for pieces with an approved 3D model. Also needs the storefront 3D flag; until then this switch has no effect.'
           )}
           {canEdit ? (
             <div style={{ gridColumn: '1 / -1' }}>

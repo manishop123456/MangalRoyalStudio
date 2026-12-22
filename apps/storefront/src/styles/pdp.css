@@ -1263,3 +1263,69 @@ body.has-sticky-bar {
   color: var(--mrs-burgundy);
   font-weight: 600;
 }
+
+/* "View in 3D" (lib/three-d.ts, components/ModelViewerDialog.tsx) */
+.pdp-3d-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 10px 18px;
+  border: 1px solid var(--mrs-burgundy, #7a1a2c);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--mrs-burgundy, #7a1a2c);
+  font-weight: 600;
+  font-size: 14px;
+  cursor: pointer;
+}
+.pdp-3d-btn:hover { background: var(--mrs-burgundy, #7a1a2c); color: #fff; }
+.pdp-3d {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: rgba(20, 10, 12, 0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+.pdp-3d__panel {
+  width: min(920px, 100%);
+  max-height: 100%;
+  background: #faf7f5;
+  border-radius: 14px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.pdp-3d__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--mrs-border, #eadfd8);
+}
+.pdp-3d__title { font-weight: 600; font-size: 15px; }
+.pdp-3d__close { background: none; border: 0; padding: 6px; cursor: pointer; }
+.pdp-3d__stage { position: relative; height: min(70vh, 620px); }
+.pdp-3d__viewer { width: 100%; height: 100%; background: #faf7f5; --poster-color: #faf7f5; }
+.pdp-3d__loading, .pdp-3d__fallback {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: #6b5a55;
+  font-size: 14px;
+  text-align: center;
+  padding: 16px;
+}
+.pdp-3d__loading img, .pdp-3d__fallback img { max-height: 70%; max-width: 90%; object-fit: contain; opacity: 0.9; }
+.pdp-3d__note { margin: 0; padding: 10px 14px 14px; font-size: 12.5px; color: #6b5a55; }
+@media (max-width: 600px) {
+  .pdp-3d { padding: 0; }
+  .pdp-3d__panel { border-radius: 0; height: 100%; }
+  .pdp-3d__stage { height: auto; flex: 1; }
+}

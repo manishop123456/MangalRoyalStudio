@@ -20,6 +20,8 @@ export interface ProductPageSettings {
   standardDiamondRatePerCaratInr: number;
   /** Struck standard rates + "You save" line. OFF = "Special online making charge" badge instead. */
   showStandardRateComparison: boolean;
+  /** "View in 3D" button on product pages. Needs NEXT_PUBLIC_ENABLE_3D=true on the storefront too. OFF by default. */
+  show3dViewer: boolean;
 }
 
 export const PRODUCT_PAGE_SETTINGS_KEY = 'product_page_settings';
@@ -32,6 +34,7 @@ export const DEFAULT_PRODUCT_PAGE_SETTINGS: ProductPageSettings = {
   standardMakingChargePerGramInr: 8500,
   standardDiamondRatePerCaratInr: 35000,
   showStandardRateComparison: true,
+  show3dViewer: false,
 };
 
 export const ProductPageSettingsSchema = z
@@ -43,6 +46,7 @@ export const ProductPageSettingsSchema = z
     standardMakingChargePerGramInr: z.number().int().min(0).max(1_000_000),
     standardDiamondRatePerCaratInr: z.number().int().min(0).max(10_000_000),
     showStandardRateComparison: z.boolean(),
+    show3dViewer: z.boolean(),
   })
   .strict();
 

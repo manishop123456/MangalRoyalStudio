@@ -392,8 +392,9 @@ describe('customer account and admin routes', () => {
       standardMakingChargePerGramInr: 8500,
       standardDiamondRatePerCaratInr: 35000,
       showStandardRateComparison: true,
+      show3dViewer: false,
     });
-    const body = { ...pub.body.settings, dispatchTimeText: 'Ships in 2–4 business days', buybackPercent: 75 };
+    const body = { ...pub.body.settings, dispatchTimeText: 'Ships in 2–4 business days', buybackPercent: 75, show3dViewer: true };
     expect((await invokeApp(app, { method: 'PUT', url: '/api/admin/settings/product-page', headers: as(manager()), body })).status).toBe(403);
     expect((await invokeApp(app, { method: 'PUT', url: '/api/admin/settings/product-page', body })).status).toBe(401);
     const bad = await invokeApp(app, { method: 'PUT', url: '/api/admin/settings/product-page', headers: as(owner()), body: { ...body, exchangePercent: 120 } });
@@ -403,6 +404,7 @@ describe('customer account and admin routes', () => {
     expect(saved.body.settings).toMatchObject({ dispatchTimeText: 'Ships in 2–4 business days', buybackPercent: 75 });
     const after = await invokeApp(app, { method: 'GET', url: '/api/public/product-page-settings' });
     expect(after.body.settings.buybackPercent).toBe(75);
+    expect(after.body.settings.show3dViewer).toBe(true);
     expect(after.body.settings.updatedBy).toBeUndefined();
     expect((await backend.listAuditLogs()).some((l) => l.action === 'PRODUCT_PAGE_SETTINGS_UPDATED')).toBe(true);
   });

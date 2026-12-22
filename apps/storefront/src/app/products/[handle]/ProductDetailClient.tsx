@@ -43,6 +43,15 @@ import { CERT_LABS_TEXT, productAssurance, type CertLab } from '../../../lib/pro
 import { PriceBreakupSection } from './PriceBreakupSection';
 import { ProductGallery } from './ProductGallery';
 import {
+  absoluteModelUrl,
+  findModelEntry,
+  is3dEnvEnabled,
+  loadModelManifest,
+  shouldShow3dButton,
+  want3d,
+  type ModelEntry,
+} from '../../../lib/three-d';
+import {
   CheckIcon,
   CopyIcon,
   DiamondLineIcon,
@@ -52,6 +61,7 @@ import {
 } from '../../../components/chrome/icons';
 
 const Product3DViewer = dynamic(() => import('../../../components/Product3DViewer'), { ssr: false });
+const ModelViewerDialog = dynamic(() => import('../../../components/ModelViewerDialog'), { ssr: false });
 
 const PHONE_DISPLAY = BUSINESS_INFO.supportPhone.replace(/^(\d{5})(\d{5})$/, '$1 $2');
 
@@ -108,6 +118,11 @@ export default function ProductDetailClient({
   const [pincodeMessage, setPincodeMessage] = useState<string>('Secure, tracked delivery across India.');
   const [skuCopied, setSkuCopied] = useState(false);
   const [mediaMode, setMediaMode] = useState<'GALLERY' | '3D'>('GALLERY');
+  // "View in 3D": env flag AND admin toggle, then the SKU must be in the server's 3D manifest (see lib/three-d).
+  const env3d = is3dEnvEnabled();
+  const admin3d = settings.show3dViewer === true;
+  const [modelEntry, setModelEntry] = useState<ModelEntry | null>(null);
+  const [viewer3dOpen, setViewer3dOpen] = useState(false);
   const [customConfig, setCustomConfig] = useState<{
     eligible: boolean;
     profile: CustomizationProfileRecord | null;
@@ -207,6 +222,20 @@ export default function ProductDetailClient({
     document.body.classList.toggle('has-sticky-bar', showStickyBar);
     return () => document.body.classList.remove('has-sticky-bar');
   }, [showStickyBar]);
+
+  const productSku = product?.sku ?? null;
+  useEffect(() => {
+    setModelEntry(null);
+    if (!want3d(env3d, admin3d) || !productSku) return;
+    let alive = true;
+    loadModelManifest(API_BASE_URL).then((m) => {
+      if (alive) setModelEntry(findModelEntry(m, productSku));
+    });
+    return () => {
+      alive = false;
+    };
+  }, [env3d, admin3d, productSku]);
+  const show3dButton = shouldShow3dButton({ envEnabled: env3d, adminEnabled: admin3d, entry: modelEntry });
 
   const gallery = useMemo(() => {
     if (!product) return [];
@@ -371,6 +400,19 @@ export default function ProductDetailClient({
           ) : (
             <ProductGallery images={gallery} title={product.title} isWished={isWished} onToggleWish={() => toggleWishlist(product.handle)} />
           )}
+          {show3dButton && modelEntry ? (
+            <button type="button" className="pdp-3d-btn" data-testid="view-in-3d" onClick={() => setViewer3dOpen(true)}>
+              <span aria-hidden="true">◈</span> View in 3D
+            </button>
+          ) : null}
+          {viewer3dOpen && modelEntry ? (
+            <ModelViewerDialog
+              glbUrl={absoluteModelUrl(modelEntry.glb, API_BASE_URL)}
+              posterUrl={modelEntry.poster ? absoluteModelUrl(modelEntry.poster, API_BASE_URL) : null}
+              title={product.title}
+              onClose={() => setViewer3dOpen(false)}
+            />
+          ) : null}
         </div>
 
         {/* RIGHT: sticky enquiry column */}

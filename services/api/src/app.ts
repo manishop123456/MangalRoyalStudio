@@ -103,6 +103,7 @@ import { MemoryAccountStore, PostgresAccountStore, type AccountStore } from './a
 import { registerAccountRoutes } from './accounts/account-routes.js';
 import { registerGoogleRoutes } from './accounts/google-routes.js';
 import { registerStylistRoutes } from './stylist/stylist-routes.js';
+import { registerModelRoutes } from './three-d/model-routes.js';
 import { DESIGN_REQUEST_STATUSES, prismaDesignRequestStore } from './stylist/designer-routes.js';
 import { invoiceSettingsGaps, printedGstin } from './accounts/invoice-settings.js';
 import {
@@ -540,6 +541,9 @@ export function createApp(storeOrOptions?: CreateAppOptions) {
     res.setHeader('Cache-Control', 'public, max-age=3600');
     res.sendFile(resolved);
   });
+
+  // 3D models ("View in 3D"): <assets>/3d/models.json + <SKU>.glb, read-only.
+  registerModelRoutes(app, productAssetsBaseDir);
 
   // ---------------------------------------------------------------------------
   // 1. HEALTH & ARCHITECTURE STATUS
