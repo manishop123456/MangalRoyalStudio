@@ -882,7 +882,7 @@ export function registerDesignerRoutes(app: Express, ctx: DesignerContext) {
           ],
           action: { label: 'Open in admin', url: `${origin}/admin` },
         });
-        sendEmail({ to, subject: `Custom design request ${reference} — ${escapeHtml(d.name).slice(0, 40)}`, html: mail.html, text: mail.text }).catch(() =>
+        sendEmail({ to, subject: `Custom design request ${reference} — ${d.name.replace(/[\r\n]+/g, " ").slice(0, 40)}`, html: mail.html, text: mail.text }).catch(() =>
           console.warn(JSON.stringify({ event: 'DESIGN_REQUEST_EMAIL_FAILED', reference }))
         );
       }

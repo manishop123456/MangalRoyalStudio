@@ -455,7 +455,7 @@ body.has-sticky-bar .mrs-stylist-fab {
 .mrs-stylist__cards li > .mrs-stylist__act { align-self: flex-end; }
 .mrs-stylist__chip.is-on { background: var(--mrs-burgundy); color: var(--mrs-white); border-color: var(--mrs-burgundy); }
 .mrs-designer__ideas { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: var(--space-4); }
-.mrs-designer__ideas .mrs-stylist__chip { white-space: normal; text-align: left; line-height: 1.3; }
+.mrs-designer__ideas .mrs-stylist__chip { flex: 0 1 auto; max-width: 100%; white-space: normal; text-align: center; line-height: 1.3; }
 .mrs-designer__msg--wide { max-width: min(96%, 760px); }
 .mrs-designer__concepts { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-top: 10px; }
 .mrs-designer__concept { margin: 0; padding: 8px; border: 1px solid var(--mrs-border); border-radius: 12px; background: var(--mrs-white); }
