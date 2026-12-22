@@ -183,8 +183,8 @@ export function renderEmail(params: { heading: string; paragraphs: string[]; hig
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center">
 <!--[if mso]><table width="600"><tr><td><![endif]-->
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;background:white;table-layout:fixed">
-<tr><td align="center" style="padding:20px;background:#7a1530;color:#fff2cf;border-bottom:3px solid #bf995e;font:22px Georgia,serif">
-<img width="84" src="${site}/apple-touch-icon.png" alt="" style="display:block;margin-bottom:8px">Mangal Royal Studio</td></tr>
+<tr><td align="center" style="padding:20px;background:#fffaf1;color:#7a1530;border-bottom:3px solid #bf995e;font:22px Georgia,serif">
+<img width="180" src="${site}/mangal-royal-studio.png" alt="Mangal Royal Studio" style="display:block"></td></tr>
 <tr><td style="padding:24px;overflow-wrap:anywhere;word-wrap:break-word"><h1 style="margin:0 0 18px;font:24px Georgia,serif;color:#7a1530">${escapeHtml(params.heading)}</h1>${body}${action}</td></tr>
 <tr><td style="background:#faf5eb;padding:22px;font-size:13px;border-top:1px solid #bf995e">${footer}<br>${studio}<br>${support}<br>
 <a style="color:#7a1530" href="${site}/pages/return-policy">Return policy</a> · <a style="color:#7a1530" href="${site}/contact">Contact</a></td></tr></table>

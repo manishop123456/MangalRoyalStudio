@@ -2179,6 +2179,22 @@ describe('Mangal Royal Studio API (@mrs/api)', () => {
         expect((await send(capture, 'evt-razorpay-19-second')).status).toBe(200);
         expect(dbStore.getState().payments.length).toBe(paymentsBefore + 1);
         expect(delivered.sort()).toEqual([order.customerEmail, 'store@test.invalid'].sort());
+        const token = await loginAs('owner@mangalroyalstudio.com', testSeedAdminPassword('OWNER'));
+        const url = '/api/admin/orders/' + order.id + '/resend-email';
+        const resend = () => invokeApp(app, {
+          method: 'POST', url, headers: { authorization: 'Bearer ' + token }, body: { type: 'ORDER_CONFIRMATION' },
+        });
+        const row = dbStore.getState().notifications.find(n => n.id === 'ORDER_CONFIRMATION:' + order.id)!;
+        expect((await resend()).status).toBe(409);
+        row.status = 'QUEUED';
+        expect((await resend()).status).toBe(409);
+        row.queuedAt = new Date(0).toISOString();
+        expect((await resend()).status).toBe(200);
+        row.status = 'FAILED';
+        const attempts = await Promise.all([resend(), resend()]);
+        expect(attempts.map(r => r.status).sort()).toEqual([200, 409]);
+        expect(delivered.filter(to => to === order.customerEmail)).toHaveLength(3);
+        expect(delivered.filter(to => to === 'store@test.invalid')).toHaveLength(1);
       } finally {
         setMailTransportForTests(null);
         vi.unstubAllEnvs();

@@ -288,6 +288,7 @@ export interface NotificationRecord {
   templateCode: string;
   subject: string;
   body: string;
+  queuedAt?: string;
   status: 'SENT' | 'QUEUED' | 'FAILED';
   sentAt: string;
 }

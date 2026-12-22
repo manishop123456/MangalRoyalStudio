@@ -1,4 +1,4 @@
-import { notifyPaid } from '../services/transactions.js';
+import { notifyPaid, retryableMail } from '../services/transactions.js';
 import crypto from 'node:crypto';
 import type { PrismaClient } from '@prisma/client';
 import {
@@ -286,6 +286,8 @@ export interface RuntimeBackend {
   ): Promise<StoreSettingsRecord>;
   listAuditLogs(): Promise<AuditLogRecord[]>;
   addAuditLog(entry: Omit<AuditLogRecord, 'id' | 'createdAt'>): Promise<AuditLogRecord>;
+  retryableMail(id: string): Promise<string[]>;
+  retryMail(order: OrderRecord, type: string): Promise<boolean>;
   listNotifications(): Promise<NotificationRecord[]>;
   createNotification(params: {
     recipientEmail: string;
@@ -735,6 +737,12 @@ export class PostgresRuntimeBackend implements RuntimeBackend {
   }
   addAuditLog(entry: Omit<AuditLogRecord, 'id' | 'createdAt'>) {
     return this.ops.addAuditLog(entry);
+  }
+  retryableMail(id: string) {
+    return retryableMail(id, this.prisma);
+  }
+  retryMail(order: OrderRecord, type: string) {
+    return notifyPaid(order, this.prisma, type);
   }
   listNotifications() {
     return this.ops.listNotifications();
@@ -2134,6 +2142,12 @@ export class JsonRuntimeBackend implements RuntimeBackend {
     const rec = this.store.addAuditLog(entry);
     if (!rec) throw new Error('AUDIT_PERSIST_FAILED: Unable to persist audit log.');
     return rec;
+  }
+  retryableMail(id: string) {
+    return retryableMail(id, this.store);
+  }
+  retryMail(order: OrderRecord, type: string) {
+    return notifyPaid(order, this.store, type);
   }
   async listNotifications() {
     return this.store.getState().notifications;

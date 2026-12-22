@@ -528,18 +528,6 @@ export class PostgresOrderRepository {
         include: orderInclude,
       });
 
-      await tx.notification.create({
-        data: {
-          channel: 'EMAIL',
-          recipientEmail: order.customerEmail,
-          subject: `Payment Received for ${order.orderNumber} — Mangal Royal Studio`,
-          body: `Your payment of ₹${Number(params.amountInr).toFixed(2)} (${params.providerPaymentId}) has been verified.`,
-          eventType: 'PAYMENT_RECEIPT',
-          status: 'SENT',
-          referenceId: order.id,
-        },
-      });
-
       await tx.auditLog.create({
         data: {
           actorEmail: params.actorEmail || order.customerEmail,

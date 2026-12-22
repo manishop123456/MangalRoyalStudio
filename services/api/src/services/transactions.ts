@@ -43,9 +43,29 @@ export function notifyEnquiry(reference: string, fields: Record<string, unknown>
     .catch(() => console.warn('Enquiry email failed'));
 }
 
+type MailDb = PrismaClient | DataStore;
+const types = ['ORDER_CONFIRMATION', 'NEW_ORDER'];
+const staleBefore = () => new Date(Date.now() - 10 * 60_000);
+const eligible = () => [
+  { status: 'FAILED' },
+  { status: 'QUEUED', createdAt: { lte: staleBefore() } },
+];
+
+export async function retryableMail(orderId: string, db: MailDb): Promise<string[]> {
+  const ids = types.map(type => type + ':' + orderId);
+  const rows = 'getState' in db
+    ? db.getState().notifications.filter(n => ids.includes(n.id) &&
+        (n.status === 'FAILED' || (n.status === 'QUEUED' && new Date(n.queuedAt || 0) <= staleBefore())))
+    : await db.notification.findMany({
+        where: { id: { in: ids }, referenceId: orderId, channel: 'EMAIL', OR: eligible() },
+        select: { id: true },
+      });
+  return types.filter(type => rows.some(n => n.id === type + ':' + orderId));
+}
+
 // The notification primary key reserves one delivery per audience across API replicas.
-export async function notifyPaid(order: OrderRecord, db: PrismaClient | DataStore) {
-  if (order.financialStatus !== 'PAID' || !isEmailConfigured()) return;
+export async function notifyPaid(order: OrderRecord, db: MailDb, retry?: string): Promise<boolean> {
+  if (order.financialStatus !== 'PAID' || !isEmailConfigured()) return false;
   const skus = order.lineItems.map(l => l.sku);
   const details: Details = { street: '', images: new Map() };
   if ('getState' in db) {
@@ -61,18 +81,28 @@ export async function notifyPaid(order: OrderRecord, db: PrismaClient | DataStor
       if (src) details.images.set(p.sku, src);
     }
   }
+  let claimed = false;
   await Promise.all([false, true].map(async store => {
     const to = store ? storeNotifyAddress() : order.customerEmail;
     if (!to) return;
     const eventType = store ? 'NEW_ORDER' : 'ORDER_CONFIRMATION';
+    if (retry && retry !== eventType) return;
+    const now = new Date();
     const id = eventType + ':' + order.id;
     const message = orderEmail(order, details, store);
     const record = { id, recipientEmail: to, subject: message.subject, body: '', channel: 'EMAIL' as const };
     let finish: (status: 'SENT' | 'FAILED') => Promise<void>;
     if ('getState' in db) {
       const rows = db.getState().notifications;
-      if (rows.some(n => n.id === id)) return;
-      rows.push({ ...record, templateCode: eventType, status: 'QUEUED', sentAt: '' });
+      const prior = rows.find(n => n.id === id);
+      if (retry) {
+        if (!prior || !(prior.status === 'FAILED' ||
+          (prior.status === 'QUEUED' && new Date(prior.queuedAt || 0) <= staleBefore()))) return;
+        Object.assign(prior, { status: 'QUEUED', queuedAt: now.toISOString(), recipientEmail: to });
+      } else {
+        if (prior) return;
+        rows.push({ ...record, templateCode: eventType, status: 'QUEUED', sentAt: '', queuedAt: now.toISOString() });
+      }
       if (!db.persist()) throw new Error('Email reservation failed');
       finish = async status => {
         const row = rows.find(n => n.id === id)!;
@@ -81,13 +111,21 @@ export async function notifyPaid(order: OrderRecord, db: PrismaClient | DataStor
         if (!db.persist()) throw new Error('Email status update failed');
       };
     } else {
-      const claim = await db.notification.createMany({ data: [{ ...record, eventType, referenceId: order.id, status: 'QUEUED', sentAt: null }], skipDuplicates: true });
+      const data = { ...record, eventType, referenceId: order.id, status: 'QUEUED', sentAt: null, createdAt: now };
+      const claim = retry
+        ? await db.notification.updateMany({
+            where: { id, channel: 'EMAIL', referenceId: order.id, eventType, OR: eligible() },
+            data: { status: 'QUEUED', createdAt: now, sentAt: null, recipientEmail: to },
+          })
+        : await db.notification.createMany({ data: [data], skipDuplicates: true });
       if (!claim.count) return;
       finish = async status => {
-        await db.notification.update({ where: { id }, data: { status, sentAt: status === 'SENT' ? new Date() : null } });
+        await db.notification.updateMany({ where: { id, createdAt: now, status: 'QUEUED' }, data: { status, sentAt: status === 'SENT' ? new Date() : null } });
       };
     }
-    const status = await sendEmail({ to, ...message }).then(() => 'SENT' as const, () => 'FAILED' as const);
-    await finish(status);
+    claimed = true;
+    return sendEmail({ to, ...message }).then(() => 'SENT' as const, () => 'FAILED' as const).then(finish);
+
   }));
+  return claimed;
 }
