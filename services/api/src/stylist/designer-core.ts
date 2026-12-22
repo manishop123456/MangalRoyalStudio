@@ -274,7 +274,7 @@ export function designPrompt(spec: DesignSpec, variant: 1 | 2, refsCount: number
 
 export function refinePrompt(spec: DesignSpec, instruction: string): string {
   return [
-    'Edit the attached jewellery product photograph. Apply ONLY this change requested by the customer:',
+    'Edit the attached jewellery product photograph. Apply ONLY this change requested by the customer, and make it clearly visible at a glance (for example a bigger stone is noticeably larger, about a third to a half bigger; a thinner band is noticeably slimmer; a colour change affects all the metal):',
     `"${instruction}"`,
     `Current design: ${spec.summary}. ${specWords(spec).join('. ')}.`,
     'Keep everything else the same: the overall design, the plain warm cream background, camera angle, lighting, framing and photographic style. The result must stay a realistic, manufacturable fine-jewellery piece. Lab-grown diamonds stay colourless and brilliant.',

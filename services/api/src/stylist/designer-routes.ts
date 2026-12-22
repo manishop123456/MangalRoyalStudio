@@ -607,7 +607,7 @@ export function registerDesignerRoutes(app: Express, ctx: DesignerContext) {
             parts: [
               {
                 text:
-                  'You look at a photo of a jewellery piece a customer likes. Describe its STYLE for a designer who will create a NEW, ORIGINAL piece in a similar mood: piece type, metal colour, stone colours and shapes, overall silhouette, level of detail (minimal or ornate) and design era. Do not describe logos, monograms, brand signature motifs or text, and never name a brand. "brandMarks" is true if you see any logo, monogram, brand name or a famous brand\'s signature motif. "isJewellery" is false if the photo does not show jewellery. "personMinor" is true if the photo shows a person who may be under 18.',
+                  'You look at a photo of a jewellery piece a customer likes, for a designer who will create a NEW, ORIGINAL piece in a similar mood (never a copy). "style": one sentence on the general mood only: piece type, metal colour, colour palette, level of detail (minimal or ornate), design era. "signature": the most distinctive elements of THIS piece (its exact motif, silhouette, arrangement) that the new design must NOT reproduce as they are. Do not describe logos, monograms, brand signature motifs or text, and never name a brand. "brandMarks" is true if you see any logo, monogram, brand name or a famous brand\'s signature motif. "isJewellery" is false if the photo does not show jewellery. "personMinor" is true if the photo shows a person who may be under 18.',
               },
             ],
           },
@@ -623,6 +623,7 @@ export function registerDesignerRoutes(app: Express, ctx: DesignerContext) {
                 personMinor: { type: 'BOOLEAN' },
                 brandMarks: { type: 'BOOLEAN' },
                 style: { type: 'STRING' },
+                signature: { type: 'STRING' },
                 type: { type: 'STRING', enum: [...PIECE_TYPES] },
                 metal: { type: 'STRING', enum: [...METALS] },
                 stone: { type: 'STRING', enum: [...STONES] },
@@ -638,8 +639,15 @@ export function registerDesignerRoutes(app: Express, ctx: DesignerContext) {
           return;
         }
         const style = String(j.style ?? '').replace(/\s+/g, ' ').slice(0, 500);
-        const summary = `An original piece in a similar mood to: ${style}${said ? ` Customer wishes: ${said}.` : ''} Change the design meaningfully (different motif arrangement, proportions and details) so it is clearly a new design, not a copy.`;
-        const spec = merge(parsed.data.options, { type: asType(j.type), metal: asMetal(j.metal), stone: asStone(j.stone), shape: asShape(j.shape) }, summary, 'inspiration');
+        const signature = String(j.signature ?? '').replace(/\s+/g, ' ').slice(0, 300);
+        const summary = `An original piece in a similar mood to: ${style}${said ? ` The customer's wishes come first: ${said}.` : ''}${signature ? ` Do NOT reproduce these distinctive elements of the inspiration as they are: ${signature}. Reinterpret them with a different motif, silhouette and arrangement.` : ''} Change the design meaningfully so it is clearly a new design, not a copy.`;
+        const wished = optionsFromText(said);
+        const spec = merge(
+          parsed.data.options,
+          { type: wished.type ?? asType(j.type), metal: wished.metal ?? asMetal(j.metal), stone: wished.stone ?? asStone(j.stone), shape: wished.shape ?? asShape(j.shape), style: wished.style ?? null },
+          summary,
+          'inspiration'
+        );
         const brandish = j.brandMarks === true || mentionedBrand(said) !== null;
         const made = await makeConcepts(visitor, 'inspiration', spec, entries, brandish);
         if (!made.concepts.length) {
